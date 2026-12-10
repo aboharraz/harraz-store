@@ -1,0 +1,15 @@
+.uikit { padding-block: var(--space-8); display: flex; flex-direction: column; gap: var(--space-10); }
+.uikit-head { display: flex; flex-direction: column; gap: var(--space-2); }
+.uikit-section { display: flex; flex-direction: column; gap: var(--space-4); }
+.uikit-row { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; }
+.uikit-form-grid { display: grid; grid-template-columns: 1fr; gap: var(--space-4); }
+@media (min-width: 768px) { .uikit-form-grid { grid-template-columns: 1fr 1fr; } }
+.uikit-two-col { display: grid; grid-template-columns: 1fr; gap: var(--space-10); }
+@media (min-width: 1024px) { .uikit-two-col { grid-template-columns: 1fr 1fr; } }
+.uikit-state-grid { display: grid; grid-template-columns: 1fr; gap: var(--space-4); }
+@media (min-width: 768px) { .uikit-state-grid { grid-template-columns: repeat(3, 1fr); } }
+.uikit-card-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--space-4); }
+@media (min-width: 768px) { .uikit-card-grid { grid-template-columns: repeat(3, 1fr); } }
+@media (min-width: 1024px) { .uikit-card-grid { grid-template-columns: repeat(4, 1fr); } }
+.uikit-actions { margin-top: var(--space-5); justify-content: flex-end; }
+.uikit-price { font-size: var(--text-h3); }

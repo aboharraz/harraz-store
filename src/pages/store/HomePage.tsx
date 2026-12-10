@@ -1,0 +1,116 @@
+import { useEffect, useRef } from "react";
+import { Link } from "react-router-dom";
+import { useLocale } from "../../context/LocaleContext.tsx";
+import { useShop } from "../../context/ShopContext.tsx";
+import { CATEGORIES, PRODUCTS, getProduct, loc } from "../../data/catalog.ts";
+import { VideoRibbonHero } from "../../components/commerce/VideoRibbonHero.tsx";
+import { ProductCard } from "../../components/commerce/ProductCard.tsx";
+import { CATEGORY_ICONS } from "../../components/brand/categoryIcons.ts";
+import { Check } from "lucide-react";
+import { discountPercent } from "../../domain/pricing/pricing.ts";
+import "./HomePage.css";
+// Complete homepage: announcement (in Header) → VideoRibbonHero (scroll
+// ribbon of the 8 categories landing in a grid; replaces the old Gateway3D
+// section + hero, 2026-12-10) → categories → featured → offers (data-driven,
+// hides when empty) → retail & wholesale → trust → recently viewed.
+export function HomePage() {
+  const { t, locale } = useLocale();
+  const { recentlyViewed } = useShop();
+  const featured = PRODUCTS.filter((p) => p.featured);
+  const offers = PRODUCTS.filter((p) => discountPercent(p) > 0);
+  // Second product row (big-store homepage rhythm): a spotlight on the
+  // largest real category, with its own section header + view-all route.
+  const spotlightCat = CATEGORIES
+    .map((c) => ({ c, n: PRODUCTS.filter((p) => p.category === c.slug).length }))
+    .sort((a, b) => b.n - a.n)[0];
+  const spotlight = spotlightCat && spotlightCat.n >= 4
+    ? { category: spotlightCat.c, products: PRODUCTS.filter((p) => p.category === spotlightCat.c.slug).slice(0, 8) }
+    : null;
+  const recent = recentlyViewed.map(getProduct).filter((p): p is NonNullable<typeof p> => Boolean(p));
+  const homeRef = useRef<HTMLDivElement>(null);
+  // Scroll reveal: sections rise in once (transform/opacity only).
+  // Reduced-motion users get everything visible immediately.
+  useEffect(() => {
+    const root = homeRef.current;
+    if (!root) return;
+    const els = root.querySelectorAll(".reveal");
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || !("IntersectionObserver" in window)) {
+      els.forEach((el) => el.classList.add("is-visible"));
+      return;
+    }
+    const io = new IntersectionObserver((entries) => {
+      for (const e of entries) if (e.isIntersecting) { e.target.classList.add("is-visible"); io.unobserve(e.target); }
+    }, { threshold: 0.06, rootMargin: "0px 0px -6% 0px" });
+    els.forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, [recent.length]);
+  return (
+    <div className="home" ref={homeRef}>
+      <VideoRibbonHero />
+
+      <div className="container">
+        <p className="demo-banner" role="note">{t("shop.demoBanner")}</p>
+      </div>
+
+      <section className="container home-section reveal" id="home-store" aria-labelledby="cat-title">
+        <div className="section-head"><h2 id="cat-title">{t("shop.categories")}</h2><Link to="/categories">{t("shop.viewAll")}</Link></div>
+        <div className="category-grid">
+          {CATEGORIES.map((c) => {
+            const Icon = CATEGORY_ICONS[c.slug];
+            return (
+            <Link key={c.slug} to={`/category/${c.slug}`} className="category-card">
+              <span className="category-card-icon" aria-hidden="true">{Icon && <Icon size={34} strokeWidth={1.6} />}</span>
+              <span className="category-card-name">{c.name[loc(locale)]}</span>
+              <span className="text-muted category-card-count">{t("shop.productsCount").replace("{n}", String(PRODUCTS.filter((p) => p.category === c.slug).length))}</span>
+            </Link>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="container home-section reveal" id="home-products" aria-labelledby="feat-title">
+        <div className="section-head"><h2 id="feat-title">{t("shop.featured")}</h2><Link to="/shop">{t("shop.viewAll")}</Link></div>
+        <div className="product-grid">{featured.map((p) => <ProductCard key={p.slug} product={p} />)}</div>
+      </section>
+
+      {offers.length > 0 && (
+        <section className="container home-section reveal" aria-labelledby="promo-title">
+          <div className="section-head"><h2 id="promo-title">{t("shop.promoTitle")}</h2></div>
+          <div className="product-grid">{offers.map((p) => <ProductCard key={p.slug} product={p} />)}</div>
+        </section>
+      )}
+
+      {spotlight && (
+        <section className="container home-section reveal" aria-labelledby="spot-title">
+          <div className="section-head"><h2 id="spot-title">{spotlight.category.name[loc(locale)]}</h2><Link to={`/category/${spotlight.category.slug}`}>{t("shop.viewAll")}</Link></div>
+          <div className="product-grid">{spotlight.products.map((p) => <ProductCard key={p.slug} product={p} />)}</div>
+        </section>
+      )}
+
+      <section className="container home-section rw-grid reveal" aria-label={t("shop.retailTitle")}>
+        <article className="rw-card">
+          <h2>{t("shop.retailTitle")}</h2><p className="text-muted">{t("shop.retailBody")}</p>
+          <Link to="/shop" className="btn btn-primary btn-md">{t("shop.heroPrimary")}</Link>
+        </article>
+        <article className="rw-card">
+          <h2>{t("shop.wholesaleTitle")}</h2><p className="text-muted">{t("shop.wholesaleBody")}</p>
+          <Link to="/wholesale" className="btn btn-secondary btn-md">{t("shop.wholesaleCta")}</Link>
+        </article>
+      </section>
+
+      <section className="container home-section reveal" aria-labelledby="trust-title">
+        <h2 id="trust-title">{t("shop.trustTitle")}</h2>
+        <ul className="trust-list">
+          {[t("shop.trust1"), t("shop.trust2"), t("shop.trust3"), t("shop.trust4")].map((x) => <li key={x}><span className="trust-check" aria-hidden="true"><Check size={16} strokeWidth={3} /></span> {x}</li>)}
+        </ul>
+      </section>
+
+      {recent.length > 0 && (
+        <section className="container home-section reveal" aria-labelledby="recent-title">
+          <div className="section-head"><h2 id="recent-title">{t("shop.recentlyViewed")}</h2></div>
+          <div className="product-grid">{recent.map((p) => <ProductCard key={p.slug} product={p} />)}</div>
+        </section>
+      )}
+    </div>
+  );
+}

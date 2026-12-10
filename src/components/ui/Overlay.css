@@ -1,0 +1,17 @@
+.overlay-backdrop { position: fixed; inset: 0; background: var(--color-overlay); z-index: 150; display: flex; }
+.modal-backdrop { align-items: center; justify-content: center; padding: var(--space-4); }
+.modal-panel { background: var(--color-bg); border-radius: var(--radius-md); box-shadow: var(--shadow-raised); width: 100%; max-width: 520px; max-height: calc(100vh - 48px); overflow-y: auto; padding: var(--space-6); }
+.modal-header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-4); }
+.overlay-close { width: var(--touch-min); height: var(--touch-min); flex: none; font-size: 1.35rem; border-radius: var(--radius-sm); color: var(--color-text-muted); }
+.overlay-close:hover { background: var(--color-surface); color: var(--color-text); }
+.drawer-backdrop { justify-content: flex-end; }
+[dir="rtl"] .drawer-backdrop { justify-content: flex-end; }
+.drawer-panel { background: var(--color-bg); width: min(360px, 92vw); height: 100%; overflow-y: auto; box-shadow: var(--shadow-raised); padding: var(--space-5); animation: drawer-in var(--transition); }
+@keyframes drawer-in { from { transform: translateX(24px); opacity: 0.4; } to { transform: none; opacity: 1; } }
+[dir="rtl"] .drawer-panel { animation-name: drawer-in-rtl; }
+@keyframes drawer-in-rtl { from { transform: translateX(-24px); opacity: 0.4; } to { transform: none; opacity: 1; } }
+.sheet-backdrop { align-items: flex-end; justify-content: center; }
+.sheet-panel { background: var(--color-bg); width: 100%; max-width: 640px; max-height: 86vh; overflow-y: auto; border-radius: var(--radius-lg) var(--radius-lg) 0 0; box-shadow: var(--shadow-raised); padding: var(--space-5) var(--space-5) calc(var(--space-5) + env(safe-area-inset-bottom, 0px)); animation: sheet-in var(--transition); }
+@keyframes sheet-in { from { transform: translateY(24px); opacity: 0.4; } to { transform: none; opacity: 1; } }
+.sheet-handle { width: 44px; height: 5px; border-radius: var(--radius-pill); background: var(--color-border); margin: 0 auto var(--space-4); }
+@media (min-width: 768px) { .sheet-panel { margin-bottom: var(--space-4); border-radius: var(--radius-lg); } }

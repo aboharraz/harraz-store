@@ -1,0 +1,57 @@
+/* HARRAZ STORE service worker — image & static-asset caching.
+   Strategy (Critical Design Direction Update §7):
+   - Cache versioning: bump SW_VERSION to invalidate every cache at once.
+   - Product/static images: stale-while-revalidate — instant from cache, refreshed
+     in the background, so changed product images update on the next visit.
+   - Built JS/CSS (content-hashed by Vite): cache-first — the hash IS the version.
+   - Navigations: network-first, falling back to the cached app shell offline.
+   - NEVER cached: non-GET requests, checkout/admin routes, and any response
+     that is not a static asset or image (no private or sensitive data). */
+const SW_VERSION = "v2";
+const STATIC_CACHE = `harraz-static-${SW_VERSION}`;
+const IMAGE_CACHE = `harraz-images-${SW_VERSION}`;
+const PRECACHE = ["/", "/index.html", "/favicon.svg",
+  "/demo-images/demo-1.svg", "/demo-images/demo-2.svg", "/demo-images/demo-3.svg", "/demo-images/demo-4.svg"];
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(caches.open(STATIC_CACHE).then((c) => c.addAll(PRECACHE)).then(() => self.skipWaiting()));
+});
+self.addEventListener("activate", (event) => {
+  event.waitUntil(caches.keys().then((keys) => Promise.all(
+    keys.filter((k) => ![STATIC_CACHE, IMAGE_CACHE].includes(k)).map((k) => caches.delete(k))
+  )).then(() => self.clients.claim()));
+});
+self.addEventListener("fetch", (event) => {
+  const { request } = event;
+  if (request.method !== "GET") return; // never cache writes / order submissions
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith("/checkout") || url.pathname.startsWith("/admin") || url.pathname.startsWith("/store-ops")) return; // sensitive flows: network only
+
+  if (request.destination === "image" || url.pathname.startsWith("/demo-images/")) {
+    event.respondWith((async () => {
+      const cache = await caches.open(IMAGE_CACHE);
+      const cached = await cache.match(request);
+      const network = fetch(request).then((res) => { if (res.ok) cache.put(request, res.clone()); return res; }).catch(() => cached);
+      return cached || network; // stale-while-revalidate
+    })());
+    return;
+  }
+  if (url.pathname.startsWith("/assets/")) {
+    event.respondWith((async () => {
+      const cache = await caches.open(STATIC_CACHE);
+      const cached = await cache.match(request);
+      if (cached) return cached;
+      const res = await fetch(request);
+      if (res.ok) cache.put(request, res.clone());
+      return res;
+    })());
+    return;
+  }
+  if (request.mode === "navigate") {
+    event.respondWith((async () => {
+      try { return await fetch(request); }
+      catch { const cache = await caches.open(STATIC_CACHE); return (await cache.match("/index.html")) || Response.error(); }
+    })());
+  }
+});

@@ -1,0 +1,8 @@
+.qty { display: inline-flex; flex-direction: column; gap: var(--space-1); }
+.qty-controls { display: inline-flex; align-items: stretch; border: 1px solid var(--color-border); border-radius: var(--radius-sm); overflow: hidden; }
+.qty-btn { width: var(--touch-min); min-height: var(--touch-min); font-size: 1.25rem; background: var(--color-surface); transition: background var(--transition); }
+.qty-btn:hover:not(:disabled) { background: var(--color-surface-2); }
+.qty-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.qty-input { width: 56px; text-align: center; border: none; border-inline: 1px solid var(--color-border); font-weight: 700; }
+.qty-input:focus { outline: 2px solid var(--color-primary); outline-offset: -2px; }
+.qty-hint { font-size: var(--text-small); color: var(--color-text-muted); }

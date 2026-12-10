@@ -1,0 +1,5 @@
+.tab-list { display: flex; gap: var(--space-1); border-bottom: 1px solid var(--color-border); overflow-x: auto; }
+.tab { min-height: var(--touch-min); padding-inline: var(--space-4); font-weight: 600; color: var(--color-text-muted); border-bottom: 3px solid transparent; margin-bottom: -1px; white-space: nowrap; }
+.tab:hover { color: var(--color-text); }
+.tab-active { color: var(--color-primary); border-bottom-color: var(--color-primary); }
+.tab-panel { padding-block: var(--space-4); }

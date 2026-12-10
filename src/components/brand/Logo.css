@@ -1,0 +1,11 @@
+.brand-logo { display: inline-flex; align-items: center; gap: 10px; direction: ltr; }
+.logo-mark { flex: none; display: block; }
+.logo-tile { fill: var(--color-navy-deep); stroke: var(--color-border); stroke-width: 4; }
+.logo-pillar { fill: var(--color-text); }
+.logo-link { fill: var(--color-logo-blue); }
+.brand-word {
+  font-family: var(--font-display); font-weight: 700; font-size: 1.3rem;
+  letter-spacing: 0.04em; color: var(--color-text); line-height: 1; white-space: nowrap;
+}
+.brand-word em { font-style: normal; color: var(--color-burnt-text); margin-inline-start: 0.32em; }
+@media (max-width: 480px) { .brand-word { font-size: 1.05rem; } }

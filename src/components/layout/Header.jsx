@@ -1,0 +1,39 @@
+import { Link, NavLink, useNavigate } from "react-router-dom";
+import { useState } from "react";
+import { Bell, Heart, ShoppingCart, Store } from "lucide-react";
+import { useLocale } from "../../context/LocaleContext.tsx";
+import { Logo } from "../brand/Logo.tsx";
+import { LanguageToggle } from "./LanguageToggle.jsx";
+import { SearchBar } from "./SearchBar.jsx";
+import { useShop } from "../../context/ShopContext.tsx";
+import { PRODUCTS, CATEGORIES } from "../../data/catalog.ts";
+import { searchProducts } from "../../domain/search/search.ts";
+import "./Header.css";
+
+export function Header() {
+  const { t, locale } = useLocale();
+  const { cartCount, wishlist } = useShop();
+  const navigate = useNavigate();
+  const [query, setQuery] = useState("");
+  return (
+    <header className="site-header">
+      <div className="announcement-bar"><div className="container">{t("announcement")}</div></div>
+      <div className="container header-main">
+        <Link to="/" className="logo-link" aria-label={t("store.name")}><Logo /></Link>
+        <div className="header-search">
+          <SearchBar value={query} onChange={setQuery}
+            onSubmit={(v) => navigate(`/search?q=${encodeURIComponent(v ?? query)}`)}
+            suggestions={searchProducts(PRODUCTS, CATEGORIES, query).slice(0, 6).map((p) => ({ id: p.slug, label: p.name[locale], hint: p.brand, value: p.name.en }))}
+            placeholder={t("nav.search")} searchLabel={t("uikit.searchLabel")} suggestionsLabel={t("uikit.suggestions")} />
+        </div>
+        <nav className="header-actions" aria-label={t("a11y.mainNav")}>
+          <NavLink to="/wholesale" className="header-action"><Store size={20} aria-hidden="true" /><span>{t("nav.wholesale")}</span></NavLink>
+          <NavLink to="/notifications" className="header-action"><Bell size={20} aria-hidden="true" /><span>{t("nav.notifications")}</span></NavLink>
+          <NavLink to="/wishlist" className="header-action"><Heart size={20} aria-hidden="true" /><span>{t("nav.wishlist")}</span>{wishlist.length > 0 && <span className="header-badge ltr-isolate">{wishlist.length}</span>}</NavLink>
+          <NavLink to="/cart" className="header-action" data-cart-target><ShoppingCart size={20} aria-hidden="true" /><span>{t("nav.cart")}</span>{cartCount > 0 && <span className="header-badge ltr-isolate" data-cart-badge>{cartCount}</span>}</NavLink>
+          <LanguageToggle />
+        </nav>
+      </div>
+    </header>
+  );
+}

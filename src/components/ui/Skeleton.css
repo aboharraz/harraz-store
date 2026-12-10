@@ -1,0 +1,11 @@
+.skeleton { background: var(--color-surface-2); border-radius: var(--radius-md); position: relative; overflow: hidden; }
+.skeleton-image { aspect-ratio: 1 / 1; }
+.skeleton-circle { border-radius: 50%; }
+.skeleton::after, .skeleton-bar::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, var(--color-shimmer), transparent); animation: shimmer 1400ms infinite; }
+.skeleton-bar { display: block; height: 14px; background: var(--color-surface-2); border-radius: 6px; position: relative; overflow: hidden; }
+.skeleton-text { display: flex; flex-direction: column; gap: var(--space-2); }
+.skeleton-card { display: flex; flex-direction: column; gap: var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: var(--space-3); background: var(--color-bg); }
+@keyframes shimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+[dir="rtl"] .skeleton::after, [dir="rtl"] .skeleton-bar::after { animation-name: shimmer-rtl; }
+@keyframes shimmer-rtl { from { transform: translateX(100%); } to { transform: translateX(-100%); } }
+@media (prefers-reduced-motion: reduce) { .skeleton::after, .skeleton-bar::after { animation: none; } }

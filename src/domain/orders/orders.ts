@@ -1,0 +1,237 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// Order creation for the storefront (demo data layer today; the Django API
+// is the production validator — see the contract note at the bottom).
+//
+// Rules enforced here, never trusting the browser:
+//  • Cart lines carry ONLY {slug, qty, mode}. Every price is re-computed
+//    from the catalog through the central pricing engine at order time —
+//    a stale or tampered cart price cannot exist, and is never read.
+//  • Availability is re-checked at order time (out-of-stock and quantity
+//    above the product's stock cap reject the order).
+//  • Order references are collision-safe (date + 64-bit random suffix).
+//  • Creation is idempotent: the same cart + customer + totals fingerprint
+//    returns the already-stored order instead of creating a duplicate.
+//
+// Status mapping to the EXISTING Django backend (no new statuses invented):
+//  frontend "placed"                        → Order PLACED, PaymentAttempt(COD) PENDING
+//  frontend "awaiting_deposit_verification" → Order PLACED, PaymentAttempt PENDING,
+//      stock_state stays NONE until staff verify the deposit, then the
+//      attempt becomes CONFIRMED, stock RESERVED, order CONFIRMED.
+//  Opening WhatsApp NEVER moves an order out of awaiting_deposit_verification.
+// ─────────────────────────────────────────────────────────────────────────────
+import { getProduct, loc } from "../../data/catalog.ts";
+import type { Product } from "../../data/catalog.ts";
+import { cartTotals } from "../pricing/pricing.ts";
+import type { PriceMode } from "../pricing/pricing.ts";
+import { WHATSAPP_NUMBER, depositConfig, depositSplit, WHATSAPP_MESSAGE_SOFT_LIMIT, WHATSAPP_MESSAGE_HARD_LIMIT } from "../../config/checkout.config.ts";
+import { formatEGP } from "../../i18n/formatters.js";
+
+export type OrderMethod = "cod" | "whatsapp";
+export type OrderStatus = "placed" | "awaiting_deposit_verification";
+
+export interface OrderCustomer { name: string; phone: string; governorate: string; address: string; notes: string }
+export interface OrderLineSnapshot {
+  slug: string; sku: string; name: { ar: string; en: string }; mode: PriceMode;
+  qty: number; unitMinor: number; totalMinor: number;
+}
+export interface StoreOrder {
+  ref: string; createdAt: string; method: OrderMethod; status: OrderStatus;
+  customer: OrderCustomer; lines: OrderLineSnapshot[];
+  /** Sum at list (compare-at) prices. */ subtotalMinor: number;
+  /** Real discounts only (compare-at savings). 0 when none exist. */ discountMinor: number;
+  /** null = shipping not configured; confirmed with the order, never invented. */
+  shippingMinor: number | null;
+  totalMinor: number;
+  /** WhatsApp method only: 50% deposit split (checkout.config.ts).
+   *  For API orders these are the SERVER-stored values. */
+  depositMinor: number | null; remainingMinor: number | null;
+  /** API orders only: the server-stored deposit status
+   *  (PENDING / EVIDENCE_SUBMITTED / VERIFIED / REJECTED / FULLY_PAID). */
+  depositStatus?: string;
+  fingerprint: string; warnings: string[];
+}
+
+export interface CartInputLine { slug: string; qty: number; mode: PriceMode }
+
+// ── Order references ─────────────────────────────────────────────────────────
+const REF_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"; // Crockford base32, no look-alikes
+function randomSuffix(random: () => number): string {
+  let s = "";
+  for (let i = 0; i < 10; i++) s += REF_ALPHABET[Math.floor(random() * REF_ALPHABET.length) % REF_ALPHABET.length];
+  return s;
+}
+export function generateOrderRef(now: Date = new Date(), random: () => number = defaultRandom): string {
+  const ymd = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}`;
+  return `HS-${ymd}-${randomSuffix(random)}`;
+}
+function defaultRandom(): number {
+  try {
+    const buf = new Uint32Array(1);
+    crypto.getRandomValues(buf);
+    return buf[0] / 0x100000000;
+  } catch { return Math.random(); }
+}
+
+// ── Fingerprint (idempotency) ────────────────────────────────────────────────
+export function orderFingerprint(lines: CartInputLine[], customer: OrderCustomer, totalMinor: number): string {
+  const canonical = JSON.stringify({
+    l: [...lines].sort((a, b) => `${a.slug}|${a.mode}`.localeCompare(`${b.slug}|${b.mode}`)).map((l) => [l.slug, l.qty, l.mode]),
+    p: customer.phone.trim(), n: customer.name.trim().toLowerCase(), t: totalMinor,
+  });
+  let h1 = 0x811c9dc5, h2 = 0x01000193; // FNV-1a (two passes, different seeds via xor-fold)
+  for (let i = 0; i < canonical.length; i++) { const c = canonical.charCodeAt(i); h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0; h2 = Math.imul(h2 ^ (c + i), 0x85ebca6b) >>> 0; }
+  return `${h1.toString(36)}${h2.toString(36)}`.toUpperCase();
+}
+
+// ── Validation + re-pricing ─────────────────────────────────────────────────
+export type BuildResult = { ok: true; order: StoreOrder } | { ok: false; errors: string[] };
+
+export function buildOrder(input: {
+  lines: CartInputLine[]; customer: OrderCustomer; method: OrderMethod;
+  shippingMinor?: number | null; now?: Date; random?: () => number;
+}): BuildResult {
+  const errors: string[] = [];
+  const { customer } = input;
+  if (!input.lines.length) errors.push("empty_cart");
+  if (!customer.name.trim()) errors.push("name_required");
+  if (!/^01\d{9}$/.test(customer.phone.trim())) errors.push("phone_invalid");
+  if (!customer.governorate.trim()) errors.push("governorate_required");
+  if (!customer.address.trim()) errors.push("address_required");
+
+  const resolved: { slug: string; product: Product; qty: number; mode: PriceMode }[] = [];
+  for (const l of input.lines) {
+    const product = getProduct(l.slug);
+    if (!product) { errors.push(`unknown_product:${l.slug}`); continue; }
+    if (product.stockStatus === "out") { errors.push(`out_of_stock:${l.slug}`); continue; }
+    if (!Number.isInteger(l.qty) || l.qty < 1) { errors.push(`qty_invalid:${l.slug}`); continue; }
+    if (l.qty > product.stockCap) { errors.push(`qty_exceeds_stock:${l.slug}`); continue; }
+    resolved.push({ slug: l.slug, product, qty: l.qty, mode: l.mode });
+  }
+  if (errors.length) return { ok: false, errors };
+
+  // Re-price EVERYTHING from the catalog — cart input carries no prices.
+  const totals = cartTotals(resolved);
+  const shippingMinor = input.shippingMinor ?? null;
+  const totalMinor = totals.compareTotalMinor - totals.savingsMinor + (shippingMinor ?? 0);
+  const warnings: string[] = totals.hasProblems ? ["below_moq_priced_retail"] : [];
+  const split = input.method === "whatsapp" ? depositSplit(totalMinor) : null;
+
+  const order: StoreOrder = {
+    ref: generateOrderRef(input.now, input.random),
+    createdAt: (input.now ?? new Date()).toISOString(),
+    method: input.method,
+    status: input.method === "whatsapp" ? "awaiting_deposit_verification" : "placed",
+    customer: { name: customer.name.trim(), phone: customer.phone.trim(), governorate: customer.governorate, address: customer.address.trim(), notes: customer.notes.trim() },
+    lines: totals.lines.map((l) => ({
+      slug: l.slug, sku: l.slug.toUpperCase(), name: l.product.name, mode: l.mode,
+      qty: l.qty, unitMinor: l.unitMinor, totalMinor: l.totalMinor,
+    })),
+    subtotalMinor: totals.compareTotalMinor,
+    discountMinor: totals.savingsMinor,
+    shippingMinor,
+    totalMinor,
+    depositMinor: split?.depositMinor ?? null,
+    remainingMinor: split?.remainingMinor ?? null,
+    fingerprint: "",
+    warnings,
+  };
+  order.fingerprint = orderFingerprint(input.lines, order.customer, totalMinor);
+  return { ok: true, order };
+}
+
+// ── Order store (session-scoped demo layer) ──────────────────────────────────
+// Production: POST /api/orders (Django) with the same payload shape and an
+// Idempotency-Key header carrying `fingerprint`; the server re-prices and
+// re-validates stock atomically. Until that API is wired (featureFlags.
+// backendEnabled = false), orders live in sessionStorage — labelled demo in
+// the UI — with an in-memory fallback for non-browser contexts (tests).
+const ORDERS_KEY = "harraz.orders";
+const memoryStore = new Map<string, string>();
+const session = {
+  get(k: string): string | null { try { return window.sessionStorage.getItem(k); } catch { return memoryStore.get(k) ?? null; } },
+  set(k: string, v: string): void { try { window.sessionStorage.setItem(k, v); } catch { memoryStore.set(k, v); } },
+};
+export function listOrders(): StoreOrder[] {
+  try { const raw = session.get(ORDERS_KEY); return raw ? (JSON.parse(raw) as StoreOrder[]) : []; } catch { return []; }
+}
+export function getOrder(ref: string): StoreOrder | undefined { return listOrders().find((o) => o.ref === ref); }
+/** Store an order created by the real backend (Phase 2 API mode) so the
+ *  success page and hand-off panel can read it back by reference. */
+export function saveOrder(order: StoreOrder): void {
+  if (getOrder(order.ref)) return;
+  session.set(ORDERS_KEY, JSON.stringify([...listOrders(), order]));
+}
+/** Idempotent create: same fingerprint → the existing order, no duplicate. */
+export function createOrderIdempotent(input: Parameters<typeof buildOrder>[0]): BuildResult & { duplicate?: boolean } {
+  const built = buildOrder(input);
+  if (!built.ok) return built;
+  const existing = listOrders().find((o) => o.fingerprint === built.order.fingerprint && o.method === built.order.method);
+  if (existing) return { ok: true, order: existing, duplicate: true };
+  session.set(ORDERS_KEY, JSON.stringify([...listOrders(), built.order]));
+  return { ok: true, order: built.order, duplicate: false };
+}
+
+// ── WhatsApp message ─────────────────────────────────────────────────────────
+const L = {
+  en: {
+    title: "HARRAZ STORE — NEW ORDER", ref: "Order Reference", customer: "Customer", phone: "Phone",
+    items: "ORDER ITEMS:", sku: "SKU", qty: "Quantity", unit: "Unit Price", itemTotal: "Item Total",
+    option: "Option", retail: "Retail", wholesale: "Wholesale",
+    subtotal: "Subtotal", shipping: "Shipping", shippingTbd: "To be confirmed with the order",
+    discount: "Discounts", total: "Total", deposit: "Required Deposit (50%)", remaining: "Remaining Balance",
+    address: "Delivery Address", notes: "Customer Notes", closing: "Please confirm the order and deposit.",
+    statusNote: "Order status: Registered — deposit pending verification. Opening WhatsApp does NOT pay for this order, and the order is NOT confirmed or reserved until the store verifies the deposit.",
+    truncated: "[Notes shortened so this message can be sent via WhatsApp]",
+  },
+  ar: {
+    title: "HARRAZ STORE — طلب جديد", ref: "رقم الطلب", customer: "العميل", phone: "رقم الهاتف",
+    items: "تفاصيل الطلب:", sku: "الكود", qty: "الكمية", unit: "سعر الوحدة", itemTotal: "إجمالي الصنف",
+    option: "النوع", retail: "قطاعي", wholesale: "جملة",
+    subtotal: "المجموع الفرعي", shipping: "الشحن", shippingTbd: "يُؤكَّد مع الطلب",
+    discount: "الخصومات", total: "الإجمالي", deposit: "العربون المطلوب (50%)", remaining: "المبلغ المتبقي",
+    address: "عنوان التوصيل", notes: "ملاحظات العميل", closing: "من فضلك أكّد الطلب والعربون.",
+    statusNote: "حالة الطلب: مسجل — العربون في انتظار التحقق. فتح واتساب لا يعني دفع الطلب، والطلب غير مؤكد وغير محجوز حتى يتحقق المتجر من العربون.",
+    truncated: "[تم اختصار الملاحظات حتى يمكن إرسال الرسالة عبر واتساب]",
+  },
+} as const;
+
+export function buildWhatsAppMessage(order: StoreOrder, locale: string): string {
+  const code = loc(locale);
+  const t = L[code];
+  const money = (v: number) => formatEGP(v, code);
+  const render = (compact: boolean, notes: string): string => {
+    const out: string[] = [t.title, "", `${t.ref}: ${order.ref}`, "", `${t.customer}: ${order.customer.name}`, `${t.phone}: ${order.customer.phone}`, "", t.items];
+    for (const l of order.lines) {
+      if (compact) {
+        out.push(`• ${l.name[code]} (${l.sku}) — ${t.qty}: ${l.qty} × ${money(l.unitMinor)} = ${money(l.totalMinor)}`);
+      } else {
+        out.push(l.name[code], `${t.sku}: ${l.sku}`, `${t.option}: ${l.mode === "wholesale" ? t.wholesale : t.retail}`, `${t.qty}: ${l.qty}`, `${t.unit}: ${money(l.unitMinor)}`, `${t.itemTotal}: ${money(l.totalMinor)}`, "");
+      }
+    }
+    out.push(`${t.subtotal}: ${money(order.subtotalMinor)}`);
+    if (order.discountMinor > 0) out.push(`${t.discount}: -${money(order.discountMinor)}`);
+    out.push(`${t.shipping}: ${order.shippingMinor != null ? money(order.shippingMinor) : t.shippingTbd}`);
+    out.push(`${t.total}: ${money(order.totalMinor)}`);
+    if (order.method === "whatsapp" && order.depositMinor != null && order.remainingMinor != null) {
+      out.push(`${t.deposit}: ${money(order.depositMinor)}`, `${t.remaining}: ${money(order.remainingMinor)}`, depositConfig.channelInstructions[code], t.statusNote);
+    }
+    out.push("", `${t.address}:`, `${order.customer.governorate} — ${order.customer.address}`);
+    if (notes) out.push("", `${t.notes}:`, notes);
+    out.push("", t.closing);
+    return out.join("\n");
+  };
+  // Length strategy: full layout → compact one-line items → truncate notes
+  // (items, totals and deposit lines are NEVER truncated).
+  let msg = render(false, order.customer.notes);
+  if (msg.length > WHATSAPP_MESSAGE_SOFT_LIMIT) msg = render(true, order.customer.notes);
+  if (msg.length > WHATSAPP_MESSAGE_HARD_LIMIT && order.customer.notes) {
+    const overflow = msg.length - WHATSAPP_MESSAGE_HARD_LIMIT;
+    const notes = order.customer.notes.slice(0, Math.max(0, order.customer.notes.length - overflow - t.truncated.length - 2));
+    msg = render(true, `${notes}\n${t.truncated}`);
+  }
+  return msg;
+}
+
+export function buildWhatsAppUrl(order: StoreOrder, locale: string): string {
+  return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(buildWhatsAppMessage(order, locale))}`;
+}

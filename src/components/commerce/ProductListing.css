@@ -1,0 +1,28 @@
+.listing { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+/* Desktop filter sidebar (big-store listing layout): collapsible facet
+   groups bound to the SAME filter state as the chip toolbar. The chip
+   row stays the toolbar at every width; the sidebar appears ≥1024px. */
+.listing-layout { display: block; }
+.listing-sidebar { display: none; }
+@media (min-width: 1024px) {
+  .listing-layout { display: grid; grid-template-columns: 232px minmax(0, 1fr); gap: var(--space-8); align-items: start; }
+  .listing-sidebar { display: flex; flex-direction: column; gap: var(--space-3); position: sticky; top: calc(var(--header-height) + var(--space-4)); }
+  .listing-sidebar details { border: 1px solid var(--color-border-soft); border-radius: var(--radius-md); background: var(--color-surface); padding: var(--space-3) var(--space-4); }
+  .listing-sidebar summary { font-weight: var(--font-weight-semibold); cursor: pointer; min-height: 32px; display: flex; align-items: center; }
+  .side-select { width: 100%; margin-top: var(--space-2); min-height: var(--touch-min); border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-navy-raised); color: var(--color-text); font: inherit; font-size: var(--text-small); padding: 0 var(--space-2); }
+  .side-clear { align-self: flex-start; }
+}
+/* "After" filter bar: horizontal scrollable pill chips (palette only). */
+.chip-row { display: flex; gap: var(--space-2); overflow-x: auto; padding-bottom: var(--space-1); scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.chip-row::-webkit-scrollbar { display: none; }
+.chip { flex: none; white-space: nowrap; display: inline-flex; align-items: center; gap: var(--space-1); min-height: var(--touch-min); padding: 0 var(--space-4); border-radius: var(--radius-pill); border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); font-size: var(--text-small); font-weight: 600; cursor: pointer; }
+.chip:hover { border-color: var(--color-blue-bright); }
+.chip-chevron { color: var(--color-text-muted); flex: none; }
+.chip-icon { width: var(--touch-min); padding: 0; justify-content: center; }
+.chip-active { background: var(--color-primary-cta); border-color: var(--color-primary-cta); color: var(--color-on-primary); }
+.chip-select { position: relative; }
+.chip-select select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; appearance: none; border: none; font: inherit; }
+.chip-select select:focus-visible { outline: 2px solid var(--color-blue-bright); outline-offset: 2px; }
+.chip-select select option { background: var(--color-navy-raised); color: var(--color-text); }
+.chip-panel { display: flex; gap: var(--space-3); align-items: center; flex-wrap: wrap; background: var(--color-surface); border: 1px solid var(--color-border-soft); border-radius: var(--radius-md); padding: var(--space-3) var(--space-4); }
+.listing-meta { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }

@@ -1,0 +1,15 @@
+/* Checkout additions: payment-method selection + WhatsApp hand-off panel.
+   Palette tokens only (tokens.css) — no new colours. */
+.pay-methods { border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: 12px 16px 16px; display: grid; gap: 10px; margin: 0; }
+.pay-methods legend { font-weight: 600; padding: 0 6px; }
+/* Grouped form sections (Customer / Delivery) — same card language as
+   .pay-methods so the whole checkout form reads as one organized system. */
+.co-group { border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: 12px 16px 16px; display: grid; gap: 10px; margin: 0; }
+.co-group legend { font-weight: var(--font-weight-semibold); padding: 0 6px; }
+.cart-lines { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.pay-option { display: flex; gap: 10px; align-items: flex-start; min-height: var(--touch-min); cursor: pointer; }
+.pay-option input { margin-top: 4px; accent-color: var(--color-text); width: 20px; height: 20px; flex: none; }
+.pay-option--disabled { opacity: 0.65; cursor: not-allowed; }
+.wa-preview { white-space: pre-wrap; word-break: break-word; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: 16px; font: inherit; font-size: 0.95rem; line-height: 1.7; max-width: 640px; }
+.wa-actions { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin: 16px 0; }
+.ltr-isolate { unicode-bidi: isolate; }

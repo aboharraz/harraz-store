@@ -1,0 +1,12 @@
+.cart-layout { display: grid; grid-template-columns: 1fr; gap: var(--space-6); }
+@media (min-width: 900px) { .cart-layout { grid-template-columns: 1.6fr 1fr; align-items: start; } }
+.cart-lines { display: flex; flex-direction: column; gap: var(--space-3); }
+.cart-line { display: flex; gap: var(--space-4); align-items: center; flex-wrap: wrap; background: var(--color-surface); border: 1px solid var(--color-border-soft); border-radius: var(--radius-md); padding: var(--space-3); }
+.cart-line img { width: 72px; height: 72px; object-fit: cover; border-radius: var(--radius-sm); }
+.cart-line-main { display: flex; flex-direction: column; gap: var(--space-1); flex: 1 1 180px; align-items: flex-start; }
+.cart-line-name { font-weight: 700; }
+.cart-summary { background: var(--color-surface); border: 1px solid var(--color-border-soft); border-radius: var(--radius-md); padding: var(--space-5); display: flex; flex-direction: column; gap: var(--space-3); }
+/* Sticky order-summary rail on desktop (cart + checkout share this card). */
+@media (min-width: 900px) { .cart-summary { position: sticky; top: calc(var(--header-height) + var(--space-4)); } }
+.cart-checkout { width: 100%; }
+.moq-note { font-size: var(--text-small); border: 1px dashed var(--color-border); border-radius: var(--radius-sm); padding: var(--space-2) var(--space-3); }

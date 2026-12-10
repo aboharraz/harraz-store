@@ -1,0 +1,7 @@
+.desktop-nav { display: none; background: var(--color-navy-deep); border-bottom: 1px solid var(--color-border); }
+.desktop-nav-inner { display: flex; gap: var(--space-5); align-items: center; min-height: 48px; overflow-x: auto; font-size: var(--text-small); }
+.desktop-nav a { white-space: nowrap; padding-block: var(--space-2); }
+.desktop-nav a { color: var(--color-text-muted); font-weight: 500; }
+.desktop-nav a:hover { color: var(--color-text); text-decoration: none; }
+.desktop-nav a.active { color: var(--color-blue-bright); font-weight: 700; box-shadow: inset 0 -2px 0 var(--color-blue); }
+@media (min-width: 1024px) { .desktop-nav { display: block; } }

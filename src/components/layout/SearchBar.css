@@ -1,0 +1,19 @@
+/* Search "After" (owner reference): soft pill field, search icon inside,
+   clear × while typing, NO loud separate SEARCH button. Enter submits. */
+.searchbar { position: relative; flex: 1; min-width: 0; }
+.searchbar-row { position: relative; display: flex; align-items: center; }
+.searchbar-icon { position: absolute; inset-inline-start: 16px; color: var(--color-text-muted); pointer-events: none; }
+.searchbar-row input { flex: 1; min-height: 48px; padding-inline: 46px 44px; border: 1px solid transparent;
+  border-radius: var(--radius-pill); background: var(--color-navy-raised); color: var(--color-text);
+  min-width: 0; font-family: inherit; font-size: var(--text-small); }
+.searchbar-row input::placeholder { color: var(--color-text-muted); }
+.searchbar-row input:focus { border-color: var(--color-blue-bright); outline: 2px solid var(--color-blue-soft); outline-offset: 1px; background: var(--color-surface); }
+.searchbar-clear { position: absolute; inset-inline-end: 8px; width: 32px; height: 32px; border-radius: 50%;
+  display: grid; place-items: center; background: var(--color-surface-2); color: var(--color-text-muted); }
+.searchbar-clear:hover { color: var(--color-text); }
+.searchbar-list { position: absolute; inset-inline: 0; top: calc(100% + 8px); background: var(--color-navy-raised);
+  border: 1px solid var(--color-border); border-radius: var(--radius-md); box-shadow: var(--shadow-raised); z-index: 130; overflow: hidden; }
+.searchbar-option { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4);
+  min-height: var(--touch-min); align-items: center; cursor: pointer; font-size: var(--text-small); color: var(--color-text); }
+.searchbar-option.highlighted { background: var(--color-primary-soft); }
+.searchbar-option-hint { color: var(--color-text-muted); }

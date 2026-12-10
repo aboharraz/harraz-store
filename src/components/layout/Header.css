@@ -1,0 +1,27 @@
+/* Header v6 Dark Tech — deep navy/slate/cyan: slim cyan announcement,
+   main row (logo mark + pill search + icon actions). Mobile compacts to
+   logo/actions row + full-width search row (was 212px tall). */
+.site-header { position: sticky; top: 0; z-index: 100; background: var(--color-navy-deep); border-bottom: 1px solid var(--color-border); }
+.announcement-bar { background: var(--color-primary-cta); color: var(--color-on-primary); font-size: var(--text-caption); font-weight: 600; text-align: center; padding-block: 5px; }
+.header-main { display: flex; align-items: center; gap: var(--space-5); min-height: 68px; padding-block: var(--space-2); flex-wrap: wrap; }
+.logo-link { display: inline-flex; flex: none; }
+.logo-link:hover { text-decoration: none; }
+.header-search { display: flex; flex: 1 1 260px; gap: var(--space-2); min-width: 0; }
+.header-search .searchbar { width: 100%; }
+.header-actions { display: flex; align-items: center; gap: var(--space-1); font-size: var(--text-small); flex-wrap: nowrap; margin-inline-start: auto; }
+.header-action { position: relative; display: inline-flex; flex-direction: column; align-items: center; gap: 2px; min-width: 52px; min-height: var(--touch-min); justify-content: center; padding: 4px 8px; border-radius: var(--radius-sm); color: var(--color-text); font-size: 0.72rem; font-weight: 500; }
+.header-action:hover { background: var(--color-surface-2); text-decoration: none; }
+.header-action.active { color: var(--color-blue-bright); font-weight: 700; }
+.language-toggle { display: inline-flex; align-items: center; gap: 5px; min-height: var(--touch-min); padding-inline: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-pill); background: var(--color-surface); color: var(--color-text); font-size: var(--text-small); font-weight: 600; }
+.language-toggle:hover { border-color: var(--color-blue-bright); }
+.header-badge { position: absolute; top: 2px; inset-inline-end: 6px; display: inline-flex; min-width: 18px; height: 18px; padding-inline: 4px; border-radius: var(--radius-pill); background: var(--color-primary-cta); color: var(--color-on-primary); font-size: 0.65rem; font-weight: 700; align-items: center; justify-content: center; }
+@media (max-width: 900px) {
+  .header-main { gap: var(--space-2); min-height: 0; padding-block: var(--space-2) var(--space-3); row-gap: var(--space-2); }
+  .header-search { order: 3; flex-basis: 100%; }
+  .header-action { min-width: 42px; padding: 4px 4px; }
+  .header-action span:not(.header-badge) { display: none; }
+  /* Wholesale + notifications live in the bottom nav / footer on mobile;
+     hiding them here keeps logo + actions on ONE row. */
+  .header-action[href="/wholesale"], .header-action[href="/notifications"] { display: none; }
+  .language-toggle { padding-inline: var(--space-2); }
+}

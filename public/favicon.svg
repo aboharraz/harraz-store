@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="HARRAZ STORE">
+  <title>HARRAZ STORE</title>
+  <rect x="32" y="32" width="448" height="448" rx="110" fill="#252F3B" stroke="#35404D" stroke-width="4"/>
+  <rect x="150" y="140" width="64" height="232" rx="24" fill="#F5F7FA"/>
+  <rect x="298" y="140" width="64" height="232" rx="24" fill="#F5F7FA"/>
+  <polygon points="150,306 362,206 362,264 150,364" fill="#00C2E0"/>
+</svg>

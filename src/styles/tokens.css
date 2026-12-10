@@ -1,0 +1,170 @@
+:root {
+  /* Colour — HARRAZ STORE palette v6 "Dark Tech Identity" (owner's own
+     palette, 2026-12-10, sample for approval; v5 black/silver felt
+     "not alive" to the owner and is history below in DESIGN_SYSTEM):
+       60% Deep Navy     #121820  primary background
+       30% Slate Graphite #252F3B  cards and sections
+       10% Electric Cyan #00C2E0  buttons, confirmations, prices
+       Text #F5F7FA · secondary #AAB4C0 · borders #35404D
+       Discounts #F97316 (discount badges ONLY)
+       Success   #22C55E (success/availability states ONLY)
+     Derived tints/shades of the above only (raised slate, deep navy,
+     cyan glow alphas). All colour values live ONLY in this file;
+     components (including the WebGL ribbon hero) read these tokens.
+     Legacy token names remain as aliases mapped onto Dark Tech so older
+     rules keep working without a rename sweep.
+     Contrast (WCAG relative luminance, computed 2026-12-10):
+       text #F5F7FA on bg #121820 = 16.62:1 (AAA); on slate = 12.64:1
+       muted #AAB4C0 on bg = 8.49:1 (AAA); on slate = 6.46:1 (AA+)
+       cyan #00C2E0 on bg = 8.32:1 (AAA); on slate = 6.32:1 (AA+)
+       CTA label: deep navy #121820 on cyan = 8.32:1 (AAA) — white on
+         cyan is only 2.14:1, so primary buttons carry NAVY labels.
+       discount badge: navy on #F97316 = 6.36:1 (AA+); white = 2.80:1
+       success #22C55E on slate = 5.95:1 (AA); on bg = 7.83:1 (AAA)
+       error text #F87171 on bg = 6.71:1 (AA+); white on #B3261E = 6.54:1 */
+  --color-navy-60: #121820;
+  --color-slate-30: #252F3B;
+  --color-cyan-10: #00C2E0;
+  --color-cyan-hover: #33D1EC;
+  --color-slate-raised: #2E3A47;
+  --color-navy-deep-tile: #171F28;
+  --color-discount: #F97316;
+  --color-on-discount: #121820;
+  --color-success-green: #22C55E;
+  --color-glow: rgba(0, 194, 224, 0.16);
+  --color-glow-soft: rgba(0, 194, 224, 0.08);
+  --color-glow-strong: rgba(0, 194, 224, 0.28);
+  --color-glow-end: rgba(0, 194, 224, 0);
+  --color-sheen: rgba(245, 247, 250, 0.35);
+  /* legacy aliases → Dark Tech */
+  --color-black-bg: var(--color-navy-60);
+  --color-surface-dark: var(--color-slate-30);
+  --color-raised-dark: var(--color-slate-raised);
+  --color-deep-dark: var(--color-navy-deep-tile);
+  --color-silver: var(--color-cyan-10);
+  --color-silver-bright: var(--color-cyan-10);
+  --color-silver-soft: var(--color-glow-soft);
+  --color-cream: var(--color-navy-60);
+  --color-cream-raised: var(--color-slate-30);
+  --color-cream-deep: var(--color-slate-raised);
+  --color-ink-black: var(--color-navy-deep-tile);
+  --color-burnt: var(--color-cyan-10);
+  --color-burnt-hover: var(--color-cyan-hover);
+  --color-burnt-text: var(--color-cyan-10);
+  --color-burnt-soft: var(--color-glow-soft);
+  --color-on-ink: #F5F7FA;
+  --color-on-ink-muted: #AAB4C0;
+  --color-navy-bg: var(--color-navy-60);
+  --color-navy-surface: var(--color-slate-30);
+  --color-navy-raised: var(--color-slate-raised);
+  --color-navy-deep: var(--color-navy-deep-tile);
+  --color-blue: var(--color-cyan-10);
+  --color-blue-hover: var(--color-cyan-hover);
+  --color-blue-bright: var(--color-cyan-10);
+  --color-logo-blue: var(--color-cyan-10);
+  --color-logo-feature: var(--color-cyan-10);
+  --color-blue-soft: var(--color-glow-soft);
+  --color-ink: #F5F7FA;
+  --color-muted: #AAB4C0;
+  --color-line: #35404D;
+  --color-white: #FFFFFF;
+  --color-ivory: var(--color-navy-60);
+  --color-greige: var(--color-slate-raised);
+  --color-taupe: var(--color-line);
+  --color-charcoal: var(--color-navy-deep-tile);
+  --color-grey-surface: var(--color-slate-30);
+  --color-grey-border: var(--color-line);
+  --color-grey-border-strong: #46536A;
+  --color-grey-muted: var(--color-muted);
+  --color-black: var(--color-navy-deep-tile);
+
+  --color-bg: var(--color-navy-60);
+  --color-surface: var(--color-slate-30);
+  --color-surface-2: rgba(0, 194, 224, 0.07);
+  --color-border: #35404D;
+  --color-border-soft: rgba(170, 180, 192, 0.22);
+  --color-text: #F5F7FA;
+  --color-text-muted: #AAB4C0;
+  --color-primary: var(--color-cyan-10);
+  --color-primary-cta: var(--color-cyan-10);
+  --color-primary-hover: var(--color-cyan-hover);
+  --color-primary-soft: var(--color-glow-soft);
+  --color-on-primary: #121820;
+  --color-price: var(--color-cyan-10);
+  --color-success: var(--color-success-green);
+  --color-warning-text: var(--color-discount);
+  --color-error: #F87171;
+  --color-error-fill: #B3261E;
+  --color-on-error: #FFFFFF;
+  --color-frosted: rgba(37, 47, 59, 0.88);
+  --color-overlay: rgba(10, 15, 21, 0.72);
+  --color-on-overlay: #F5F7FA;
+  --color-shimmer: rgba(0, 194, 224, 0.14);
+  --color-on-dark-hover: rgba(245, 247, 250, 0.10);
+  --color-frosted-border: rgba(0, 194, 224, 0.28);
+  /* Ribbon hero cards: slate surfaces with cyan halo; one in four is the
+     feature card with a stronger cyan glow. */
+  --color-ribbon-card: var(--color-navy-deep-tile);
+  --color-ribbon-card-alt: var(--color-slate-30);
+  --color-ribbon-card-feature: var(--color-slate-raised);
+  --color-ribbon-card-blue: var(--color-ribbon-card-feature);
+  --color-ribbon-icon: var(--color-cyan-10);
+  --color-ribbon-accent: var(--color-cyan-10);
+  --color-ribbon-glow: rgba(0, 194, 224, 0.20);
+  --color-ribbon-glow-feature: rgba(0, 194, 224, 0.34);
+  --color-ribbon-glow-end: rgba(0, 194, 224, 0);
+  --color-ribbon-line: rgba(0, 194, 224, 0.25);
+  --color-ribbon-ring: rgba(0, 194, 224, 0.55);
+  --color-ribbon-ring-feature: rgba(0, 194, 224, 0.85);
+  --color-ribbon-fill: rgba(0, 194, 224, 0.12);
+  --color-ribbon-fill-feature: rgba(0, 194, 224, 0.18);
+  --color-ribbon-border: rgba(0, 194, 224, 0.40);
+  --color-ribbon-border-feature: rgba(0, 194, 224, 0.65);
+
+  /* Typography — big-store system (owner direction, 2026-12-10):
+     Alexandria for Arabic (headings 700/800, body 400/500, labels 500/600)
+     and Inter Tight for Latin, the logo wordmark and the hero headline
+     (600, slight negative tracking on large Latin display text only —
+     never letter-space Arabic, it breaks letter joining).
+     Self-hosted via @fontsource imports in main.jsx (Alexandria
+     400/500/600/700/800, Inter Tight 500/600/700). Scale (mobile →
+     desktop ≥768px): hero 32→44px, h1 28→32px, h2 22→26px, h3 18px,
+     body 16px, small 14px, caption 12px. Line-height: body 1.6,
+     headings 1.2–1.35. Prices/quantities are tabular-nums, price is
+     800-weight and prominent; small labels 500 with light tracking
+     (Latin only). No weight above 800, no size below 12px for text. */
+  --font-ar: "Alexandria", "Inter Tight", "Segoe UI", system-ui, sans-serif;
+  --font-en: "Alexandria", "Inter Tight", "Segoe UI", system-ui, sans-serif;
+  --font-display: "Inter Tight", "Alexandria", system-ui, sans-serif;
+  --font-weight-regular: 400; --font-weight-medium: 500;
+  --font-weight-semibold: 600; --font-weight-bold: 700;
+  --font-weight-extrabold: 800;
+  --text-hero: 2rem; --text-h1: 1.75rem; --text-h2: 1.375rem;
+  --text-h3: 1.125rem; --text-body: 1rem; --text-small: 0.875rem;
+  --text-caption: 0.75rem; --text-price: 1.3rem;
+  --leading-body: 1.6; --leading-heading: 1.25; --leading-tight: 1.15;
+  --tracking-display: -0.02em; --tracking-label: 0.04em;
+
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px;
+  --space-6: 24px; --space-8: 32px; --space-10: 40px; --space-12: 48px; --space-16: 64px;
+
+  --radius-sm: 10px; --radius-md: 14px; --radius-lg: 18px; --radius-pill: 999px;
+  --shadow-card: 0 4px 18px rgba(0, 0, 0, 0.40);
+  --shadow-glow: 0 8px 32px rgba(0, 194, 224, 0.22);
+  --shadow-raised: 0 10px 28px rgba(0, 0, 0, 0.55);
+  --shadow-nav: 0 10px 30px rgba(0, 0, 0, 0.65);
+
+  --container-max: 1280px;
+  --header-height: 64px;
+  --frosted-nav-height: 64px;
+  --touch-min: 44px;
+  --motion-micro: 180ms;
+  --motion-standard: 300ms;
+  --motion-fly: 700ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-out: cubic-bezier(0, 0, 0.2, 1);
+  --transition: var(--motion-micro) var(--ease-standard);
+}
+@media (min-width: 768px) {
+  :root { --text-hero: 2.75rem; --text-h1: 2rem; --text-h2: 1.625rem; }
+}

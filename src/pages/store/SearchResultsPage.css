@@ -1,0 +1,11 @@
+/* Search "After" header: white pill, back arrow, soft filled input, clear ×.
+   Palette tokens only. The back arrow flips automatically in RTL. */
+.search-pill { display: flex; align-items: center; gap: var(--space-2); background: var(--color-bg); border: 1px solid var(--color-border-soft); border-radius: var(--radius-pill); padding: var(--space-2); box-shadow: var(--shadow-card); margin-bottom: var(--space-5); }
+.search-pill-back { flex: none; width: var(--touch-min); height: var(--touch-min); border: none; background: transparent; color: var(--color-text); display: flex; align-items: center; justify-content: center; cursor: pointer; border-radius: 50%; }
+[dir="rtl"] .search-pill-back svg { transform: scaleX(-1); }
+.search-pill-field { flex: 1; display: flex; align-items: center; gap: var(--space-2); background: var(--color-surface); border-radius: var(--radius-pill); padding: 0 var(--space-4); min-height: 52px; }
+.search-pill-icon { flex: none; opacity: 0.7; }
+.search-pill-field input { flex: 1; border: none; background: transparent; font: inherit; color: var(--color-text); min-width: 0; height: 52px; }
+.search-pill-field input:focus { outline: none; }
+.search-pill-field:focus-within { outline: 2px solid var(--color-text); outline-offset: 2px; }
+.search-pill-clear { flex: none; width: 40px; height: 40px; border: none; background: transparent; color: var(--color-text); display: flex; align-items: center; justify-content: center; cursor: pointer; border-radius: 50%; }

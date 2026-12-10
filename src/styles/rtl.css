@@ -1,0 +1,5 @@
+/* Only true RTL exceptions that CSS logical properties cannot solve. */
+/* Directional icons (arrows/chevrons) flip in RTL; symmetric icons do not. */
+[dir="rtl"] .flip-rtl { transform: scaleX(-1); }
+/* SKUs, phone numbers and order references always render LTR. */
+.ltr-isolate { direction: ltr; unicode-bidi: isolate; display: inline-block; }

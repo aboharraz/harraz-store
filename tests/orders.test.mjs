@@ -1,0 +1,180 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { buildOrder, createOrderIdempotent, generateOrderRef, buildWhatsAppMessage, buildWhatsAppUrl, listOrders } from "../src/domain/orders/orders.ts";
+import { depositSplit, depositConfig, WHATSAPP_NUMBER } from "../src/config/checkout.config.ts";
+import { getProduct } from "../src/data/catalog.ts";
+import { formatEGP } from "../src/i18n/formatters.js";
+
+const customer = { name: "Test Customer", phone: "01012345678", governorate: "Cairo", address: "1 Test Street", notes: "" };
+let seed = 42;
+const rng = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+const waOrder = (over = {}) => {
+  const r = buildOrder({ lines: [{ slug: "gan-charger-25w", qty: 2, mode: "retail" }], customer, method: "whatsapp", random: rng, ...over });
+  assert.equal(r.ok, true, JSON.stringify(r)); return r.order;
+};
+
+test("order references are unique and well-formed (2000 generated)", () => {
+  const refs = new Set();
+  for (let i = 0; i < 2000; i++) refs.add(generateOrderRef());
+  assert.equal(refs.size, 2000);
+  assert.match([...refs][0], /^HS-\d{8}-[0-9A-Z]{10}$/);
+});
+
+test("order re-prices from the catalog (cart input carries no prices)", () => {
+  const p = getProduct("gan-charger-25w");
+  const o = waOrder();
+  assert.equal(o.lines[0].unitMinor, p.priceMinor);
+  assert.equal(o.lines[0].totalMinor, p.priceMinor * 2);
+  assert.equal(o.totalMinor, p.priceMinor * 2);
+  assert.equal(o.status, "awaiting_deposit_verification"); // never "paid"/"confirmed"
+});
+
+test("order validation rejects bad phone, missing name, out-of-stock and over-stock", () => {
+  const bad = buildOrder({ lines: [{ slug: "gan-charger-25w", qty: 1, mode: "retail" }], customer: { ...customer, phone: "123", name: " " }, method: "cod" });
+  assert.equal(bad.ok, false); assert.ok(bad.errors.includes("phone_invalid")); assert.ok(bad.errors.includes("name_required"));
+  const out = buildOrder({ lines: [{ slug: "dual-charger-40w", qty: 1, mode: "retail" }], customer, method: "cod" });
+  assert.equal(out.ok, false); assert.ok(out.errors.includes("out_of_stock:dual-charger-40w"));
+  const over = buildOrder({ lines: [{ slug: "leather-wallet-case", qty: 4, mode: "retail" }], customer, method: "cod" }); // stockCap 3
+  assert.equal(over.ok, false); assert.ok(over.errors.includes("qty_exceeds_stock:leather-wallet-case"));
+});
+
+test("discounts come only from real compare-at data and totals stay exact", () => {
+  const p = getProduct("tempered-glass-9h"); // price 9900, compareAt 12900
+  const r = buildOrder({ lines: [{ slug: p.slug, qty: 1, mode: "retail" }], customer, method: "cod", random: rng });
+  assert.equal(r.ok, true);
+  assert.equal(r.order.subtotalMinor, 12900);
+  assert.equal(r.order.discountMinor, 3000);
+  assert.equal(r.order.totalMinor, 9900);
+  const noDisc = buildOrder({ lines: [{ slug: "gan-charger-25w", qty: 1, mode: "retail" }], customer, method: "cod", random: rng });
+  assert.equal(noDisc.order.discountMinor, 0);
+});
+
+test("deposit is 50% with the documented piastre rounding rule", () => {
+  assert.deepEqual(depositSplit(10000), { depositMinor: 5000, remainingMinor: 5000 });
+  assert.deepEqual(depositSplit(101), { depositMinor: 51, remainingMinor: 50 });   // odd piastre rounds UP into deposit
+  assert.deepEqual(depositSplit(9999), { depositMinor: 5000, remainingMinor: 4999 });
+  for (const total of [1, 2, 3, 999999, 1234567]) {
+    const s = depositSplit(total);
+    assert.equal(s.depositMinor + s.remainingMinor, total); // always exact
+    assert.ok(s.depositMinor >= s.remainingMinor);
+  }
+  const o = waOrder();
+  assert.equal(o.depositMinor + o.remainingMinor, o.totalMinor);
+  assert.equal(o.depositMinor, Math.ceil(o.totalMinor / 2));
+});
+
+test("deposit channels are paired with their OWN numbers — never merged or swapped", () => {
+  const byName = Object.fromEntries(depositConfig.channels.map((c) => [c.name, c.number]));
+  assert.equal(byName["Vodafone Cash"], "01043374349");
+  assert.equal(byName["InstaPay"], "01068454058");
+  for (const loc of ["en", "ar"]) {
+    const txt = depositConfig.channelInstructions[loc];
+    assert.ok(txt.includes("01043374349") && txt.includes("01068454058"), loc);
+  }
+  assert.ok(depositConfig.channelInstructions.en.includes("Vodafone Cash to 01043374349"));
+  assert.ok(depositConfig.channelInstructions.en.includes("InstaPay to 01068454058"));
+  assert.ok(depositConfig.channelInstructions.ar.includes("فودافون كاش إلى 01043374349"));
+  assert.ok(depositConfig.channelInstructions.ar.includes("إنستا باي إلى 01068454058"));
+});
+
+test("deposit applies to the wholesale total as well", () => {
+  const p = getProduct("gan-charger-25w");
+  const qty = Math.max(p.moq, 1);
+  const r = buildOrder({ lines: [{ slug: p.slug, qty, mode: "wholesale" }], customer, method: "whatsapp", random: rng });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.order.totalMinor, p.wholesalePriceMinor * qty);
+  assert.equal(r.order.depositMinor, Math.ceil(r.order.totalMinor / 2));
+  assert.equal(r.order.depositMinor + r.order.remainingMinor, r.order.totalMinor);
+});
+
+test("deposit/checkout totals stay consistent when split lines of one product unlock wholesale", () => {
+  const p = getProduct("tempered-glass-9h"); // moq 20, wholesale 7000
+  // 12 retail + 8 wholesale lines of the SAME product = 20 = its own MOQ.
+  const r = buildOrder({ lines: [{ slug: p.slug, qty: 12, mode: "retail" }, { slug: p.slug, qty: 8, mode: "wholesale" }], customer, method: "whatsapp", random: rng });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.order.totalMinor, p.wholesalePriceMinor * 20);
+  assert.ok(r.order.lines.every((l) => l.unitMinor === p.wholesalePriceMinor));
+  assert.equal(r.order.depositMinor, Math.ceil(r.order.totalMinor / 2));
+  assert.equal(r.order.depositMinor + r.order.remainingMinor, r.order.totalMinor);
+});
+test("deposit includes shipping when a shipping amount is actually configured", () => {
+  const r = buildOrder({ lines: [{ slug: "gan-charger-25w", qty: 1, mode: "retail" }], customer, method: "whatsapp", shippingMinor: 6001, random: rng });
+  assert.equal(r.ok, true);
+  const p = getProduct("gan-charger-25w");
+  assert.equal(r.order.totalMinor, p.priceMinor + 6001);
+  assert.equal(r.order.depositMinor, Math.ceil((p.priceMinor + 6001) / 2));
+  assert.equal(r.order.depositMinor + r.order.remainingMinor, r.order.totalMinor);
+  const msg = buildWhatsAppMessage(r.order, "en");
+  assert.ok(msg.includes(`Shipping: ${formatEGP(6001, "en")}`));
+  assert.ok(msg.includes(`Required Deposit (50%): ${formatEGP(r.order.depositMinor, "en")}`));
+});
+
+test("WhatsApp message (en) has the full brief structure and correct amounts", () => {
+  const o = waOrder();
+  const msg = buildWhatsAppMessage(o, "en");
+  const p = getProduct("gan-charger-25w");
+  assert.ok(msg.includes("HARRAZ STORE — NEW ORDER"));
+  assert.ok(msg.includes(`Order Reference: ${o.ref}`));
+  assert.ok(msg.includes("Customer: Test Customer"));
+  assert.ok(msg.includes("Phone: 01012345678"));
+  assert.ok(msg.includes("SKU: GAN-CHARGER-25W"));
+  assert.ok(msg.includes(`Unit Price: ${formatEGP(p.priceMinor, "en")}`));
+  assert.ok(msg.includes(`Item Total: ${formatEGP(p.priceMinor * 2, "en")}`));
+  assert.ok(msg.includes(`Total: ${formatEGP(o.totalMinor, "en")}`));
+  assert.ok(msg.includes(`Required Deposit (50%): ${formatEGP(o.depositMinor, "en")}`));
+  assert.ok(msg.includes(`Remaining Balance: ${formatEGP(o.remainingMinor, "en")}`));
+  assert.ok(msg.includes("Vodafone Cash to 01043374349"));
+  assert.ok(msg.includes("InstaPay to 01068454058"));
+  assert.ok(!msg.includes("Vodafone Cash to 01068454058")); // swapped pairing must never appear
+  assert.ok(!msg.includes("InstaPay to 01043374349"));
+  // Phase 2.1 §7: explicit status statements.
+  assert.ok(msg.includes("deposit pending verification"));
+  assert.ok(msg.includes("does NOT pay"));
+  assert.ok(msg.includes("NOT confirmed or reserved"));
+  assert.ok(msg.includes("Please confirm the order and deposit."));
+});
+
+test("WhatsApp message (ar) mirrors the structure in Arabic", () => {
+  const o = waOrder();
+  const msg = buildWhatsAppMessage(o, "ar");
+  assert.ok(msg.includes("طلب جديد"));
+  assert.ok(msg.includes(`رقم الطلب: ${o.ref}`));
+  assert.ok(msg.includes("فودافون كاش إلى 01043374349"));
+  assert.ok(msg.includes("إنستا باي إلى 01068454058"));
+  assert.ok(msg.includes("العربون في انتظار التحقق"));
+  assert.ok(msg.includes("غير مؤكد وغير محجوز"));
+  assert.ok(msg.includes("العربون المطلوب (50%)"));
+});
+
+test("wa.me URL targets the official number and round-trips the exact message", () => {
+  const o = waOrder();
+  const url = buildWhatsAppUrl(o, "en");
+  assert.equal(WHATSAPP_NUMBER, "201043374349");
+  assert.ok(url.startsWith("https://wa.me/201043374349?text="));
+  assert.ok(!url.includes(" ")); // fully encoded
+  const decoded = decodeURIComponent(url.split("?text=")[1]);
+  assert.equal(decoded, buildWhatsAppMessage(o, "en"));
+});
+
+test("duplicate submission returns the same stored order (idempotency)", () => {
+  const input = { lines: [{ slug: "braided-cable-usbc", qty: 1, mode: "retail" }], customer: { ...customer, phone: "01099999999" }, method: "whatsapp", random: rng };
+  const before = listOrders().length;
+  const a = createOrderIdempotent(input);
+  const b = createOrderIdempotent(input);
+  assert.equal(a.ok, true); assert.equal(b.ok, true);
+  assert.equal(a.duplicate, false); assert.equal(b.duplicate, true);
+  assert.equal(a.order.ref, b.order.ref);
+  assert.equal(listOrders().length, before + 1);
+});
+
+test("very long messages are compacted and notes truncated — items/totals never lost", () => {
+  const many = ["clear-shock-case", "tempered-glass-9h", "gan-charger-25w", "braided-cable-usbc", "powerbank-10000", "wired-earphones", "watch-strap-silicone", "car-holder-magnetic"]
+    .map((slug) => ({ slug, qty: 2, mode: "retail" }));
+  const r = buildOrder({ lines: many, customer: { ...customer, notes: "x".repeat(6000) }, method: "whatsapp", random: rng });
+  assert.equal(r.ok, true);
+  const msg = buildWhatsAppMessage(r.order, "en");
+  assert.ok(msg.length <= 6000 + 200, `length ${msg.length}`);
+  assert.ok(msg.includes(r.order.ref));
+  assert.ok(msg.includes(`Total: ${formatEGP(r.order.totalMinor, "en")}`));
+  assert.ok(msg.includes("GAN-CHARGER-25W"));
+});

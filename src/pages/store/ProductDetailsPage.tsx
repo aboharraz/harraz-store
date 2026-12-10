@@ -1,0 +1,156 @@
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { useLocale } from "../../context/LocaleContext.tsx";
+import { useShop } from "../../context/ShopContext.tsx";
+import { useToast } from "../../components/feedback/Toast.tsx";
+import { getProduct, getCategory, productsInCategory, loc } from "../../data/catalog.ts";
+import { ImageGallery } from "../../components/ui/ImageGallery.jsx";
+import { QuantitySelector } from "../../components/ui/QuantitySelector.tsx";
+import { Badge } from "../../components/ui/Badge.jsx";
+import { Breadcrumb } from "../../components/ui/Breadcrumb.jsx";
+import { ProductCard } from "../../components/commerce/ProductCard.tsx";
+import { EmptyState } from "../../components/ui/States.tsx";
+import { formatEGP } from "../../i18n/formatters.js";
+import { flyToCart } from "../../utils/flyToCart.ts";
+import { discountPercent, resolveProductPricing } from "../../domain/pricing/pricing.ts";
+import type { PriceMode } from "../../domain/pricing/pricing.ts";
+import { ChevronLeft, Heart, ShoppingCart } from "lucide-react";
+import { CATEGORY_ICONS } from "../../components/brand/categoryIcons.ts";
+import "./ProductDetailsPage.css";
+export function ProductDetailsPage() {
+  const { slug } = useParams();
+  const { t, locale } = useLocale();
+  const shop = useShop();
+  const navigate = useNavigate();
+  const toast = useToast();
+  const product = slug ? getProduct(slug) : undefined;
+  const [qty, setQty] = useState(1);
+  useEffect(() => { if (product) shop.pushRecent(product.slug); setQty(1); }, [slug]); // eslint-disable-line
+  if (!product) return <section className="container page-shell"><EmptyState title={t("shop.noResults")} body={t("shop.noResultsBody")} actionLabel={t("shop.backToShop")} onAction={() => navigate("/shop")} /></section>;
+  const category = getCategory(product.category) ?? getCategory("cases-covers")!;
+  const out = product.stockStatus === "out";
+  const pct = discountPercent(product);
+  // Dual pricing (owner rule, 2026-12-07): the wholesale price applies ONLY
+  // when the total quantity of THIS product — what is already in the cart
+  // plus the quantity selected here — reaches THIS product's own MOQ.
+  // Quantities of other products never count. The applied price is derived
+  // from that total, never from a manual mode toggle.
+  const cartQtyOfProduct = shop.cart.filter((l) => l.slug === product.slug).reduce((n, l) => n + l.qty, 0);
+  const pricing = resolveProductPricing(product, cartQtyOfProduct + qty);
+  const unit = pricing.unitMinor;
+  const addMode: PriceMode = pricing.unlocked ? "wholesale" : "retail";
+  const related = productsInCategory(product.category).filter((p) => p.slug !== slug).slice(0, 4);
+  const brandSlug = product.brand.toLowerCase().replace(/\s+/g, "-");
+  const addToCart = (e: { currentTarget: HTMLElement }) => {
+    shop.addToCart(product.slug, qty, addMode);
+    flyToCart(document.querySelector(".product-gallery-card img"), e.currentTarget);
+    toast.push({ message: t("uikit.toastOk") });
+  };
+  const buyNow = () => {
+    // Immediate purchase of THIS product within the existing checkout
+    // architecture: ensure the line is in the cart (same add path, same
+    // pricing), then go straight to checkout. No parallel checkout, no
+    // order is created until the customer submits the checkout form.
+    shop.addToCart(product.slug, qty, addMode);
+    navigate("/checkout");
+  };
+  return (
+    <section className="container page-shell product-page">
+      <Breadcrumb ariaLabel={t("uikit.breadcrumb")} items={[{ label: t("nav.home"), to: "/" }, { label: category.name[loc(locale)], to: `/category/${category.slug}` }, { label: product.name[loc(locale)] }]} />
+      <div className="product-layout">
+        <div className="product-gallery-card">
+          {product.images.every((src) => src.includes("demo-images")) ? (
+            <div className="product-gallery-icon" role="img" aria-label={product.name[loc(locale)]}>
+              {(() => { const Icon = CATEGORY_ICONS[product.category]; return Icon ? <span className="product-gallery-iconwrap"><Icon size={120} strokeWidth={1.2} aria-hidden="true" /></span> : null; })()}
+              <span className="gallery-dots" aria-hidden="true"><i className="active" /><i /><i /></span>
+            </div>
+          ) : (
+          <ImageGallery images={product.images.map((src, i) => ({ src, alt: `${product.name[loc(locale)]} ${i + 1}` }))}
+            labels={{ mainLabel: t("uikit.galleryMain"), openViewer: t("uikit.openViewer"), zoomIn: t("uikit.zoomIn"), zoomOut: t("uikit.zoomOut"), thumbsLabel: t("uikit.thumbs"), viewImage: t("uikit.viewImage"), viewerTitle: t("uikit.viewerTitle"), close: t("uikit.close"), previous: t("uikit.previous"), next: t("uikit.next") }} />
+          )}
+          <button type="button" className="gallery-float-btn gallery-float-back" aria-label={t("shop.back")} onClick={() => navigate(-1)}>
+<ChevronLeft size={22} aria-hidden="true" />
+          </button>
+          <button type="button" className={`gallery-float-btn gallery-float-wish${shop.isWished(product.slug) ? " active" : ""}`} aria-pressed={shop.isWished(product.slug)}
+            aria-label={t("shop.wishlistToggle")} onClick={() => shop.toggleWishlist(product.slug)}>
+<Heart size={20} aria-hidden="true" fill={shop.isWished(product.slug) ? "currentColor" : "none"} />
+          </button>
+        </div>
+        <div className="product-info">
+          <h1>{product.name[loc(locale)]}</h1>
+          <p className="text-muted product-subtitle"><Link to={`/brand/${brandSlug}`}>{product.brand}</Link> · <Link to={`/category/${category.slug}`}>{category.name[loc(locale)]}</Link></p>
+          <div className="product-badges">
+            {product.stockStatus === "in_stock" && <Badge tone="success">✓ {t("uikit.inStock")}</Badge>}
+            {product.stockStatus === "low" && <Badge tone="warning">! {t("uikit.lowStock")}</Badge>}
+            {out && <Badge tone="error">✕ {t("uikit.outOfStock")}</Badge>}
+            {pct > 0 && <Badge>{t("shop.off").replace("{n}", String(pct))}</Badge>}
+          </div>
+          <p className="product-price"><strong className="ltr-isolate">{formatEGP(unit, locale)}</strong>
+            {product.compareAtMinor && pricing.appliedMode === "retail" && <s className="text-muted ltr-isolate">{formatEGP(product.compareAtMinor, locale)}</s>}
+            {pricing.unlocked && <Badge>{t("shop.lineWholesale")}</Badge>}</p>
+          {/* Both prices are always shown, with THIS product's own threshold
+              in plain language — values come from the product's real data.
+              Organized as a titled info block (store-standard info column). */}
+          <section className="info-block">
+          <h2 className="info-block-title">{t("shop.pricingTitle")}</h2>
+          <div className="dual-prices">
+            <p className="dual-price-row"><span>{t("shop.retail")}</span><strong className="ltr-isolate">{formatEGP(product.priceMinor, locale)}</strong></p>
+            <p className="dual-price-row"><span>{t("shop.wholesaleMode")}</span><strong className="ltr-isolate">{formatEGP(product.wholesalePriceMinor, locale)}</strong></p>
+            <p className="text-muted dual-price-note">{t("shop.wholesaleAtQty").replace("{n}", String(product.moq))}</p>
+          </div>
+          {/* Live feedback as the quantity changes: pieces still needed of
+              THIS product, or confirmation that wholesale is active. */}
+          {pricing.unlocked
+            ? <p className="moq-note ok" role="status">✓ {t("shop.moqOk").replace("{n}", String(product.moq))}</p>
+            : <p className="moq-note" role="status">{t("shop.piecesToUnlock").replace("{n}", String(pricing.remainingToUnlock))}{cartQtyOfProduct > 0 && <> {t("shop.countingCartQty").replace("{n}", String(cartQtyOfProduct))}</>}</p>}
+          </section>
+          <QuantitySelector value={qty} onChange={setQty} min={1} max={product.stockCap || 1} disabled={out}
+            label={t("shop.qty")} decreaseLabel={t("uikit.qtyDecrease")} increaseLabel={t("uikit.qtyIncrease")} />
+          <div className="product-actions">
+            <button type="button" className="btn btn-primary btn-lg" disabled={out} onClick={addToCart}>{t("shop.addToCart")}</button>
+            <button type="button" className="btn btn-secondary btn-lg" disabled={out} onClick={buyNow}>{t("shop.buyNow")}</button>
+            <button type="button" className="btn btn-secondary btn-lg" aria-pressed={shop.isWished(product.slug)} onClick={() => shop.toggleWishlist(product.slug)}>{t("nav.wishlist")}</button>
+          </div>
+          <section className="info-block">
+            <h2 className="info-block-title">{t("shop.deliveryTitle")}</h2>
+            <p className="text-muted">{t("shop.deliveryNote")}</p>
+          </section>
+          <section className="info-block">
+            <h2 className="info-block-title">{t("shop.desc")}</h2>
+            <p>{product.description[loc(locale)]}</p>
+          </section>
+          {product.specs.length > 0 && <section className="info-block">
+            <h2 className="info-block-title">{t("shop.specs")}</h2>
+            <table className="spec-table"><tbody>{product.specs.map((s, i) => <tr key={i}><th scope="row">{s.k[loc(locale)]}</th><td>{s.v[loc(locale)]}</td></tr>)}</tbody></table>
+          </section>}
+        </div>
+      </div>
+      {related.length > 0 && <section className="related-section">
+        <h2 className="related-title">{t("shop.related")}</h2>
+        <div className="product-grid">{related.map((p) => <ProductCard key={p.slug} product={p} />)}</div>
+      </section>}
+      {/* Sticky purchase bar (mobile, "After" reference) — owner decision
+          2026-12-07: TWO buttons, Buy Now + Add to Cart, instead of one.
+          Top row: cart target (fly-to-cart destination) + total price.
+          Bottom row: the two actions side by side. Replaces the frosted
+          bottom nav on product pages (StoreLayout hides it here) so the
+          two never overlap. No size selector exists — accessories have
+          no sizes. */}
+      <div className="purchase-bar">
+        <div className="purchase-bar-top">
+          <Link to="/cart" className="purchase-bar-cart" data-cart-target aria-label={t("nav.cart")}>
+<ShoppingCart size={24} aria-hidden="true" />
+            {shop.cartCount > 0 && <span className="purchase-bar-badge ltr-isolate" data-cart-badge>{shop.cartCount}</span>}
+          </Link>
+          <p className="purchase-bar-price"><strong className="ltr-isolate">{formatEGP(unit * qty, locale)}</strong>
+            {product.compareAtMinor && pricing.appliedMode === "retail" && <s className="text-muted ltr-isolate">{formatEGP(product.compareAtMinor * qty, locale)}</s>}</p>
+          {pricing.unlocked && <Badge>{t("shop.lineWholesale")}</Badge>}
+        </div>
+        <div className="purchase-bar-actions">
+          <button type="button" className="btn btn-secondary btn-lg purchase-bar-btn" disabled={out} onClick={addToCart}>{t("shop.addToCart")}</button>
+          <button type="button" className="btn btn-primary btn-lg purchase-bar-btn" disabled={out} onClick={buyNow}>{t("shop.buyNow")}</button>
+        </div>
+      </div>
+    </section>
+  );
+}

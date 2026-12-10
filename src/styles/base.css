@@ -1,0 +1,55 @@
+body {
+  font-family: var(--font-en);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text);
+  /* Ambient life: two faint cyan glows over the deep navy — paint-only,
+     static (no animation), so scrolling stays smooth. */
+  background:
+    radial-gradient(900px 520px at 88% -8%, var(--color-glow-soft), transparent 62%),
+    radial-gradient(760px 460px at -12% 22%, var(--color-glow-soft), transparent 60%),
+    var(--color-bg);
+}
+html[lang="ar"] body { font-family: var(--font-ar); line-height: 1.65; }
+h1 { font-size: var(--text-h1); line-height: var(--leading-heading); font-weight: 800; text-wrap: balance; }
+h2 { font-size: var(--text-h2); line-height: 1.3; font-weight: 700; text-wrap: balance; }
+h3 { font-size: var(--text-h3); line-height: 1.4; font-weight: 700; text-wrap: balance; }
+p { text-wrap: pretty; }
+strong, b { font-weight: var(--font-weight-semibold); }
+/* Tabular numbers: prices, totals and every numeric amount align on a
+   strict grid (EGP figures never jitter between rows). Applied by class
+   convention across commerce/cart/checkout/admin surfaces. */
+[class*="price"], [class*="total"], [class*="amount"], [class*="deposit"],
+[class*="balance"], [class*="subtotal"], .num, .qty-input, .header-badge,
+.frosted-nav-badge, .purchase-bar-badge {
+  font-variant-numeric: tabular-nums;
+}
+a { text-decoration: none; color: inherit; }
+::selection { background: var(--color-primary-cta); color: var(--color-on-primary); }
+a:hover { text-decoration: underline; }
+:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+/* ── Motion system (tokens in tokens.css) ────────────────────────────────
+   Route transitions: a subtle fade + 8px rise on page change. The
+   wrapper is transform/opacity-only and overflow-guarded so animated
+   content can never create horizontal overflow. */
+.route-enter { animation: route-in var(--motion-standard) var(--ease-standard); overflow-x: clip; }
+@keyframes route-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+/* Press feedback shared by buttons, chips and icon buttons. */
+.btn:active, .chip:active, .product-card-wish:active, .gallery-float-btn:active { transform: scale(0.97); }
+.btn, .chip { transition: background var(--transition), border-color var(--transition), color var(--transition), transform var(--transition); }
+/* Wishlist heart pop (transform only). */
+.product-card-wish.active svg, .gallery-float-wish.active svg { animation: heart-pop var(--motion-standard) var(--ease-standard); }
+@keyframes heart-pop { 0% { transform: scale(1); } 45% { transform: scale(1.3); } 100% { transform: scale(1); } }
+/* Gallery image crossfade on change (opacity only). */
+.gallery-img { transition: opacity var(--motion-standard) var(--ease-standard), transform var(--transition); }
+
+/* Scroll reveal (home sections): transform/opacity only, one consistent
+   curve, fully disabled under prefers-reduced-motion. */
+.reveal { opacity: 0; transform: translateY(22px); transition: opacity 560ms var(--ease-out), transform 560ms var(--ease-out); will-change: opacity, transform; }
+.reveal.is-visible { opacity: 1; transform: translateY(0); will-change: auto; }
+@media (prefers-reduced-motion: reduce) {
+  .reveal { opacity: 1; transform: none; transition: none; will-change: auto; }
+}

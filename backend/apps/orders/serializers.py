@@ -1,0 +1,100 @@
+from rest_framework import serializers
+
+from apps.catalog.pricing import product_quantities, resolve_unit_price
+
+from .models import Cart, CartItem, Order, OrderItem
+
+
+class CartItemSerializer(serializers.ModelSerializer):
+    unit_price = serializers.SerializerMethodField()
+    line_total = serializers.SerializerMethodField()
+    product_name = serializers.CharField(source="product.name", read_only=True)
+    variant_name = serializers.CharField(source="variant.name", read_only=True,
+                                         default=None)
+
+    class Meta:
+        model = CartItem
+        fields = [
+            "id", "product", "product_name", "variant", "variant_name",
+            "quantity", "unit_price", "line_total",
+        ]
+
+    def _price(self, obj):
+        user = self.context["request"].user
+        # Display pricing must match checkout: the wholesale threshold is
+        # per product, so aggregate this product's quantity across all
+        # cart items (its variants) before resolving the unit price.
+        cache = getattr(self, "_qty_cache", None)
+        if cache is None or cache[0] != obj.cart_id:
+            totals = product_quantities(obj.cart.items.all())
+            cache = (obj.cart_id, totals)
+            self._qty_cache = cache
+        price, _ = resolve_unit_price(
+            user=user, product=obj.product, variant=obj.variant,
+            quantity=cache[1].get(obj.product_id, obj.quantity),
+        )
+        return price
+
+    def get_unit_price(self, obj):
+        return self._price(obj)
+
+    def get_line_total(self, obj):
+        return self._price(obj) * obj.quantity
+
+
+class CartSerializer(serializers.ModelSerializer):
+    items = CartItemSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = Cart
+        fields = ["id", "items"]
+
+
+class AddToCartSerializer(serializers.Serializer):
+    product = serializers.IntegerField()
+    variant = serializers.IntegerField(required=False, allow_null=True)
+    quantity = serializers.IntegerField(min_value=1, max_value=1000)
+
+
+class UpdateCartItemSerializer(serializers.Serializer):
+    quantity = serializers.IntegerField(min_value=1, max_value=1000)
+
+
+class CheckoutSerializer(serializers.Serializer):
+    idempotency_key = serializers.CharField(max_length=80)
+    delivery_method = serializers.ChoiceField(choices=["DELIVERY", "PICKUP"])
+    address = serializers.IntegerField(required=False, allow_null=True)
+    customer_notes = serializers.CharField(required=False, allow_blank=True,
+                                           max_length=1000)
+
+
+class OrderItemSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = OrderItem
+        fields = [
+            "id", "product", "variant", "sku_snapshot", "name_snapshot",
+            "unit_price", "quantity", "line_total",
+        ]
+
+
+class OrderSerializer(serializers.ModelSerializer):
+    items = OrderItemSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = Order
+        fields = [
+            "id", "number", "status", "stock_state", "is_wholesale", "items",
+            "delivery_method", "recipient_name", "phone", "governorate_name",
+            "city_name", "street", "building", "apartment", "landmark",
+            "subtotal", "shipping_fee", "total",
+            "deposit_amount", "remaining_amount", "deposit_status",
+            "customer_notes",
+            "created_at", "updated_at",
+        ]
+
+
+class TransitionSerializer(serializers.Serializer):
+    status = serializers.ChoiceField(
+        choices=["CONFIRMED", "PREPARING", "SHIPPED", "DELIVERED",
+                 "CANCELLED", "RETURNED"]
+    )

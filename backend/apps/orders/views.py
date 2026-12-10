@@ -1,0 +1,162 @@
+from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
+from django.core.exceptions import ValidationError as DjangoValidationError
+from rest_framework import status, viewsets
+from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
+from rest_framework.views import APIView
+
+from apps.audit.services import record_audit
+from apps.catalog.models import Product, ProductVariant
+from apps.customers.models import Address
+from apps.payments.services import create_payment_attempt
+
+from .models import CartItem, Order
+from .serializers import (
+    AddToCartSerializer, CartSerializer, CheckoutSerializer, OrderSerializer,
+    TransitionSerializer, UpdateCartItemSerializer,
+)
+from .services import add_to_cart, checkout, get_or_create_cart, transition_order
+
+
+def _drf_errors(exc):
+    if isinstance(exc, DjangoPermissionDenied):
+        raise PermissionDenied(str(exc))
+    raise ValidationError(str(exc))
+
+
+class MyCartView(APIView):
+    serializer_class = CartSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        cart = get_or_create_cart(request.user)
+        return Response(CartSerializer(cart, context={"request": request}).data)
+
+
+class CartItemView(APIView):
+    serializer_class = AddToCartSerializer
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        serializer = AddToCartSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            product = Product.objects.get(pk=data["product"])
+            variant = (
+                ProductVariant.objects.get(pk=data["variant"])
+                if data.get("variant") else None
+            )
+        except (Product.DoesNotExist, ProductVariant.DoesNotExist):
+            raise ValidationError("Unknown product or variant.")
+        try:
+            add_to_cart(user=request.user, product=product, variant=variant,
+                        quantity=data["quantity"])
+        except (DjangoValidationError, DjangoPermissionDenied) as exc:
+            _drf_errors(exc)
+        cart = get_or_create_cart(request.user)
+        return Response(CartSerializer(cart, context={"request": request}).data,
+                        status=status.HTTP_201_CREATED)
+
+    def patch(self, request, item_id):
+        serializer = UpdateCartItemSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        item = CartItem.objects.filter(
+            pk=item_id, cart__user=request.user
+        ).first()
+        if item is None:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        item.quantity = serializer.validated_data["quantity"]
+        item.save(update_fields=["quantity", "updated_at"])
+        cart = get_or_create_cart(request.user)
+        return Response(CartSerializer(cart, context={"request": request}).data)
+
+    def delete(self, request, item_id):
+        deleted, _ = CartItem.objects.filter(
+            pk=item_id, cart__user=request.user
+        ).delete()
+        if not deleted:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class CheckoutView(APIView):
+    serializer_class = CheckoutSerializer
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "checkout"
+
+    def post(self, request):
+        serializer = CheckoutSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        address = None
+        if data.get("address"):
+            address = Address.objects.filter(
+                pk=data["address"], user=request.user
+            ).first()
+            if address is None:
+                raise ValidationError("Address not found.")
+        try:
+            order, created = checkout(
+                user=request.user,
+                idempotency_key=data["idempotency_key"],
+                delivery_method=data["delivery_method"],
+                address=address,
+                customer_notes=data.get("customer_notes", ""),
+            )
+        except (DjangoValidationError, DjangoPermissionDenied) as exc:
+            _drf_errors(exc)
+        if created:
+            create_payment_attempt(order=order, method="COD")
+            record_audit(actor=request.user, action="ORDER_PLACED",
+                         target_type="Order", target_id=order.pk,
+                         metadata={"number": order.number})
+        return Response(
+            OrderSerializer(order).data,
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )
+
+
+class OrderViewSet(viewsets.ReadOnlyModelViewSet):
+    serializer_class = OrderSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        user = self.request.user
+        qs = Order.objects.prefetch_related("items").all()
+        if user.role in ("STAFF", "ADMINISTRATOR", "OWNER"):
+            return qs
+        return qs.filter(user=user)
+
+    @action(detail=True, methods=["post"], url_path="transition")
+    def transition(self, request, pk=None):
+        order = self.get_object()
+        serializer = TransitionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            result = transition_order(
+                actor=request.user, order=order,
+                new_status=serializer.validated_data["status"],
+            )
+        except (DjangoValidationError, DjangoPermissionDenied) as exc:
+            _drf_errors(exc)
+        record_audit(actor=request.user, action="ORDER_TRANSITION",
+                     target_type="Order", target_id=order.pk,
+                     metadata={"to": result.status, "number": result.number})
+        return Response(OrderSerializer(result).data)
+
+    @action(detail=True, methods=["post"], url_path="cancel")
+    def cancel(self, request, pk=None):
+        order = self.get_object()
+        try:
+            result = transition_order(actor=request.user, order=order,
+                                      new_status="CANCELLED")
+        except (DjangoValidationError, DjangoPermissionDenied) as exc:
+            _drf_errors(exc)
+        record_audit(actor=request.user, action="ORDER_CANCELLED",
+                     target_type="Order", target_id=order.pk)
+        return Response(OrderSerializer(result).data)

@@ -1,0 +1,48 @@
+# HARRAZ STORE — local PostgreSQL only.
+# This compose file provides ONLY the database for development.
+# It contains no real credentials: values come from your local .env.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-harraz_store}
+      POSTGRES_USER: ${POSTGRES_USER:-harraz}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-dev-password-change-me}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - harraz_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-harraz} -d ${POSTGRES_DB:-harraz_store}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Application service is opt-in for local full-stack runs:
+  #   docker compose --profile app up -d
+  # Production deployment is documented in docs/DEPLOYMENT_GUIDE.md.
+  app:
+    build: .
+    profiles: ["app"]
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.development
+      DJANGO_SECRET_KEY: local-compose-only-not-for-production
+      DJANGO_ALLOWED_HOSTS: "127.0.0.1,localhost"
+      POSTGRES_HOST: db
+    env_file: [.env]
+    ports:
+      - "8000:8000"
+    volumes:
+      - harraz_media:/app/media
+    depends_on:
+      db:
+        condition: service_healthy
+    command: >
+      sh -c "python manage.py migrate &&
+             gunicorn config.wsgi:application --bind 0.0.0.0:8000"
+
+volumes:
+  harraz_postgres_data:
+    name: harraz_postgres_data
+  harraz_media:
+    name: harraz_media

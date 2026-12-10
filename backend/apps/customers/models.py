@@ -1,0 +1,101 @@
+import re
+
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.db import models
+
+from apps.core.models import TimeStampedModel
+from apps.shipping.models import City, Governorate
+
+# Egyptian mobile numbers: 010 / 011 / 012 / 015 + 8 digits,
+# optionally prefixed with +2 or 002.
+EGYPTIAN_PHONE_RE = re.compile(r"^(\+?2|002)?01[0125][0-9]{8}$")
+
+
+def validate_egyptian_phone(value: str) -> None:
+    if not EGYPTIAN_PHONE_RE.match(value or ""):
+        raise ValidationError(
+            "Enter a valid Egyptian mobile number (e.g. 01012345678)."
+        )
+
+
+class CustomerProfile(TimeStampedModel):
+    user = models.OneToOneField(settings.AUTH_USER_MODEL,
+                                on_delete=models.CASCADE, related_name="profile")
+    phone = models.CharField(max_length=20, blank=True,
+                             validators=[validate_egyptian_phone])
+    birth_date = models.DateField(null=True, blank=True)
+    notes = models.TextField(blank=True, help_text="Internal staff notes.")
+
+    @property
+    def segment(self) -> str:
+        """Coarse segmentation derived from the authoritative role."""
+        if self.user.role == "WHOLESALE_CUSTOMER" and self.user.is_wholesale_approved:
+            return "wholesale"
+        return "retail"
+
+    def __str__(self):
+        return f"Profile of {self.user.email}"
+
+
+class Address(TimeStampedModel):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+                             related_name="addresses")
+    label = models.CharField(max_length=60, default="Home")
+    recipient_name = models.CharField(max_length=120)
+    phone = models.CharField(max_length=20, validators=[validate_egyptian_phone])
+    governorate = models.ForeignKey(Governorate, on_delete=models.PROTECT,
+                                    related_name="addresses")
+    city = models.ForeignKey(City, on_delete=models.PROTECT,
+                             related_name="addresses")
+    street = models.CharField(max_length=200)
+    building = models.CharField(max_length=60, blank=True)
+    apartment = models.CharField(max_length=60, blank=True)
+    landmark = models.CharField(max_length=200, blank=True)
+    is_default = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["-is_default", "-created_at"]
+
+    def clean(self):
+        super().clean()
+        if self.city_id and self.governorate_id:
+            if self.city.governorate_id != self.governorate_id:
+                raise ValidationError("City does not belong to the governorate.")
+
+    def __str__(self):
+        return f"{self.label} — {self.city}, {self.governorate}"
+
+
+class WholesaleApplicationStatus(models.TextChoices):
+    PENDING = "PENDING", "Pending"
+    APPROVED = "APPROVED", "Approved"
+    REJECTED = "REJECTED", "Rejected"
+
+
+class WholesaleApplication(TimeStampedModel):
+    """A customer's request for wholesale status.
+
+    Approval is a two-step authorized action: an OWNER/ADMINISTRATOR
+    reviews the application here, and the actual role change happens
+    ONLY through apps.accounts.services.approve_wholesale.
+    """
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+                             related_name="wholesale_applications")
+    business_name = models.CharField(max_length=200)
+    commercial_register = models.CharField(max_length=80, blank=True)
+    tax_id = models.CharField(max_length=80, blank=True)
+    estimated_monthly_volume = models.PositiveIntegerField(null=True, blank=True)
+    notes = models.TextField(blank=True)
+    status = models.CharField(max_length=16,
+                              choices=WholesaleApplicationStatus.choices,
+                              default=WholesaleApplicationStatus.PENDING)
+    reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True,
+                                    blank=True, on_delete=models.SET_NULL,
+                                    related_name="reviewed_applications")
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    review_notes = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]

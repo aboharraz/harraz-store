@@ -16,7 +16,16 @@ export function registerServiceWorker(): void {
   window.addEventListener("load", () => {
     navigator.serviceWorker
       .register("/sw.js")
-      .then((reg) => reg.update())
+      .then((reg) => {
+        reg.update();
+        // Owner kept seeing an old build on an already-open page: check
+        // for a new worker when returning to the tab and every minute;
+        // controllerchange above reloads once when it takes over.
+        document.addEventListener("visibilitychange", () => {
+          if (document.visibilityState === "visible") reg.update().catch(() => {});
+        });
+        setInterval(() => reg.update().catch(() => {}), 60000);
+      })
       .catch(() => {
         /* caching is a progressive enhancement — never block the store */
       });

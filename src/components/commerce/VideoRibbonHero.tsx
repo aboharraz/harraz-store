@@ -83,7 +83,6 @@ export function VideoRibbonHero() {
   const cardRefs = useRef<(HTMLAnchorElement | null)[]>([]);
   const l1Ref = useRef<HTMLDivElement>(null);
   const l2Ref = useRef<HTMLDivElement>(null);
-  const capRef = useRef<HTMLDivElement>(null);
   const glowRef = useRef<HTMLDivElement>(null);
   const crossRef = useRef<HTMLDivElement>(null);
   const ruleRef = useRef<HTMLDivElement>(null);
@@ -176,10 +175,6 @@ export function VideoRibbonHero() {
       const run = mix(-50, 76, span(pp, 0, 0.58));
       if (l1Ref.current) l1Ref.current.style.transform = `translate3d(${run}vw,${rise * 34}vh,0)`;
       if (l2Ref.current) l2Ref.current.style.transform = `translate3d(${-run}vw,${rise * 34}vh,0)`;
-      if (capRef.current) {
-        capRef.current.style.opacity = String(1 - span(pp, 0.52, 0.57));
-        capRef.current.style.transform = `translate(-50%,calc(-50% + ${rise * 34}vh))`;
-      }
       const intro = String(1 - span(pp, P_START, P_START + 0.07));
       const botIn = String(span(pp, P_START, P_START + 0.07));
       if (botTextRef.current) botTextRef.current.style.opacity = botIn;
@@ -198,7 +193,6 @@ export function VideoRibbonHero() {
         let pose: Pose;
         if (s < end) {
           pose = ribbonPose(Math.max(s, 0));
-          if (s <= 0) pose.opacity = 0;
         } else if (i < 6) {
           const startP = mix(RIB_A, RIB_B, (end + i * STEP) / (PATH_L + cards.length * STEP));
           const q = out(span(pp, startP, startP + 0.13));
@@ -210,11 +204,17 @@ export function VideoRibbonHero() {
           pose.w *= 1 - 0.25 * span(pp, startP, startP + 0.06);
         }
         const sc = pose.w / BASE_W;
+        // Bulletproof 2D only (2026-12-11): no rotateX/rotateY/perspective/
+        // backface tricks — yaw becomes a horizontal squeeze. Cards are
+        // CSS-centred by default, so offsets are relative to stage centre
+        // and cards are visible even before/without JS animation.
+        const squeeze = Math.max(0.45, Math.cos(pose.yaw * Math.PI / 180));
         el.style.transform =
-          `translate(-50%,-50%) translate3d(${pose.x.toFixed(1)}px,${pose.y.toFixed(1)}px,0)` +
-          ` rotateX(${pose.pitch.toFixed(2)}deg) rotateY(${pose.yaw.toFixed(2)}deg)` +
-          ` rotateZ(${pose.roll.toFixed(2)}deg) scale(${sc.toFixed(4)})`;
-        el.style.opacity = String(clamp(pose.opacity));
+          `translate(-50%,-50%) translate(${(pose.x - W / 2).toFixed(1)}px,${(pose.y - H / 2).toFixed(1)}px)` +
+          ` rotate(${pose.roll.toFixed(2)}deg) scale(${(sc * squeeze).toFixed(4)},${sc.toFixed(4)})`;
+        // Never fade an in-frame card to invisible: floor at 0.92; only
+        // the two ribbon-only cards fade out as the grid lands.
+        el.style.opacity = String(i < 6 ? Math.max(0.92, clamp(pose.opacity)) : clamp(pose.opacity));
         el.style.zIndex = String(pose.z);
         el.style.pointerEvents = pp > 0.78 && i < 6 ? "auto" : "none";
         el.setAttribute("aria-hidden", pose.opacity < 0.05 ? "true" : "false");
@@ -291,9 +291,6 @@ export function VideoRibbonHero() {
             <div className="vrh-hl vrh-l1" ref={l1Ref} aria-hidden="true"><span>HARRAZ</span></div>
             <div className="vrh-hl vrh-l2" ref={l2Ref} aria-hidden="true"><span>STORE</span></div>
           </h1>
-          <div className="vrh-cap" ref={capRef} dir={locale === "ar" ? "rtl" : "ltr"}>
-            {t("shop.ribbonCaption")}
-          </div>
           <div className="vrh-glow" ref={glowRef} aria-hidden="true" />
           <div className="vrh-cross" ref={crossRef} aria-hidden="true"><i>+</i></div>
           <div className="vrh-rule" ref={ruleRef} aria-hidden="true" />

@@ -1,5 +1,5 @@
 .choice { display: flex; align-items: flex-start; gap: var(--space-3); min-height: var(--touch-min); padding-block: var(--space-2); cursor: pointer; }
-.choice-input { width: 22px; height: 22px; flex: none; accent-color: var(--color-primary-cta); margin-top: 2px; cursor: pointer; }
+.choice-input { width: 22px; height: 22px; flex: none; accent-color: var(--color-silver-30); margin-top: 2px; cursor: pointer; }
 .choice-input:disabled { cursor: not-allowed; }
 .choice:has(.choice-input:disabled) { color: var(--color-text-muted); cursor: not-allowed; }
 .choice-text { display: flex; flex-direction: column; }

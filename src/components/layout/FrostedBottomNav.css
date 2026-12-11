@@ -23,8 +23,8 @@
 .frosted-nav-item.active { color: var(--color-blue-bright); font-weight: 700; }
 .frosted-nav-icon { position: relative; display: inline-flex; }
 .frosted-nav-badge { position: absolute; inset-block-start: -7px; inset-inline-end: -12px; min-width: 18px; height: 18px;
-  padding-inline: 4px; border-radius: var(--radius-pill); background: var(--color-primary-cta);
-  color: var(--color-on-primary); font-size: 0.65rem; font-weight: 700;
+  padding-inline: 4px; border-radius: var(--radius-pill); background: var(--color-silver-30);
+  color: #0A0A0C; font-size: 0.65rem; font-weight: 700;
   display: inline-flex; align-items: center; justify-content: center; border: 2px solid var(--color-navy-deep); }
 /* Raised centre cart button */
 .frosted-nav-item.is-centre { color: var(--color-text-muted); }

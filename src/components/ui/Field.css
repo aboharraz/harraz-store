@@ -5,7 +5,7 @@
 .field-error { font-size: var(--text-small); color: var(--color-error); }
 .control { width: 100%; min-height: var(--touch-min); padding-inline: var(--space-3); padding-block: var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-bg); color: var(--color-text); transition: border-color var(--transition); }
 .control:hover:not(:disabled) { border-color: var(--color-text-muted); }
-.control:focus { border-color: var(--color-primary-cta); outline: 2px solid var(--color-primary); outline-offset: 1px; }
+.control:focus { border-color: var(--color-silver-30); outline: 2px solid var(--color-primary); outline-offset: 1px; }
 .control[aria-invalid="true"] { border-color: var(--color-error); }
 .control:disabled { background: var(--color-surface); color: var(--color-text-muted); cursor: not-allowed; }
 textarea.control { min-height: 96px; resize: vertical; }

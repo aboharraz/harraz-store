@@ -1,125 +1,122 @@
 :root {
-  /* Colour — HARRAZ STORE OFFICIAL BRAND COLOR SYSTEM (owner master
-     prompt, 2026-12-11; supersedes cream and navy/cyan palettes).
-     Dark Premium Tech, strict 60/30/10, dark mode ONLY:
-       60% Obsidian Black #0F1114  backgrounds / large surfaces
-       30% Graphite       #2A2F36  cards/nav/sidebar/dropdowns/panels/inputs
-       10% Electric Teal  #00D1B2  CTA/active/selected/highlights ONLY,
-                                   never a dominant background
-       Soft White         #F5F7FA  headings/body/labels/icons
-     Derived tints/shades of the above only; no unrelated colours —
-     discount/success/warning/error states use teal/soft-white/graphite
-     with text+icon cues, never orange/green/red fills. All colour
-     values live ONLY in this file; components (incl. WebGL ribbon
-     hero) read these tokens. Legacy names remain aliases.
-     Contrast (WCAG, computed 2026-12-11):
-       soft white on obsidian 17.62:1 AAA; on graphite 12.56:1 AAA
-       muted #A8B0BA on obsidian 8.63:1 AAA; on graphite 6.15:1 AA
-       teal on obsidian 9.69:1 AAA; on graphite 6.91:1 AA
-       CTA label: obsidian on teal 9.69:1 AAA (soft white on teal
-         is 1.82:1, so primary buttons carry OBSIDIAN labels) */
-  --color-obsidian-60: #0F1114;
-  --color-graphite-30: #2A2F36;
-  --color-teal-10: #00D1B2;
+  /* Colour — HARRAZ STORE palette (owner direction 2026-12-11:
+     "الوان المنصة 60% اسود 30 فضي 10% اخضر للازرار"):
+       60% Black  #0A0A0C  backgrounds / large surfaces
+       30% Silver #C9CED6  surfaces (dark silver-grey tints), borders,
+                           secondary text, prices, icons, accents
+       10% Green  #22C55E  BUTTONS / CTA ONLY — never prices, badges,
+                           glows, links or decoration
+       Soft White #F5F7FA  headings/body
+     All colour values live ONLY in this file. Legacy names remain
+     aliases so components keep working. */
+  --color-black-60: #0A0A0C;
+  --color-silver-30: #C9CED6;
+  --color-green-10: #22C55E;
+  --color-green-hover: #2BD96B;
   --color-soft-white: #F5F7FA;
-  --color-navy-60: var(--color-obsidian-60);
-  --color-slate-30: var(--color-graphite-30);
-  --color-cyan-10: var(--color-teal-10);
-  --color-cyan-hover: #2EE6C8;
-  --color-slate-raised: #343B44;
-  --color-navy-deep-tile: #171A1F;
-  --color-discount: #00D1B2;
-  --color-on-discount: #0F1114;
-  --color-success-green: #00D1B2;
-  --color-glow: rgba(0, 209, 178, 0.10);
-  --color-glow-soft: rgba(0, 209, 178, 0.08);
-  --color-glow-strong: rgba(0, 209, 178, 0.18);
-  --color-glow-end: rgba(0, 209, 178, 0);
+  --color-silver-surface: #22252A;
+  --color-silver-raised: #2C3037;
+  --color-silver-deep: #141619;
+  --color-obsidian-60: var(--color-black-60);
+  --color-graphite-30: var(--color-silver-surface);
+  --color-teal-10: var(--color-silver-30);
+  --color-navy-60: var(--color-black-60);
+  --color-slate-30: var(--color-silver-surface);
+  --color-cyan-10: var(--color-silver-30);
+  --color-cyan-hover: #E2E7EE;
+  --color-slate-raised: var(--color-silver-raised);
+  --color-navy-deep-tile: var(--color-silver-deep);
+  --color-discount: var(--color-silver-30);
+  --color-on-discount: #0A0A0C;
+  --color-success-green: var(--color-silver-30);
+  --color-glow: rgba(201, 206, 214, 0.10);
+  --color-glow-soft: rgba(201, 206, 214, 0.08);
+  --color-glow-strong: rgba(201, 206, 214, 0.18);
+  --color-glow-end: rgba(201, 206, 214, 0);
   --color-sheen: rgba(245, 247, 250, 0.35);
-  /* legacy aliases → Dark Tech */
-  --color-black-bg: var(--color-navy-60);
-  --color-surface-dark: var(--color-slate-30);
-  --color-raised-dark: var(--color-slate-raised);
-  --color-deep-dark: var(--color-navy-deep-tile);
-  --color-silver: var(--color-cyan-10);
-  --color-silver-bright: var(--color-cyan-10);
+  --color-black-bg: var(--color-black-60);
+  --color-surface-dark: var(--color-silver-surface);
+  --color-raised-dark: var(--color-silver-raised);
+  --color-deep-dark: var(--color-silver-deep);
+  --color-silver: var(--color-silver-30);
+  --color-silver-bright: #E8ECF1;
   --color-silver-soft: var(--color-glow-soft);
-  --color-cream: var(--color-navy-60);
-  --color-cream-raised: var(--color-slate-30);
-  --color-cream-deep: var(--color-slate-raised);
-  --color-ink-black: var(--color-navy-deep-tile);
-  --color-burnt: var(--color-cyan-10);
+  --color-cream: var(--color-black-60);
+  --color-cream-raised: var(--color-silver-surface);
+  --color-cream-deep: var(--color-silver-raised);
+  --color-ink-black: var(--color-silver-deep);
+  --color-burnt: var(--color-silver-30);
   --color-burnt-hover: var(--color-cyan-hover);
-  --color-burnt-text: var(--color-cyan-10);
+  --color-burnt-text: var(--color-silver-30);
   --color-burnt-soft: var(--color-glow-soft);
   --color-on-ink: #F5F7FA;
-  --color-on-ink-muted: #A8B0BA;
-  --color-navy-bg: var(--color-navy-60);
-  --color-navy-surface: var(--color-slate-30);
-  --color-navy-raised: var(--color-slate-raised);
-  --color-navy-deep: var(--color-navy-deep-tile);
-  --color-blue: var(--color-cyan-10);
+  --color-on-ink-muted: #A8AEB8;
+  --color-navy-bg: var(--color-black-60);
+  --color-navy-surface: var(--color-silver-surface);
+  --color-navy-raised: var(--color-silver-raised);
+  --color-navy-deep: var(--color-silver-deep);
+  --color-blue: var(--color-silver-30);
   --color-blue-hover: var(--color-cyan-hover);
-  --color-blue-bright: var(--color-cyan-10);
-  --color-logo-blue: var(--color-cyan-10);
-  --color-logo-feature: var(--color-cyan-10);
+  --color-blue-bright: var(--color-silver-bright);
+  --color-logo-blue: var(--color-silver-30);
+  --color-logo-feature: var(--color-silver-bright);
   --color-blue-soft: var(--color-glow-soft);
   --color-ink: #F5F7FA;
-  --color-muted: #A8B0BA;
-  --color-line: #3A414B;
+  --color-muted: #A8AEB8;
+  --color-line: #363B43;
   --color-white: #FFFFFF;
-  --color-ivory: var(--color-navy-60);
-  --color-greige: var(--color-slate-raised);
+  --color-ivory: var(--color-black-60);
+  --color-greige: var(--color-silver-raised);
   --color-taupe: var(--color-line);
-  --color-charcoal: var(--color-navy-deep-tile);
-  --color-grey-surface: var(--color-slate-30);
+  --color-charcoal: var(--color-silver-deep);
+  --color-grey-surface: var(--color-silver-surface);
   --color-grey-border: var(--color-line);
-  --color-grey-border-strong: #4A535F;
+  --color-grey-border-strong: #4A505A;
   --color-grey-muted: var(--color-muted);
-  --color-black: var(--color-navy-deep-tile);
+  --color-black: var(--color-silver-deep);
 
-  --color-bg: var(--color-navy-60);
-  --color-surface: var(--color-slate-30);
-  --color-surface-2: rgba(0, 209, 178, 0.07);
-  --color-border: #3A414B;
-  --color-border-soft: rgba(168, 176, 186, 0.22);
+  --color-bg: var(--color-black-60);
+  --color-surface: var(--color-silver-surface);
+  --color-surface-2: rgba(201, 206, 214, 0.07);
+  --color-border: #363B43;
+  --color-border-soft: rgba(201, 206, 214, 0.22);
   --color-text: #F5F7FA;
-  --color-text-muted: #A8B0BA;
-  --color-primary: var(--color-cyan-10);
-  --color-primary-cta: var(--color-cyan-10);
-  --color-primary-hover: var(--color-cyan-hover);
+  --color-text-muted: #A8AEB8;
+  /* primary = silver accent (links/active/focus); green is CTA-only */
+  --color-primary: var(--color-silver-bright);
+  --color-primary-cta: var(--color-green-10);
+  --color-primary-hover: var(--color-green-hover);
   --color-primary-soft: var(--color-glow-soft);
-  --color-on-primary: #0F1114;
-  --color-price: var(--color-cyan-10);
-  --color-success: var(--color-success-green);
-  --color-warning-text: var(--color-discount);
+  --color-on-primary: #06130B;
+  --color-price: var(--color-silver-bright);
+  --color-success: var(--color-silver-bright);
+  --color-warning-text: var(--color-silver-30);
   --color-error: #F5F7FA;
-  --color-error-fill: #2A2F36;
+  --color-error-fill: var(--color-silver-surface);
   --color-on-error: #FFFFFF;
-  --color-frosted: rgba(42, 47, 54, 0.88);
-  --color-overlay: rgba(8, 9, 11, 0.72);
+  --color-frosted: rgba(34, 37, 42, 0.88);
+  --color-overlay: rgba(5, 5, 6, 0.72);
   --color-on-overlay: #F5F7FA;
-  --color-shimmer: rgba(0, 209, 178, 0.14);
+  --color-shimmer: rgba(201, 206, 214, 0.14);
   --color-on-dark-hover: rgba(245, 247, 250, 0.10);
-  --color-frosted-border: rgba(0, 209, 178, 0.18);
-  /* Ribbon hero cards: slate surfaces with teal halo; one in four is the
-     feature card with a stronger teal glow. */
-  --color-ribbon-card: var(--color-navy-deep-tile);
-  --color-ribbon-card-alt: var(--color-slate-30);
-  --color-ribbon-card-feature: var(--color-slate-raised);
+  --color-frosted-border: rgba(201, 206, 214, 0.18);
+  /* Ribbon hero cards: black/silver surfaces, silver halo. */
+  --color-ribbon-card: var(--color-silver-deep);
+  --color-ribbon-card-alt: var(--color-silver-surface);
+  --color-ribbon-card-feature: var(--color-silver-raised);
   --color-ribbon-card-blue: var(--color-ribbon-card-feature);
-  --color-ribbon-icon: var(--color-cyan-10);
-  --color-ribbon-accent: var(--color-cyan-10);
-  --color-ribbon-glow: rgba(0, 209, 178, 0.20);
-  --color-ribbon-glow-feature: rgba(0, 209, 178, 0.34);
-  --color-ribbon-glow-end: rgba(0, 209, 178, 0);
-  --color-ribbon-line: rgba(0, 209, 178, 0.25);
-  --color-ribbon-ring: rgba(0, 209, 178, 0.55);
-  --color-ribbon-ring-feature: rgba(0, 209, 178, 0.85);
-  --color-ribbon-fill: rgba(0, 209, 178, 0.12);
-  --color-ribbon-fill-feature: rgba(0, 209, 178, 0.18);
-  --color-ribbon-border: rgba(0, 209, 178, 0.40);
-  --color-ribbon-border-feature: rgba(0, 209, 178, 0.65);
+  --color-ribbon-icon: var(--color-silver-bright);
+  --color-ribbon-accent: var(--color-silver-30);
+  --color-ribbon-glow: rgba(201, 206, 214, 0.20);
+  --color-ribbon-glow-feature: rgba(201, 206, 214, 0.34);
+  --color-ribbon-glow-end: rgba(201, 206, 214, 0);
+  --color-ribbon-line: rgba(201, 206, 214, 0.25);
+  --color-ribbon-ring: rgba(201, 206, 214, 0.55);
+  --color-ribbon-ring-feature: rgba(201, 206, 214, 0.85);
+  --color-ribbon-fill: rgba(201, 206, 214, 0.12);
+  --color-ribbon-fill-feature: rgba(201, 206, 214, 0.18);
+  --color-ribbon-border: rgba(201, 206, 214, 0.40);
+  --color-ribbon-border-feature: rgba(201, 206, 214, 0.65);
 
   /* Typography — big-store system (owner direction, 2026-12-10):
      Alexandria for Arabic (headings 700/800, body 400/500, labels 500/600)
@@ -150,7 +147,7 @@
 
   --radius-sm: 10px; --radius-md: 14px; --radius-lg: 18px; --radius-pill: 999px;
   --shadow-card: 0 4px 18px rgba(0, 0, 0, 0.40);
-  --shadow-glow: 0 8px 28px rgba(0, 209, 178, 0.14);
+  --shadow-glow: 0 8px 28px rgba(201, 206, 214, 0.14);
   --shadow-raised: 0 10px 28px rgba(0, 0, 0, 0.55);
   --shadow-nav: 0 10px 30px rgba(0, 0, 0, 0.65);
 

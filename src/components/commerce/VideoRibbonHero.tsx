@@ -137,9 +137,15 @@ export function VideoRibbonHero() {
   const botMidRef = useRef<HTMLDivElement>(null);
   // Autoplay-only (owner rule 2026-12-11): hero plays by itself in a loop;
   // scroll never drives/stops it and goes straight to the products.
-  // autoMs starts mid-intro so the first frame is already alive: title
-  // risen and fully on-screen, ribbon entering — no empty stage.
-  const stateRef = useRef({ p: 0, target: 0, scrollTarget: 0, auto: true, autoMs: 3800, lastNow: 0, startNow: 0, tx: 0, ty: 0, px: 0, py: 0 });
+  // The timeline starts at progress 0.28 (see autoProgress): title on
+  // screen, ribbon cards already in frame — the hero is NEVER blank.
+  // (Ahmed's video 2026-12-11: starting near p=0.14 put the title off
+  // both edges and the cards off-frame/deep for seconds = empty black.)
+  const stateRef = useRef({ p: 0, target: 0, scrollTarget: 0, auto: true, autoMs: 0, lastNow: 0, startNow: 0, tx: 0, ty: 0, px: 0, py: 0 });
+  // DOM fallback layer (title + category grid) is rendered immediately
+  // and stays visible until WebGL proves a non-blank first frame; it
+  // returns if the GL context is lost. Hero can never be empty black.
+  const [glReady, setGlReady] = useState(false);
   const hitRef = useRef<Category | null>(null);
 
   const shopNow = () => {
@@ -159,6 +165,7 @@ export function VideoRibbonHero() {
     if (mode !== "ribbon") return;
     const track = trackRef.current, stage = stageRef.current, canvas = canvasRef.current;
     if (!track || !stage || !canvas) return;
+    setGlReady(false); // fallback visible until this run proves a frame
     let disposed = false;
     let cleanup: (() => void) | null = null;
 
@@ -167,7 +174,25 @@ export function VideoRibbonHero() {
         const THREE = await import("three");
         if (disposed) return;
         const pal = readPalette();
-        const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true, powerPreference: "high-performance" });
+        // powerPreference "default": "high-performance" can make context
+        // creation fail outright on some integrated-GPU/driver combos —
+        // a blank hero. The ribbon is light; default is plenty.
+        // Retry creation a few times: GPU process/driver init races can
+        // fail the first attempt even on healthy machines (verified
+        // headless: manual context OK after load, THREE creation at
+        // mount failed). The DOM fallback covers the wait.
+        let rendererOrNull: InstanceType<typeof THREE.WebGLRenderer> | null = null;
+        for (let attempt = 0; attempt < 12 && !rendererOrNull; attempt++) {
+          try {
+            rendererOrNull = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true, powerPreference: "default" });
+          } catch {
+            if (attempt === 11) throw new Error("WebGL unavailable");
+            await new Promise((r) => setTimeout(r, 500));
+            if (disposed) return;
+          }
+        }
+        if (!rendererOrNull) throw new Error("WebGL unavailable");
+        const renderer = rendererOrNull;
         renderer.setClearColor(0, 0);
         renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
         const scene = new THREE.Scene();
@@ -311,33 +336,32 @@ void main(){
            hero is one screen tall so scrolling goes straight to products. */
         const st = stateRef.current;
         /* Autoplay timeline (owner fix 2026-12-11): the COMPLETE clip,
-           playing by itself, smooth. Ahmed: "مش كامل المقطع زي قبل كدة"
-           — the 18s cosine sweep capped at 0.92 never finished the
-           sequence. Now a slow 46s loop (Ahmed: "سريع بغباء" on the
-           26s version) that reaches progress 1.0 (full grid settled),
-           alive pause (cards bob, never frozen), glides back through
-           ribbon, and loops seamlessly:
-             0–18s   p 0 → 0.85   title + ribbon travel + grid settle
-             18–23s  p 0.85 → 1.0 final settle into the complete grid
-             23–27s  p = 1        complete grid, gentle bob (alive)
-             27–44s  p 1 → 0.10   glide back (grid → ribbon reverse)
-             44–46s  p 0.10 → 0   intro reset, seamless wrap
-           Motion must be CLEARLY visible in any 10s window (Ahmed:
-           "خطفها مرة واحدة وخلاص"): segments blend linear+smoothstep
-           so velocity never collapses to near-zero mid-phase, and
-           ribbon travel spans most of the forward phase (RIB_A/B).
-           Scroll never affects it. */
+           playing by itself, smooth, slow 46s loop reaching progress
+           1.0 (full grid settled), alive pause (cards bob, never
+           frozen), glides back through ribbon, loops seamlessly.
+           NEVER-BLANK RULE (Ahmed's video: empty black hero): the
+           cycle lives entirely in p ∈ [0.28, 1]. Below ~0.25 the
+           title is translated off both edges and the ribbon cards
+           are off-frame/deep — seconds of empty stage at load and
+           at every wrap. Starting/ending the cycle at p=0.28 keeps
+           title + cards in frame at every instant:
+             0–18s   p 0.28 → 0.85 title + ribbon travel + grid settle
+             18–23s  p 0.85 → 1.0  final settle into the complete grid
+             23–27s  p = 1         complete grid, gentle bob (alive)
+             27–46s  p 1 → 0.28    glide back (grid → ribbon reverse)
+           Segments blend linear+smoothstep so velocity never
+           collapses mid-phase; ribbon travel spans the forward
+           phase (RIB_A/B). Scroll never affects it. */
         const seg = (t: number, a: number, b: number, from: number, to: number) => {
           const x = clamp((t - a) / (b - a));
           return mix(from, to, x * 0.55 + ease(x) * 0.45);
         };
         const autoProgress = (ms: number) => {
           const t = ms % 46000;
-          if (t < 18000) return seg(t, 0, 18000, 0, 0.85);
+          if (t < 18000) return seg(t, 0, 18000, 0.28, 0.85);
           if (t < 23000) return seg(t, 18000, 23000, 0.85, 1);
           if (t < 27000) return 1;
-          if (t < 44000) return seg(t, 27000, 44000, 1, 0.10);
-          return seg(t, 44000, 46000, 0.10, 0);
+          return seg(t, 27000, 46000, 1, 0.28);
         };
 
         const op = new THREE.Vector3(), ot = new THREE.Vector3(), up = new THREE.Vector3();
@@ -464,7 +488,7 @@ void main(){
         stage.addEventListener("pointermove", onMove);
         canvas.addEventListener("click", onClick);
 
-        let raf = 0, renderedOnce = false;
+        let raf = 0, renderedOnce = false, glProven = false;
         /* Owner rule: animation plays ALL the time, zero interaction,
            and keeps looping even while he scrolls down the page — when
            he scrolls back up it is mid-loop, never frozen at a phase.
@@ -482,7 +506,7 @@ void main(){
              device below ~10fps, so a 46s cycle could take minutes
              and look like it never repeats. Elapsed real time modulo
              cycle length always wraps, forever. */
-          st.autoMs = 3800 + (now - st.startNow);
+          st.autoMs = now - st.startNow;
           st.target = autoProgress(st.autoMs);
           // Delta-time based smoothing (frame-rate independent — the old
           // fixed per-frame factors juddered whenever frame times varied).
@@ -501,7 +525,27 @@ void main(){
           // Render while progress moves, and during the complete-grid
           // pause (p>0.86) so the card bob stays alive.
           if (!renderedOnce || st.p !== before || st.p > 0.86) { render(now); renderedOnce = true; }
+          // Never-blank gate: the DOM fallback layer only fades out
+          // after WebGL proves a non-blank frame (sampled alpha right
+          // after render, same task). A shader/driver failure that
+          // draws nothing keeps the fallback title+grid on screen.
+          if (!glProven) {
+            const gl = renderer.getContext();
+            const px = new Uint8Array(4);
+            let seen = false;
+            for (let gy = 1; gy < 8 && !seen; gy++)
+              for (let gx = 1; gx < 12 && !seen; gx++) {
+                gl.readPixels(Math.floor(gl.drawingBufferWidth * gx / 12),
+                  Math.floor(gl.drawingBufferHeight * gy / 8), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+                if (px[3] > 10) seen = true;
+              }
+            if (seen) { glProven = true; if (!disposed) setGlReady(true); }
+          }
         };
+        // Context loss (GPU reset/driver): bring the DOM fallback back
+        // instead of leaving an empty black stage.
+        const onContextLost = () => { glProven = false; cancelAnimationFrame(raf); if (!disposed) setGlReady(false); };
+        canvas.addEventListener("webglcontextlost", onContextLost);
         const onResize = () => { resize(); };
         window.addEventListener("resize", onResize);
         resize();
@@ -512,6 +556,7 @@ void main(){
 
         cleanup = () => {
           cancelAnimationFrame(raf);
+          canvas.removeEventListener("webglcontextlost", onContextLost);
           window.removeEventListener("resize", onResize);
           stage.removeEventListener("pointermove", onMove);
           canvas.removeEventListener("click", onClick);
@@ -558,7 +603,21 @@ void main(){
   return (
     <section className="vrh" aria-label="HARRAZ STORE">
       <div className="vrh-track" ref={trackRef}>
-        <div className="vrh-stage" ref={stageRef} dir="ltr">
+        <div className={`vrh-stage${glReady ? " vrh-gl-ready" : ""}`} ref={stageRef} dir="ltr">
+          {/* Never-blank fallback: real DOM title + category grid,
+              visible instantly and whenever WebGL is slow, fails, or
+              loses its context. Fades out only after a proven frame. */}
+          <div className="vrh-fallback" aria-hidden={glReady}>
+            <div className="vrh-fallback-title" dir="ltr">HARRAZ <span>STORE</span></div>
+            <nav className="vrh-fallback-grid" aria-label={t("shop.categories")}>
+              {CATEGORIES.slice(0, 6).map((c) => (
+                <Link key={c.slug} to={`/category/${c.slug}`} className="vrh-fallback-card" tabIndex={glReady ? -1 : 0}>
+                  <strong>{c.name[loc(locale)]}</strong>
+                  <span>{c.blurb[loc(locale)]}</span>
+                </Link>
+              ))}
+            </nav>
+          </div>
           <h1 aria-label="HARRAZ STORE">
             <div className="vrh-hl vrh-l1" ref={l1Ref} aria-hidden="true"><span>HARRAZ</span></div>
             <div className="vrh-hl vrh-l2" ref={l2Ref} aria-hidden="true"><span>STORE</span></div>

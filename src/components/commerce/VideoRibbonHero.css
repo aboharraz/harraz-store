@@ -1,110 +1,111 @@
-/* VideoRibbonHero — DOM ribbon hero (owner decision 2026-12-11).
-   Pure DOM/CSS transforms, no WebGL: runs on every device. Autoplay
-   loop by itself; scroll never drives it and goes straight to the
-   products below. Identity: Obsidian stage, Graphite cards, Electric
-   Teal accent, Soft White text. */
+/* VideoRibbonHero — Vante scroll-ribbon mechanics tailored to HARRAZ STORE.
+   Identity v6 Dark Tech: deep-navy stage, cyan glow, Inter Tight headline.
+   The stage sticks below the site's sticky header (--vrh-top is measured in
+   JS from .site-header), so the shop/skip buttons are always on screen. */
 .vrh { position: relative; }
+.vrh-track { height: calc(100vh - var(--vrh-top)); height: calc(100svh - var(--vrh-top)); --vrh-top: 112px; }
 .vrh-stage {
-  position: relative;
-  contain: layout paint;
-  /* Not full-screen: next section peeks below the fold. */
-  height: calc(86vh - 112px); height: calc(86svh - 112px);
-  min-height: 560px;
+  position: relative; height: 100%;
   overflow: hidden; color: var(--color-text);
   background:
     radial-gradient(880px 520px at 50% 46%, var(--color-glow), transparent 64%),
     radial-gradient(620px 380px at 88% 8%, var(--color-glow-soft), transparent 60%),
     var(--color-bg);
 }
-.vrh-glow {
-  position: absolute; left: 10%; right: 10%; top: 0; height: 46%; z-index: 0;
-  background: linear-gradient(var(--color-ribbon-glow), transparent);
-  will-change: transform; pointer-events: none;
-}
-.vrh-title {
-  position: absolute; left: 0; right: 0; top: 6%; z-index: 1;
-  display: flex; flex-direction: column; align-items: center;
+.vrh-hl {
+  position: absolute; left: 0; right: 0; z-index: 1;
   font-family: var(--font-display); font-weight: 600;
-  font-size: clamp(44px, 7vw, 118px); line-height: 0.98; letter-spacing: -0.055em;
-  text-align: center; will-change: transform, opacity; pointer-events: none;
-  margin: 0;
+  font-size: clamp(40px, 6.7vw, 130px); line-height: 1; letter-spacing: -0.055em;
+  white-space: nowrap; text-align: center; will-change: transform; color: var(--color-text);
 }
-.vrh-title-l1 { color: var(--color-text); }
-.vrh-title-l2 { color: var(--color-blue-bright); text-shadow: 0 0 16px var(--color-glow); }
-.vrh-cards { position: absolute; inset: 0; z-index: 2; }
-.vrh-card {
-  position: absolute; left: 0; top: 0;
-  display: flex; flex-direction: column; align-items: center; justify-content: space-between;
-  padding: 14px 16px 16px; box-sizing: border-box;
-  background: linear-gradient(150deg, var(--color-ribbon-card-alt), var(--color-ribbon-card));
-  border: 1px solid var(--color-ribbon-border);
-  border-radius: var(--radius-lg);
-  color: var(--color-text); text-decoration: none;
-  box-shadow: var(--shadow-raised);
-  will-change: transform, opacity;
-  overflow: hidden; opacity: 0; /* first rAF frame places + reveals */
-}
-.vrh-card-feature {
-  background: linear-gradient(150deg, var(--color-ribbon-card-feature), var(--color-ribbon-card-alt));
-  border-color: var(--color-ribbon-border-feature);
-}
-.vrh-card:hover { border-color: var(--color-blue-bright); text-decoration: none; }
-.vrh-card:focus-visible { outline: 2px solid var(--color-blue-bright); outline-offset: 3px; }
-.vrh-card-top {
-  width: 100%; display: flex; justify-content: space-between; align-items: center;
-  font-size: 10px; font-weight: 700; letter-spacing: 0.12em; color: var(--color-text-muted);
-}
-.vrh-card-icon {
-  display: grid; place-items: center; width: 84px; height: 84px; border-radius: 50%;
-  color: var(--color-ribbon-icon);
-  background: var(--color-ribbon-fill);
-  border: 1.5px solid var(--color-ribbon-ring);
-  box-shadow: 0 0 34px var(--color-ribbon-glow);
-}
-.vrh-card-feature .vrh-card-icon { background: var(--color-ribbon-fill-feature); border-color: var(--color-ribbon-ring-feature); }
-.vrh-card-name {
-  font-family: "Alexandria", var(--font-display); font-weight: 700;
-  font-size: clamp(15px, 1.6vw, 24px); line-height: 1.25; text-align: center;
-}
-.vrh-card-line { width: 54px; height: 3px; border-radius: 2px; background: var(--color-ribbon-accent); }
+.vrh-l1 { top: calc(50% - 0.98em); color: var(--color-text); }
+.vrh-l2 { color: var(--color-blue-bright); text-shadow: 0 0 42px var(--color-glow); }
+.vrh-l2 { top: calc(50% + 0.03em); }
+.vrh-l1 span, .vrh-l2 span { display: inline-block; }
+.vrh-l1 span { margin-right: 15vw; }
+.vrh-l2 span { margin-left: 15vw; }
 .vrh-cap {
-  position: absolute; left: 50%; bottom: 150px; z-index: 5;
-  transform: translateX(-50%); width: max-content; max-width: 88vw;
-  text-align: center; pointer-events: none;
-  font-size: 10.5px; font-weight: 600; line-height: 1.35;
-  letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-text-muted);
+  position: absolute; left: 50%; top: 50%; z-index: 1;
+  transform: translate(-50%, -50%); width: 15em; text-align: center;
+  font-size: clamp(11px, 0.8vw, 13px); font-weight: 600; line-height: 1.35;
+  letter-spacing: 0.03em; text-transform: uppercase; color: var(--color-text);
+  background: var(--color-frosted); border: 1px solid var(--color-border-soft); border-radius: var(--radius-pill);
+  padding: 6px 14px; width: min(30em, 82vw);
 }
+.vrh-gl { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; display: block; }
+.vrh-glow {
+  position: absolute; left: 0; right: 0; top: 0; height: 42%; z-index: 1;
+  background: linear-gradient(var(--color-ribbon-glow), transparent);
+}
+.vrh-cross { position: absolute; left: 32px; right: 32px; top: 37.5%; height: 1px; z-index: 1; background: var(--color-ribbon-line); }
+.vrh-cross i {
+  position: absolute; left: 50%; top: -0.62em; margin-left: -0.3em;
+  font: 400 13px var(--font-display); font-style: normal; color: var(--color-text-muted);
+  background: var(--color-bg); padding: 0 0.3em; line-height: 1.2;
+}
+.vrh-rule {
+  position: absolute; left: 3.5vw; right: 3.5vw; top: 50%; height: 1px; z-index: 3;
+  background: var(--color-blue-bright); transform-origin: left; transform: scaleX(0);
+}
+.vrh-pager { position: absolute; left: 32px; top: 0; z-index: 5; display: flex; pointer-events: none; }
+.vrh-pager span {
+  display: grid; place-items: center; width: 44px; height: 50px;
+  border: 1px solid var(--color-border); border-top: 0; margin-left: -1px;
+  font-size: 11px; color: var(--color-text-muted); background: var(--color-bg);
+}
+.vrh-hint { position: absolute; left: 50%; top: 18px; transform: translateX(-50%); z-index: 5; }
+.vrh-hint button {
+  min-height: var(--touch-min); padding: 0 var(--space-2) 6px;
+  font-size: 11.5px; font-weight: 600; letter-spacing: 0.06em; color: var(--color-text);
+  border-bottom: 1px solid var(--color-border); white-space: nowrap;
+}
+.vrh-hint button:hover { border-bottom-color: var(--color-blue-bright); color: var(--color-blue-bright); }
 .vrh-bot {
   position: absolute; left: 32px; right: 32px; z-index: 5;
   bottom: calc(var(--frosted-nav-height) + var(--space-8));
   display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; gap: var(--space-4);
   font-size: 12.5px; line-height: 1.35; pointer-events: none;
 }
-.vrh-bot p { color: var(--color-text); max-width: 21em; margin: 0; }
+.vrh-bot p { color: var(--color-text); max-width: 21em; }
 .vrh-mid { font-size: 11.5px; font-weight: 600; letter-spacing: 0.06em; color: var(--color-text-muted); text-align: center; }
 .vrh-actions { justify-self: end; display: flex; gap: var(--space-2); pointer-events: auto; }
 .vrh-actions .btn { min-height: 48px; }
-.vrh-skip { border-radius: var(--radius-pill); font-weight: 700; box-shadow: 0 8px 30px var(--color-glow-strong), var(--shadow-raised); }
-.vrh-actions .btn-secondary { border-radius: var(--radius-pill); }
-@media (min-width: 1024px) { .vrh-bot { bottom: 84px; } }
+.vrh-name {
+  position: absolute; left: 0; top: 0; z-index: 30; padding: 6px 11px;
+  background: var(--color-primary-cta); color: var(--color-on-primary); box-shadow: var(--shadow-raised);
+  border-radius: var(--radius-pill); font-size: 11.5px; font-weight: 600;
+  letter-spacing: 0.04em; pointer-events: none; opacity: 0;
+  transition: opacity 0.16s; white-space: nowrap;
+}
+.vrh-sr-links {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap; z-index: 6;
+}
+.vrh-sr-links:focus-within {
+  width: auto; height: auto; clip: auto; white-space: normal;
+  left: 16px; top: 64px; display: flex; flex-wrap: wrap; gap: var(--space-2);
+  background: var(--color-bg); border: 1px solid var(--color-border);
+  border-radius: var(--radius-md); padding: var(--space-3);
+}
+.vrh-sr-links a { min-height: var(--touch-min); display: inline-flex; align-items: center; padding-inline: var(--space-3); }
+@media (min-width: 1024px) {
+  /* DesktopNav (49px) sits above the track on the first frame; keep the
+     bottom bar fully visible then, floating slightly once stuck. */
+  .vrh-bot { bottom: 84px; }
+}
 @media (max-width: 760px) {
-  .vrh-stage { min-height: 600px; }
-  .vrh-title { font-size: 13vw; top: 4%; }
-  .vrh-card { padding: 10px 10px 12px; border-radius: var(--radius-md); }
-  .vrh-card-icon { width: 56px; height: 56px; }
-  .vrh-card-icon svg { width: 30px; height: 30px; }
-  .vrh-card-name { font-size: 14px; }
-  .vrh-card-brand { display: none; }
-  .vrh-cap { bottom: calc(var(--frosted-nav-height) + 112px); font-size: 10px; }
-  .vrh-bot { left: 18px; right: 18px; grid-template-columns: 1fr auto; bottom: calc(var(--frosted-nav-height) + 76px); }
-  .vrh-bot p, .vrh-mid { display: none; }
-  .vrh-actions { grid-column: 2; width: 100%; justify-content: stretch; }
-  .vrh-skip { flex: 1; min-height: 52px; }
+  /* HARRAZ/STORE are shorter than the reference headline; 9vw keeps the
+     run (-50vw → +76vw) fully exiting the screen on narrow viewports. */
+  .vrh-hl { font-size: 9vw; }
+  .vrh-bot { left: 18px; right: 18px; grid-template-columns: 1fr auto; }
+  .vrh-bot p, .vrh-mid, .vrh-pager { display: none; }
+  .vrh-cross { left: 18px; right: 18px; }
+  .vrh-actions { grid-column: 2; }
   .vrh-actions .btn { padding-inline: var(--space-4); }
 }
-/* Static variant: prefers-reduced-motion */
+/* Static variant: prefers-reduced-motion or WebGL unavailable */
 .vrh-static { padding-block: var(--space-10); display: flex; flex-direction: column; gap: var(--space-4); }
-.vrh-static-title { font-family: var(--font-display); font-weight: 700; font-size: clamp(32px, 6.7vw, 84px); letter-spacing: -0.04em; line-height: 1; }
+.vrh-static-title { font-family: var(--font-display); font-weight: 700; font-size: clamp(40px, 6.7vw, 84px); letter-spacing: -0.04em; line-height: 1; }
 .vrh-static-title span { color: var(--color-blue-bright); }
 .vrh-static-cap { font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; }
 .vrh-static-actions { display: flex; gap: var(--space-3); flex-wrap: wrap; }
@@ -113,6 +114,17 @@
 .vrh-static-card {
   display: flex; flex-direction: column; gap: var(--space-1); min-height: 104px;
   background: var(--color-surface); border: 1px solid var(--color-border-soft);
-  border-radius: var(--radius-md); padding: var(--space-4); color: var(--color-text);
+  border-radius: var(--radius-md); padding: var(--space-4);
 }
 .vrh-static-card:hover { border-color: var(--color-blue-bright); text-decoration: none; }
+
+/* Skip-to-products: prominent cyan pill (navy label), visible from the first frame and
+   throughout the scroll — one tap to the products for anyone who does not
+   want the full ribbon experience. */
+.vrh-skip { border-radius: var(--radius-pill); font-weight: 700; box-shadow: 0 8px 30px var(--color-glow-strong), var(--shadow-raised); }
+.vrh-actions .btn-secondary { border-radius: var(--radius-pill); }
+@media (max-width: 760px) {
+  .vrh-bot { bottom: calc(var(--frosted-nav-height) + 44px); }
+  .vrh-actions { width: 100%; justify-content: stretch; }
+  .vrh-skip { flex: 1; min-height: 52px; }
+}

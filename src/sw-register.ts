@@ -23,7 +23,7 @@ export function registerServiceWorker(): void {
     showUpdateToast();
   });
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/sw.js").then((reg) => {
+    navigator.serviceWorker.register("/sw.js?v=15-hero-orbit").then((reg) => {
       reg.update();
       // Owner fix 2026-12-11: check for a new worker on tab return + every
       // minute so an open page never stays stuck on an old build.
@@ -42,13 +42,13 @@ function showUpdateToast(): void {
   try { ar = window.localStorage.getItem("harraz.locale") !== "en"; } catch { /* default ar */ }
   const bar = document.createElement("div");
   bar.setAttribute("role", "status");
-  bar.style.cssText = "position:fixed;inset-inline:16px;bottom:96px;z-index:9999;display:flex;gap:12px;align-items:center;justify-content:space-between;padding:12px 16px;border-radius:14px;background:#14161A;color:#C9CED6;border:1px solid #22C55E;font:600 14px Alexandria,system-ui,sans-serif";
+  bar.style.cssText = "position:fixed;inset-inline:16px;bottom:96px;z-index:9999;display:flex;gap:12px;align-items:center;justify-content:space-between;padding:12px 16px;border-radius:14px;background:#2A2F36;color:#F5F7FA;border:1px solid #00D1B2;font:600 14px Alexandria,system-ui,sans-serif";
   const text = document.createElement("span");
   text.textContent = ar ? "يتوفر تحديث للمتجر." : "A store update is available.";
   const refresh = document.createElement("button");
   refresh.type = "button";
   refresh.textContent = ar ? "تحديث الآن" : "Refresh now";
-  refresh.style.cssText = "background:#22C55E;color:#0A0A0C;border:0;border-radius:10px;padding:8px 14px;font:inherit;cursor:pointer";
+  refresh.style.cssText = "background:#00D1B2;color:#0F1114;border:0;border-radius:10px;padding:8px 14px;font:inherit;cursor:pointer";
   refresh.addEventListener("click", () => window.location.reload());
   const later = document.createElement("button");
   later.type = "button";

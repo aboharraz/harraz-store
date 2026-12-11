@@ -3,7 +3,36 @@
 Full tokens live in `src/styles/tokens.css`; this file records the rules
 that must not drift.
 
-## Identity v6 — Dark Tech (owner palette, 2026-12-10 — SAMPLE for approval)
+## OFFICIAL BRAND COLOR SYSTEM — Dark Premium Tech (owner master prompt, 2026-12-11)
+This is the official and approved HARRAZ STORE identity. It supersedes
+the cream and navy/cyan palettes (history below). Do not reinterpret or
+replace it without explicit owner approval.
+- Strict 60/30/10, dark mode ONLY (no light theme):
+  60% Obsidian Black `#0F1114` backgrounds/large surfaces;
+  30% Graphite `#2A2F36` cards/nav/sidebar/dropdowns/panels/inputs;
+  10% Electric Teal `#00D1B2` CTA/active/selected/highlights ONLY —
+  never a dominant background (announcement bar is graphite with a
+  teal rule, not a teal fill).
+  Soft White `#F5F7FA` headings/body/labels/icons.
+- Centralized tokens: `--color-obsidian-60`, `--color-graphite-30`,
+  `--color-teal-10`, `--color-soft-white` in tokens.css; legacy names
+  are aliases onto these. Derived tints/shades only (raised graphite
+  `#343B44`, deep tile `#171A1F`, borders `#3A414B`, muted `#A8B0BA`).
+  No unrelated colours: discount/success/warning/error states use
+  teal/soft-white/graphite with text+icon cues.
+- Contrast (computed 2026-12-11): soft white on obsidian 17.62:1 AAA,
+  on graphite 12.56:1 AAA; muted 8.63:1 / 6.15:1; teal on obsidian
+  9.69:1, on graphite 6.91:1; CTA labels are OBSIDIAN on teal
+  (9.69:1 AAA; soft white on teal fails at 1.82:1).
+- Premium, clean, professional; subtle borders/shadows; avoid
+  excessive gradients/neon/decoration (glow alphas reduced).
+- Applied consistently: homepage, header/nav, listings, product,
+  categories, cart, checkout, account, wholesale, admin.
+- Hero autoplay animation + tiny caption + title fix preserved.
+- Logo: H mark, graphite tile, soft-white pillars, teal diagonal;
+  HARRAZ soft white / STORE teal. theme-color obsidian.
+
+## Identity v6 — Dark Tech (SUPERSEDED 2026-12-11 by Official Brand Color System — history only)
 The owner said v5 black/silver felt "not alive / not right" and supplied
 this palette himself. Sample only; packaging waits for his approval.
 v5 below is history.

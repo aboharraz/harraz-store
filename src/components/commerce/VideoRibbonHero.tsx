@@ -135,7 +135,11 @@ export function VideoRibbonHero() {
   const nameRef = useRef<HTMLDivElement>(null);
   const botTextRef = useRef<HTMLParagraphElement>(null);
   const botMidRef = useRef<HTMLDivElement>(null);
-  const stateRef = useRef({ p: 0, target: 0 });
+  // Autoplay-only (owner rule 2026-12-11): hero plays by itself in a loop;
+  // scroll never drives/stops it and goes straight to the products.
+  // autoMs starts mid-intro so the first frame is already alive: title
+  // risen and fully on-screen, ribbon entering — no empty stage.
+  const stateRef = useRef({ p: 0, target: 0, scrollTarget: 0, auto: true, autoMs: 3800, lastNow: 0, startNow: 0, tx: 0, ty: 0, px: 0, py: 0 });
   const hitRef = useRef<Category | null>(null);
 
   const shopNow = () => {
@@ -201,7 +205,7 @@ export function VideoRibbonHero() {
         };
 
         /* cards */
-        const CARD_W = 2.1, CARD_H = 1.32, GAP = 0.03, STEP = CARD_W + GAP, NX = 28, NY = 3;
+        const CARD_W = 2.1, CARD_H = 1.32, GAP = 0.03, STEP = CARD_W + GAP, NX = 16, NY = 2; // fewer segments: bend stays smooth, vertex rewrite/upload per frame halved (lag fix)
         const vs = "varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}";
         const fs = `uniform sampler2D map;uniform vec2 cover;uniform float aspect,ready,radius,gray;varying vec2 vUv;
 void main(){
@@ -219,7 +223,7 @@ void main(){
           i: number; cat: Category; geo: InstanceType<typeof THREE.PlaneGeometry>;
           mat: InstanceType<typeof THREE.ShaderMaterial>; mesh: InstanceType<typeof THREE.Mesh>;
           tex: InstanceType<typeof THREE.Texture>; video: HTMLVideoElement | null;
-          draw: ((t: number) => void) | null; rect: ReturnType<typeof grid> | null; lastDraw: number;
+          draw: ((t: number) => void) | null; rect: ReturnType<typeof grid> | null; lastDraw: number; settled: boolean;
         }
         const cards: Card[] = CATEGORIES.slice(0, 8).map((cat, i) => {
           const url = RIBBON_VIDEO_URLS[cat.slug] || "";
@@ -261,7 +265,7 @@ void main(){
           mat.uniforms.map.value = tex;
           const mesh = new THREE.Mesh(geo, mat);
           mesh.frustumCulled = false; scene.add(mesh);
-          return { i, cat, geo, mat, mesh, tex, video, draw, rect: null, lastDraw: 0 };
+          return { i, cat, geo, mat, mesh, tex, video, draw, rect: null, lastDraw: 0, settled: false };
         });
 
         /* layout */
@@ -275,7 +279,9 @@ void main(){
         function resize() {
           measureHeader();
           W = stage!.clientWidth; H = stage!.clientHeight; asp = W / H;
-          renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+          // DPR cap for smoothness: full 2× on large screens quadruples
+          // fragment cost for no visible gain on soft card art.
+          renderer.setPixelRatio(Math.min(devicePixelRatio, 1.15)); // lag fix: card art is soft; 1.5x DPR = 2.25x fragment fill on integrated GPUs for no visible gain
           renderer.setSize(W, H, false);
           camera.aspect = asp;
           camera.fov = asp < 16 / 9 ? Math.atan(0.561 / asp) * 360 / Math.PI : FOV;
@@ -285,7 +291,7 @@ void main(){
         function grid(i: number) {
           const vh = 2 * GZ * tanH, vw = vh * asp;
           const c3 = asp >= 0.9, cN = c3 ? 3 : 2, rN = c3 ? 2 : 3;
-          const gw = vw * (c3 ? 0.74 : 0.88), gap = gw * 0.017;
+          const gw = vw * (c3 ? 0.62 : 0.86), gap = gw * 0.017;
           const cw = (gw - gap * (cN - 1)) / cN, ch = cw / (CARD_W / CARD_H);
           const gh = ch * rN + gap * 1.6 * (rN - 1);
           const c = i % cN, r = Math.floor(i / cN);
@@ -293,17 +299,45 @@ void main(){
             x: -gw / 2 + cw / 2 + c * (cw + gap),
             // portrait: lift the grid a touch so the always-visible shop
             // buttons + frosted bottom nav never cover the last row
-            y: gh / 2 - ch / 2 - r * (ch + gap * 1.6) + (c3 ? 0 : vh * 0.045),
+            // lift slightly so the bottom action bar never covers the
+            // last grid row on short desktop viewports (1366×768)
+            y: gh / 2 - ch / 2 - r * (ch + gap * 1.6) + vh * (c3 ? 0.06 : 0.045),
             w: cw, h: ch, vw, vh, c, r, cols: cN, rows: rN,
           };
         }
 
-        /* scroll — one smoothed progress number drives everything */
+        /* Autoplay only (owner rule 2026-12-11): the hero moves by itself
+           in a continuous loop — scroll never drives or stops it, and the
+           hero is one screen tall so scrolling goes straight to products. */
         const st = stateRef.current;
-        const readScroll = () => {
-          const trackTop = track!.getBoundingClientRect().top + window.scrollY;
-          const start = trackTop - headerH;
-          st.target = clamp((window.scrollY - start) / Math.max(1, track!.offsetHeight - H));
+        /* Autoplay timeline (owner fix 2026-12-11): the COMPLETE clip,
+           playing by itself, smooth. Ahmed: "مش كامل المقطع زي قبل كدة"
+           — the 18s cosine sweep capped at 0.92 never finished the
+           sequence. Now a slow 46s loop (Ahmed: "سريع بغباء" on the
+           26s version) that reaches progress 1.0 (full grid settled),
+           alive pause (cards bob, never frozen), glides back through
+           ribbon, and loops seamlessly:
+             0–18s   p 0 → 0.85   title + ribbon travel + grid settle
+             18–23s  p 0.85 → 1.0 final settle into the complete grid
+             23–27s  p = 1        complete grid, gentle bob (alive)
+             27–44s  p 1 → 0.10   glide back (grid → ribbon reverse)
+             44–46s  p 0.10 → 0   intro reset, seamless wrap
+           Motion must be CLEARLY visible in any 10s window (Ahmed:
+           "خطفها مرة واحدة وخلاص"): segments blend linear+smoothstep
+           so velocity never collapses to near-zero mid-phase, and
+           ribbon travel spans most of the forward phase (RIB_A/B).
+           Scroll never affects it. */
+        const seg = (t: number, a: number, b: number, from: number, to: number) => {
+          const x = clamp((t - a) / (b - a));
+          return mix(from, to, x * 0.55 + ease(x) * 0.45);
+        };
+        const autoProgress = (ms: number) => {
+          const t = ms % 46000;
+          if (t < 18000) return seg(t, 0, 18000, 0, 0.85);
+          if (t < 23000) return seg(t, 18000, 23000, 0.85, 1);
+          if (t < 27000) return 1;
+          if (t < 44000) return seg(t, 27000, 44000, 1, 0.10);
+          return seg(t, 44000, 46000, 0.10, 0);
         };
 
         const op = new THREE.Vector3(), ot = new THREE.Vector3(), up = new THREE.Vector3();
@@ -319,8 +353,17 @@ void main(){
           }
           pos.needsUpdate = true;
         }
-        function poseGrid(c: Card, q: number) {
+        function poseGrid(c: Card, q: number, now = 0) {
           const g = grid(c.i), pos = c.geo.attributes.position;
+          // Lag fix: once settled, geometry is static — bob via mesh
+          // offset only, no per-frame vertex rewrite + buffer upload.
+          if (q >= 1 && c.settled) {
+            c.mesh.position.y = Math.sin(now / 1100 + c.i * 1.1) * g.vh * 0.009;
+            return;
+          }
+          c.settled = q >= 1;
+          c.mesh.position.y = 0;
+          const bob = 0;
           cols = g.cols; rows = g.rows;
           const dx = (g.c - (cols - 1) / 2) * 1.2, dy = g.r < rows / 2 ? 1 : -1;
           const ox = dx * g.vw * 0.62 * (1 - q);
@@ -330,23 +373,26 @@ void main(){
           for (let iy = 0; iy <= NY; iy++) for (let ix = 0; ix <= NX; ix++) {
             const k = iy * (NX + 1) + ix;
             const x = (ix / NX - 0.5) * g.w, y = (0.5 - iy / NY) * g.h;
-            pos.setXYZ(k, g.x + ox + x * cs - y * sn, g.y + oy + x * sn + y * cs,
+            pos.setXYZ(k, g.x + ox + x * cs - y * sn, g.y + oy + bob + x * sn + y * cs,
               -GZ - (1 - q) * 0.6 * Math.sin(ix / NX * Math.PI));
           }
           pos.needsUpdate = true;
           c.rect = g;
         }
 
-        const RIB_A = 0.14, RIB_B = 0.63;
+        const RIB_A = 0.02, RIB_B = 0.80;
         function render(now: number) {
           const pp = st.p;
           const rise = 1 - out(span(pp, 0, 0.12));
-          const run = mix(-50, 76, span(pp, 0, 0.58));
-          if (l1Ref.current) l1Ref.current.style.transform = `translate3d(${run}vw,${rise * 34}vh,0)`;
-          if (l2Ref.current) l2Ref.current.style.transform = `translate3d(${-run}vw,${rise * 34}vh,0)`;
+          // Mobile: start fully on-screen (owner screenshot showed HARRAZ /
+          // STORE cut off at the edges); desktop keeps the dramatic run.
+          // The run is delayed so the title holds, readable, while the
+          // ribbon comes alive behind it, then exits.
+          const run = mix(W < 760 ? -16 : -28, 76, span(pp, 0.10, 0.72));
+          if (l1Ref.current) l1Ref.current.style.transform = `translate3d(${run.toFixed(2)}vw,${(rise * 34).toFixed(2)}vh,0)`;
+          if (l2Ref.current) l2Ref.current.style.transform = `translate3d(${(-run).toFixed(2)}vw,${(rise * 34).toFixed(2)}vh,0)`;
           if (capRef.current) {
             capRef.current.style.opacity = String(1 - span(pp, 0.52, 0.57));
-            capRef.current.style.transform = `translate(-50%,calc(-50% + ${rise * 34}vh))`;
           }
           const intro = String(1 - span(pp, 0, 0.05));
           const botIn = String(span(pp, 0.05, 0.12));
@@ -361,17 +407,20 @@ void main(){
           for (const c of cards) {
             const s = head - c.i * STEP, end = PATH_L - CARD_W;
             if (s < end) {
-              c.mesh.visible = s > CARD_W; c.rect = null;
+              c.mesh.visible = s > CARD_W; c.rect = null; c.settled = false; c.mesh.position.y = 0;
               if (c.mesh.visible) poseRibbon(c, head);
             } else if (c.i < gridCards) {
               const startP = mix(RIB_A, RIB_B, (end + c.i * STEP) / (PATH_L + cards.length * STEP));
               const q = out(span(pp, startP, startP + 0.13));
               c.mesh.visible = q > 0.001;
-              if (c.mesh.visible) poseGrid(c, q);
+              if (c.mesh.visible) poseGrid(c, q, now);
             } else { c.mesh.visible = false; c.rect = null; }
-            if (c.mesh.visible && c.draw && now - c.lastDraw > 160 + c.i * 21) {
-              c.lastDraw = now; c.draw(now / 1000);
-            }
+            /* Smoothness (owner: "مقطّعة"): card textures are pre-rendered
+               ONCE at creation. The old loop redrew each 640×402 canvas
+               every ~160–300ms and re-uploaded ~1MB to the GPU per card,
+               staggered so an upload landed almost every frame — that was
+               the stutter. Card art is static now; life comes from the
+               ribbon travel + grid bob, which cost no uploads. */
             if (c.video) {
               if (c.mesh.visible && c.video.paused) c.video.play().catch(() => {});
               else if (!c.mesh.visible && !c.video.paused) c.video.pause();
@@ -393,10 +442,14 @@ void main(){
           }
           return null;
         };
+        /* Cursor response: pointer gently parallaxes canvas + glow.
+           No drag/scroll takeover — autoplay-only. */
         const onMove = (e: PointerEvent) => {
+          const rect = stage!.getBoundingClientRect();
+          st.tx = clamp(((e.clientX - rect.left) / Math.max(1, W)) * 2 - 1, -1, 1);
+          st.ty = clamp(((e.clientY - rect.top) / Math.max(1, H)) * 2 - 1, -1, 1);
           const hit = pick(e); hitRef.current = hit;
           const el = nameRef.current; if (!el) return;
-          const rect = stage!.getBoundingClientRect();
           el.style.opacity = hit ? "1" : "0";
           canvas!.style.cursor = hit ? "pointer" : "";
           if (hit) {
@@ -411,33 +464,55 @@ void main(){
         stage.addEventListener("pointermove", onMove);
         canvas.addEventListener("click", onClick);
 
-        let raf = 0, onScreen = true, renderedOnce = false;
-        const io = new IntersectionObserver(
-          (es) => { onScreen = es.some((e) => e.isIntersecting); }, { rootMargin: "80px" });
-        io.observe(track);
+        let raf = 0, renderedOnce = false;
+        /* Owner rule: animation plays ALL the time, zero interaction,
+           and keeps looping even while he scrolls down the page — when
+           he scrolls back up it is mid-loop, never frozen at a phase.
+           So: no off-screen pause. Only a hidden tab pauses (browser
+           rAF behaviour); on return the loop resumes from where the
+           timeline would be via accumulated dt. */
         const loop = (now: number) => {
           raf = requestAnimationFrame(loop);
-          if (!onScreen || document.hidden) return;
+          const dt = st.lastNow ? Math.min(100, now - st.lastNow) : 16;
+          if (!st.startNow) st.startNow = now;
+          st.lastNow = now;
+          if (document.hidden) return;
+          /* Wall-clock timeline (Ahmed: "مش بيتعاد"): accumulating
+             capped dt made the loop run slower than real time on any
+             device below ~10fps, so a 46s cycle could take minutes
+             and look like it never repeats. Elapsed real time modulo
+             cycle length always wraps, forever. */
+          st.autoMs = 3800 + (now - st.startNow);
+          st.target = autoProgress(st.autoMs);
+          // Delta-time based smoothing (frame-rate independent — the old
+          // fixed per-frame factors juddered whenever frame times varied).
+          const kPar = 1 - Math.exp(-dt / 180);
+          st.px += (st.tx - st.px) * kPar;
+          st.py += (st.ty - st.py) * kPar;
+          // Only write transforms while parallax is actually moving —
+          // idle style writes force layer repaints every frame.
+          if (Math.abs(st.tx - st.px) > 0.001 || Math.abs(st.ty - st.py) > 0.001 || !renderedOnce) {
+            canvas!.style.transform = `translate3d(${st.px * -10}px,${st.py * -7}px,0) scale(1.03)`;
+            if (glowRef.current) glowRef.current.style.transform = `translate3d(${st.px * 26}px,${st.py * 14}px,0)`;
+          }
           const before = st.p;
-          st.p += (st.target - st.p) * 0.09;
-          if (Math.abs(st.target - st.p) < 0.00005) st.p = st.target;
-          // Smoothness: skip the WebGL render entirely when the scroll
-          // has settled and no card texture is due a redraw this frame.
-          const textureDue = cards.some((c) => c.mesh.visible && c.draw && now - c.lastDraw > 160 + c.i * 21);
-          if (!renderedOnce || st.p !== before || textureDue) { render(now); renderedOnce = true; }
+          // Timeline itself is smooth; follow it directly (no lag filter).
+          st.p = st.target;
+          // Render while progress moves, and during the complete-grid
+          // pause (p>0.86) so the card bob stays alive.
+          if (!renderedOnce || st.p !== before || st.p > 0.86) { render(now); renderedOnce = true; }
         };
-        const onResize = () => { resize(); readScroll(); };
+        const onResize = () => { resize(); };
         window.addEventListener("resize", onResize);
-        window.addEventListener("scroll", readScroll, { passive: true });
-        resize(); readScroll();
-        st.p = st.target; // land correctly on reload / locale switch
+        resize();
+        // autoplay starts alive, mid-intro
+        st.p = autoProgress(st.autoMs);
+        st.target = st.p;
         raf = requestAnimationFrame(loop);
 
         cleanup = () => {
           cancelAnimationFrame(raf);
-          io.disconnect();
           window.removeEventListener("resize", onResize);
-          window.removeEventListener("scroll", readScroll);
           stage.removeEventListener("pointermove", onMove);
           canvas.removeEventListener("click", onClick);
           for (const c of cards) {

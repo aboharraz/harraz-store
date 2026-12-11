@@ -41,8 +41,21 @@ export function HomePage() {
     const io = new IntersectionObserver((entries) => {
       for (const e of entries) if (e.isIntersecting) { e.target.classList.add("is-visible"); io.unobserve(e.target); }
     }, { threshold: 0.06, rootMargin: "0px 0px -6% 0px" });
-    els.forEach((el) => io.observe(el));
-    return () => io.disconnect();
+    // Arm the hidden state only on sections below the fold; anything
+    // already on screen (or if this effect never runs) stays visible.
+    els.forEach((el) => {
+      if (el.getBoundingClientRect().top > window.innerHeight * 0.92) {
+        el.classList.add("reveal-armed");
+        io.observe(el);
+      } else {
+        el.classList.add("is-visible");
+      }
+    });
+    // Safety net: nothing may stay hidden longer than 2.5s, whatever happens.
+    const safety = window.setTimeout(() => {
+      els.forEach((el) => el.classList.add("is-visible"));
+    }, 2500);
+    return () => { io.disconnect(); window.clearTimeout(safety); };
   }, [recent.length]);
   return (
     <div className="home" ref={homeRef}>

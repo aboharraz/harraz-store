@@ -1,3 +1,8 @@
+/* Scroll safety (owner fix 2026-12-11): page scroll must always move
+   straight from the hero to the products. Only horizontal overflow is
+   clipped (clip, not hidden — hidden on html/body can trap scrolling);
+   vertical scrolling is never locked outside an open overlay. */
+html, body { overflow-x: clip; }
 body {
   font-family: var(--font-en);
   font-size: var(--text-body);
@@ -48,8 +53,12 @@ a:hover { text-decoration: underline; }
 
 /* Scroll reveal (home sections): transform/opacity only, one consistent
    curve, fully disabled under prefers-reduced-motion. */
-.reveal { opacity: 0; transform: translateY(22px); transition: opacity 560ms var(--ease-out), transform 560ms var(--ease-out); will-change: opacity, transform; }
-.reveal.is-visible { opacity: 1; transform: translateY(0); will-change: auto; }
+/* Visible by default (owner fix 2026-12-11): content must never depend on
+   a reveal trigger to exist. JS arms the hidden state only on below-fold
+   sections it is actively observing; if JS/IO fails, everything shows. */
+.reveal { opacity: 1; transform: none; }
+.reveal.reveal-armed { opacity: 0; transform: translateY(22px); transition: opacity 560ms var(--ease-out), transform 560ms var(--ease-out); will-change: opacity, transform; }
+.reveal.reveal-armed.is-visible { opacity: 1; transform: translateY(0); will-change: auto; }
 @media (prefers-reduced-motion: reduce) {
   .reveal { opacity: 1; transform: none; transition: none; will-change: auto; }
 }

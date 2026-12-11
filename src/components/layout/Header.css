@@ -1,8 +1,8 @@
-/* Header v6 Dark Tech — deep navy/slate/cyan: slim cyan announcement,
+/* Header — Official Dark Premium Tech: graphite announcement (teal is accent only, never dominant bg),
    main row (logo mark + pill search + icon actions). Mobile compacts to
    logo/actions row + full-width search row (was 212px tall). */
 .site-header { position: sticky; top: 0; z-index: 100; background: var(--color-navy-deep); border-bottom: 1px solid var(--color-border); }
-.announcement-bar { background: var(--color-primary-cta); color: var(--color-on-primary); font-size: var(--text-caption); font-weight: 600; text-align: center; padding-block: 5px; }
+.announcement-bar { background: var(--color-graphite-30); color: var(--color-soft-white); border-bottom: 2px solid var(--color-teal-10); font-size: var(--text-caption); font-weight: 600; text-align: center; padding-block: 5px; }
 .header-main { display: flex; align-items: center; gap: var(--space-5); min-height: 68px; padding-block: var(--space-2); flex-wrap: wrap; }
 .logo-link { display: inline-flex; flex: none; }
 .logo-link:hover { text-decoration: none; }

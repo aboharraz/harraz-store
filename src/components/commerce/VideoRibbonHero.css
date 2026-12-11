@@ -1,12 +1,17 @@
-/* VideoRibbonHero — Vante scroll-ribbon mechanics tailored to HARRAZ STORE.
-   Identity v6 Dark Tech: deep-navy stage, cyan glow, Inter Tight headline.
-   The stage sticks below the site's sticky header (--vrh-top is measured in
-   JS from .site-header), so the shop/skip buttons are always on screen. */
+/* VideoRibbonHero — autoplay ribbon loop tailored to HARRAZ STORE.
+   Identity: Obsidian stage, teal glow, Inter Tight headline.
+   Autoplay only (owner rule 2026-12-11): one screen tall, ribbon moves
+   by itself — no pinned scroll track, scrolling goes straight to the
+   products below. --vrh-top is measured in JS from .site-header. */
 .vrh { position: relative; }
-.vrh-track { height: 900vh; --vrh-top: 112px; }
+.vrh-track { --vrh-top: 112px; }
 .vrh-stage {
-  position: sticky; top: var(--vrh-top);
-  height: calc(100vh - var(--vrh-top)); height: calc(100svh - var(--vrh-top));
+  position: relative;
+  contain: layout paint; /* lag fix: isolate hero repaint from page */
+  /* Not full-screen (owner fix 2026-12-11): the next section peeks below
+     the fold so it is obvious the page scrolls straight to products. */
+  height: calc(86vh - var(--vrh-top)); height: calc(86svh - var(--vrh-top));
+  min-height: 540px;
   overflow: hidden; color: var(--color-text);
   background:
     radial-gradient(880px 520px at 50% 46%, var(--color-glow), transparent 64%),
@@ -20,20 +25,22 @@
   white-space: nowrap; text-align: center; will-change: transform; color: var(--color-text);
 }
 .vrh-l1 { top: calc(50% - 0.98em); color: var(--color-text); }
-.vrh-l2 { color: var(--color-blue-bright); text-shadow: 0 0 42px var(--color-glow); }
+.vrh-l2 { color: var(--color-blue-bright); text-shadow: 0 0 16px var(--color-glow); /* lag fix: 42px shadow on huge moving type repaints costly */ }
 .vrh-l2 { top: calc(50% + 0.03em); }
 .vrh-l1 span, .vrh-l2 span { display: inline-block; }
 .vrh-l1 span { margin-right: 15vw; }
 .vrh-l2 span { margin-left: 15vw; }
+/* Owner fix 2026-12-11: the tagline pill overlay is gone — it ruined the
+   ribbon shape. The caption survives only as a tiny plain line below the
+   animation, just above the action buttons, no pill/background/border. */
 .vrh-cap {
-  position: absolute; left: 50%; top: 50%; z-index: 1;
-  transform: translate(-50%, -50%); width: 15em; text-align: center;
-  font-size: clamp(11px, 0.8vw, 13px); font-weight: 600; line-height: 1.35;
-  letter-spacing: 0.03em; text-transform: uppercase; color: var(--color-text);
-  background: var(--color-frosted); border: 1px solid var(--color-border-soft); border-radius: var(--radius-pill);
-  padding: 6px 14px; width: min(30em, 82vw);
+  position: absolute; left: 50%; bottom: 150px; z-index: 5;
+  transform: translateX(-50%); width: max-content; max-width: 88vw;
+  text-align: center; pointer-events: none;
+  font-size: 10.5px; font-weight: 600; line-height: 1.35;
+  letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-text-muted);
 }
-.vrh-gl { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; display: block; }
+.vrh-gl { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; display: block; will-change: transform; touch-action: pan-y; }
 .vrh-glow {
   position: absolute; left: 0; right: 0; top: 0; height: 42%; z-index: 1;
   background: linear-gradient(var(--color-ribbon-glow), transparent);
@@ -95,9 +102,13 @@
   .vrh-bot { bottom: 84px; }
 }
 @media (max-width: 760px) {
-  /* HARRAZ/STORE are shorter than the reference headline; 9vw keeps the
-     run (-50vw → +76vw) fully exiting the screen on narrow viewports. */
-  .vrh-hl { font-size: 9vw; }
+  /* Owner fix 2026-12-11: title must start fully on-screen on mobile
+     (390px and 320px) — JS starts the run at -16vw here and the side
+     margins shrink, so neither HARRAZ nor STORE is cut at the edges. */
+  .vrh-hl { font-size: 10.5vw; }
+  .vrh-l1 span { margin-right: 6vw; }
+  .vrh-l2 span { margin-left: 6vw; }
+  .vrh-cap { bottom: calc(var(--frosted-nav-height) + 112px); font-size: 10px; }
   .vrh-bot { left: 18px; right: 18px; grid-template-columns: 1fr auto; }
   .vrh-bot p, .vrh-mid, .vrh-pager { display: none; }
   .vrh-cross { left: 18px; right: 18px; }
@@ -106,7 +117,7 @@
 }
 /* Static variant: prefers-reduced-motion or WebGL unavailable */
 .vrh-static { padding-block: var(--space-10); display: flex; flex-direction: column; gap: var(--space-4); }
-.vrh-static-title { font-family: var(--font-display); font-weight: 700; font-size: clamp(40px, 6.7vw, 84px); letter-spacing: -0.04em; line-height: 1; }
+.vrh-static-title { font-family: var(--font-display); font-weight: 700; font-size: clamp(32px, 6.7vw, 84px); letter-spacing: -0.04em; line-height: 1; }
 .vrh-static-title span { color: var(--color-blue-bright); }
 .vrh-static-cap { font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; }
 .vrh-static-actions { display: flex; gap: var(--space-3); flex-wrap: wrap; }
@@ -120,12 +131,12 @@
 .vrh-static-card:hover { border-color: var(--color-blue-bright); text-decoration: none; }
 
 /* Skip-to-products: prominent cyan pill (navy label), visible from the first frame and
-   throughout the scroll — one tap to the products for anyone who does not
+   throughout the animation — one tap to the products for anyone who does not
    want the full ribbon experience. */
 .vrh-skip { border-radius: var(--radius-pill); font-weight: 700; box-shadow: 0 8px 30px var(--color-glow-strong), var(--shadow-raised); }
 .vrh-actions .btn-secondary { border-radius: var(--radius-pill); }
 @media (max-width: 760px) {
-  .vrh-bot { bottom: calc(var(--frosted-nav-height) + 44px); }
+  .vrh-bot { bottom: calc(var(--frosted-nav-height) + 76px); }
   .vrh-actions { width: 100%; justify-content: stretch; }
   .vrh-skip { flex: 1; min-height: 52px; }
 }

@@ -1,40 +1,40 @@
 :root {
-  /* Colour — HARRAZ STORE palette v6 "Dark Tech Identity" (owner's own
-     palette, 2026-12-10, sample for approval; v5 black/silver felt
-     "not alive" to the owner and is history below in DESIGN_SYSTEM):
-       60% Deep Navy     #121820  primary background
-       30% Slate Graphite #252F3B  cards and sections
-       10% Electric Cyan #00C2E0  buttons, confirmations, prices
-       Text #F5F7FA · secondary #AAB4C0 · borders #35404D
-       Discounts #F97316 (discount badges ONLY)
-       Success   #22C55E (success/availability states ONLY)
-     Derived tints/shades of the above only (raised slate, deep navy,
-     cyan glow alphas). All colour values live ONLY in this file;
-     components (including the WebGL ribbon hero) read these tokens.
-     Legacy token names remain as aliases mapped onto Dark Tech so older
-     rules keep working without a rename sweep.
-     Contrast (WCAG relative luminance, computed 2026-12-10):
-       text #F5F7FA on bg #121820 = 16.62:1 (AAA); on slate = 12.64:1
-       muted #AAB4C0 on bg = 8.49:1 (AAA); on slate = 6.46:1 (AA+)
-       cyan #00C2E0 on bg = 8.32:1 (AAA); on slate = 6.32:1 (AA+)
-       CTA label: deep navy #121820 on cyan = 8.32:1 (AAA) — white on
-         cyan is only 2.14:1, so primary buttons carry NAVY labels.
-       discount badge: navy on #F97316 = 6.36:1 (AA+); white = 2.80:1
-       success #22C55E on slate = 5.95:1 (AA); on bg = 7.83:1 (AAA)
-       error text #F87171 on bg = 6.71:1 (AA+); white on #B3261E = 6.54:1 */
-  --color-navy-60: #121820;
-  --color-slate-30: #252F3B;
-  --color-cyan-10: #00C2E0;
-  --color-cyan-hover: #33D1EC;
-  --color-slate-raised: #2E3A47;
-  --color-navy-deep-tile: #171F28;
-  --color-discount: #F97316;
-  --color-on-discount: #121820;
-  --color-success-green: #22C55E;
-  --color-glow: rgba(0, 194, 224, 0.16);
-  --color-glow-soft: rgba(0, 194, 224, 0.08);
-  --color-glow-strong: rgba(0, 194, 224, 0.28);
-  --color-glow-end: rgba(0, 194, 224, 0);
+  /* Colour — HARRAZ STORE OFFICIAL BRAND COLOR SYSTEM (owner master
+     prompt, 2026-12-11; supersedes cream and navy/cyan palettes).
+     Dark Premium Tech, strict 60/30/10, dark mode ONLY:
+       60% Obsidian Black #0F1114  backgrounds / large surfaces
+       30% Graphite       #2A2F36  cards/nav/sidebar/dropdowns/panels/inputs
+       10% Electric Teal  #00D1B2  CTA/active/selected/highlights ONLY,
+                                   never a dominant background
+       Soft White         #F5F7FA  headings/body/labels/icons
+     Derived tints/shades of the above only; no unrelated colours —
+     discount/success/warning/error states use teal/soft-white/graphite
+     with text+icon cues, never orange/green/red fills. All colour
+     values live ONLY in this file; components (incl. WebGL ribbon
+     hero) read these tokens. Legacy names remain aliases.
+     Contrast (WCAG, computed 2026-12-11):
+       soft white on obsidian 17.62:1 AAA; on graphite 12.56:1 AAA
+       muted #A8B0BA on obsidian 8.63:1 AAA; on graphite 6.15:1 AA
+       teal on obsidian 9.69:1 AAA; on graphite 6.91:1 AA
+       CTA label: obsidian on teal 9.69:1 AAA (soft white on teal
+         is 1.82:1, so primary buttons carry OBSIDIAN labels) */
+  --color-obsidian-60: #0F1114;
+  --color-graphite-30: #2A2F36;
+  --color-teal-10: #00D1B2;
+  --color-soft-white: #F5F7FA;
+  --color-navy-60: var(--color-obsidian-60);
+  --color-slate-30: var(--color-graphite-30);
+  --color-cyan-10: var(--color-teal-10);
+  --color-cyan-hover: #2EE6C8;
+  --color-slate-raised: #343B44;
+  --color-navy-deep-tile: #171A1F;
+  --color-discount: #00D1B2;
+  --color-on-discount: #0F1114;
+  --color-success-green: #00D1B2;
+  --color-glow: rgba(0, 209, 178, 0.10);
+  --color-glow-soft: rgba(0, 209, 178, 0.08);
+  --color-glow-strong: rgba(0, 209, 178, 0.18);
+  --color-glow-end: rgba(0, 209, 178, 0);
   --color-sheen: rgba(245, 247, 250, 0.35);
   /* legacy aliases → Dark Tech */
   --color-black-bg: var(--color-navy-60);
@@ -53,7 +53,7 @@
   --color-burnt-text: var(--color-cyan-10);
   --color-burnt-soft: var(--color-glow-soft);
   --color-on-ink: #F5F7FA;
-  --color-on-ink-muted: #AAB4C0;
+  --color-on-ink-muted: #A8B0BA;
   --color-navy-bg: var(--color-navy-60);
   --color-navy-surface: var(--color-slate-30);
   --color-navy-raised: var(--color-slate-raised);
@@ -65,8 +65,8 @@
   --color-logo-feature: var(--color-cyan-10);
   --color-blue-soft: var(--color-glow-soft);
   --color-ink: #F5F7FA;
-  --color-muted: #AAB4C0;
-  --color-line: #35404D;
+  --color-muted: #A8B0BA;
+  --color-line: #3A414B;
   --color-white: #FFFFFF;
   --color-ivory: var(--color-navy-60);
   --color-greige: var(--color-slate-raised);
@@ -74,52 +74,52 @@
   --color-charcoal: var(--color-navy-deep-tile);
   --color-grey-surface: var(--color-slate-30);
   --color-grey-border: var(--color-line);
-  --color-grey-border-strong: #46536A;
+  --color-grey-border-strong: #4A535F;
   --color-grey-muted: var(--color-muted);
   --color-black: var(--color-navy-deep-tile);
 
   --color-bg: var(--color-navy-60);
   --color-surface: var(--color-slate-30);
-  --color-surface-2: rgba(0, 194, 224, 0.07);
-  --color-border: #35404D;
-  --color-border-soft: rgba(170, 180, 192, 0.22);
+  --color-surface-2: rgba(0, 209, 178, 0.07);
+  --color-border: #3A414B;
+  --color-border-soft: rgba(168, 176, 186, 0.22);
   --color-text: #F5F7FA;
-  --color-text-muted: #AAB4C0;
+  --color-text-muted: #A8B0BA;
   --color-primary: var(--color-cyan-10);
   --color-primary-cta: var(--color-cyan-10);
   --color-primary-hover: var(--color-cyan-hover);
   --color-primary-soft: var(--color-glow-soft);
-  --color-on-primary: #121820;
+  --color-on-primary: #0F1114;
   --color-price: var(--color-cyan-10);
   --color-success: var(--color-success-green);
   --color-warning-text: var(--color-discount);
-  --color-error: #F87171;
-  --color-error-fill: #B3261E;
+  --color-error: #F5F7FA;
+  --color-error-fill: #2A2F36;
   --color-on-error: #FFFFFF;
-  --color-frosted: rgba(37, 47, 59, 0.88);
-  --color-overlay: rgba(10, 15, 21, 0.72);
+  --color-frosted: rgba(42, 47, 54, 0.88);
+  --color-overlay: rgba(8, 9, 11, 0.72);
   --color-on-overlay: #F5F7FA;
-  --color-shimmer: rgba(0, 194, 224, 0.14);
+  --color-shimmer: rgba(0, 209, 178, 0.14);
   --color-on-dark-hover: rgba(245, 247, 250, 0.10);
-  --color-frosted-border: rgba(0, 194, 224, 0.28);
-  /* Ribbon hero cards: slate surfaces with cyan halo; one in four is the
-     feature card with a stronger cyan glow. */
+  --color-frosted-border: rgba(0, 209, 178, 0.18);
+  /* Ribbon hero cards: slate surfaces with teal halo; one in four is the
+     feature card with a stronger teal glow. */
   --color-ribbon-card: var(--color-navy-deep-tile);
   --color-ribbon-card-alt: var(--color-slate-30);
   --color-ribbon-card-feature: var(--color-slate-raised);
   --color-ribbon-card-blue: var(--color-ribbon-card-feature);
   --color-ribbon-icon: var(--color-cyan-10);
   --color-ribbon-accent: var(--color-cyan-10);
-  --color-ribbon-glow: rgba(0, 194, 224, 0.20);
-  --color-ribbon-glow-feature: rgba(0, 194, 224, 0.34);
-  --color-ribbon-glow-end: rgba(0, 194, 224, 0);
-  --color-ribbon-line: rgba(0, 194, 224, 0.25);
-  --color-ribbon-ring: rgba(0, 194, 224, 0.55);
-  --color-ribbon-ring-feature: rgba(0, 194, 224, 0.85);
-  --color-ribbon-fill: rgba(0, 194, 224, 0.12);
-  --color-ribbon-fill-feature: rgba(0, 194, 224, 0.18);
-  --color-ribbon-border: rgba(0, 194, 224, 0.40);
-  --color-ribbon-border-feature: rgba(0, 194, 224, 0.65);
+  --color-ribbon-glow: rgba(0, 209, 178, 0.20);
+  --color-ribbon-glow-feature: rgba(0, 209, 178, 0.34);
+  --color-ribbon-glow-end: rgba(0, 209, 178, 0);
+  --color-ribbon-line: rgba(0, 209, 178, 0.25);
+  --color-ribbon-ring: rgba(0, 209, 178, 0.55);
+  --color-ribbon-ring-feature: rgba(0, 209, 178, 0.85);
+  --color-ribbon-fill: rgba(0, 209, 178, 0.12);
+  --color-ribbon-fill-feature: rgba(0, 209, 178, 0.18);
+  --color-ribbon-border: rgba(0, 209, 178, 0.40);
+  --color-ribbon-border-feature: rgba(0, 209, 178, 0.65);
 
   /* Typography — big-store system (owner direction, 2026-12-10):
      Alexandria for Arabic (headings 700/800, body 400/500, labels 500/600)
@@ -150,7 +150,7 @@
 
   --radius-sm: 10px; --radius-md: 14px; --radius-lg: 18px; --radius-pill: 999px;
   --shadow-card: 0 4px 18px rgba(0, 0, 0, 0.40);
-  --shadow-glow: 0 8px 32px rgba(0, 194, 224, 0.22);
+  --shadow-glow: 0 8px 28px rgba(0, 209, 178, 0.14);
   --shadow-raised: 0 10px 28px rgba(0, 0, 0, 0.55);
   --shadow-nav: 0 10px 30px rgba(0, 0, 0, 0.65);
 

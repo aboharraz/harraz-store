@@ -6,8 +6,8 @@
   height: 68px;
   display: flex; align-items: stretch; justify-content: space-around;
   background: var(--color-frosted);
-  -webkit-backdrop-filter: blur(18px) saturate(1.4);
-  backdrop-filter: blur(18px) saturate(1.4);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
   border: 1px solid var(--color-frosted-border);
   border-radius: 28px;
   box-shadow: var(--shadow-nav);
@@ -41,5 +41,5 @@
 
 /* Mobile smoothness: lighter blur + shadows on small screens. */
 @media (max-width: 640px) {
-  .frosted-nav { -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); box-shadow: 0 6px 20px var(--color-overlay); }
+  .frosted-nav { -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); box-shadow: 0 6px 20px var(--color-overlay); }
 }

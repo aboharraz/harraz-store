@@ -33,7 +33,7 @@ export function ProductListing({ products, showFilters = true, showCategory = fa
     let list = products.filter((p) =>
       (!brand || p.brand === brand) &&
       (!category || p.category === category) &&
-      (!availability || (availability === "in" ? p.stockStatus !== "out" : p.stockStatus === "out")) &&
+      (!availability || (availability === "in" ? (p.stockStatus === "in_stock" || p.stockStatus === "low") : p.stockStatus === "out")) &&
       (max == null || p.priceMinor <= max));
     if (sort === "price-asc") list = [...list].sort((a, b) => a.priceMinor - b.priceMinor);
     if (sort === "price-desc") list = [...list].sort((a, b) => b.priceMinor - a.priceMinor);

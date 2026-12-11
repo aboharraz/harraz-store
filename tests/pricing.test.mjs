@@ -9,7 +9,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { priceLine, cartTotals, discountPercent } from "../src/domain/pricing/pricing.ts";
 import { buildOrder } from "../src/domain/orders/orders.ts";
-import { PRODUCTS, getProduct } from "../src/data/catalog.ts";
+import { PRODUCTS, getProduct, setCatalogData } from "../src/data/catalog.ts";
+import { DEMO_PRODUCTS, DEMO_CATEGORIES } from "../src/data/fixtures/demoCatalog.ts";
+// Phase 6B: the runtime catalog starts empty (production = real API);
+// tests seed it explicitly from the labelled demo fixture.
+setCatalogData(DEMO_PRODUCTS, DEMO_CATEGORIES, "demo");
 
 const customer = { name: "Test User", phone: "01012345678", governorate: "Cairo", address: "1 Test St", notes: "" };
 const order = (lines) => buildOrder({ lines, customer, method: "cod" });

@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { PageShell } from "../../components/ui/PageShell.jsx";
 import { useLocale } from "../../context/LocaleContext.tsx";
-import { apiFetch, fetchAllPages } from "../../services/api/client.ts";
+import { apiFetch, fetchAllPages, errorMessageKey } from "../../services/api/client.ts";
 // Inventory operations against the store system (staff only — the API
 // enforces IsStaffRole on every inventory endpoint). Stock levels with
 // low-stock flags, manual adjustments (the backend records every
@@ -17,6 +17,7 @@ export function AdminInventoryPage() {
   const [error, setError] = useState(null);
   const [adj, setAdj] = useState({ product: "", delta: "", reason: "" });
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
 
   const load = useCallback(() => {
     Promise.all([
@@ -29,15 +30,17 @@ export function AdminInventoryPage() {
   useEffect(() => { load(); }, [load]);
 
   const submitAdjust = async (e) => {
-    e.preventDefault(); setBusy(true); setError(null);
+    e.preventDefault();
+    if (busyRef.current) return;
+    busyRef.current = true; setBusy(true); setError(null);
     try {
       await apiFetch("/inventory/stock/adjust/", {
         method: "POST",
         body: JSON.stringify({ product: Number(adj.product), delta: Number(adj.delta), reason: adj.reason }),
       });
       setAdj({ product: "", delta: "", reason: "" }); load();
-    } catch { setError(t("shop.orderErrorGeneric")); }
-    setBusy(false);
+    } catch (err) { setError(t(errorMessageKey(err))); }
+    finally { busyRef.current = false; setBusy(false); }
   };
 
   return (

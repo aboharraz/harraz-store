@@ -11,10 +11,10 @@
 import { apiFetch } from "./client.ts";
 import type { StoreOrder } from "../../domain/orders/orders.ts";
 import { depositSplit } from "../../config/checkout.config.ts";
+import { minorFromDecimal } from "./catalogApi.ts";
 
-export interface ApiUser { id: number; email: string; first_name: string; last_name: string; role: string; is_wholesale_approved: boolean }
 export interface ApiGovernorate { id: number; name: string; name_ar: string; cities: { id: number; name: string; name_ar: string }[] }
-export interface ApiOrderItem { id: number; product: number; variant: number | null; sku_snapshot: string; name_snapshot: string; quantity: number; unit_price: string; line_total: string }
+export interface ApiOrderItem { id: number; product: number; variant: number | null; sku_snapshot: string; name_snapshot: string; quantity: number; unit_price: string; line_total: string; is_wholesale?: boolean }
 export interface ApiOrder {
   id: number; number: string; status: string; stock_state: string; is_wholesale: boolean;
   items: ApiOrderItem[]; delivery_method: string; recipient_name: string; phone: string;
@@ -26,14 +26,9 @@ export interface ApiOrder {
   deposit_amount?: string; remaining_amount?: string; deposit_status?: string;
 }
 
-const minor = (d: string): number => Math.round(Number(d) * 100);
+const minor = (d: string | number): number => minorFromDecimal(d) ?? 0;
 
-export const getMe = (): Promise<ApiUser> => apiFetch<ApiUser>("/auth/me/");
-export const login = (email: string, password: string): Promise<ApiUser> =>
-  apiFetch<ApiUser>("/auth/login/", { method: "POST", body: JSON.stringify({ email, password }) });
-export const register = (email: string, password: string, firstName: string): Promise<ApiUser> =>
-  apiFetch<ApiUser>("/auth/register/", { method: "POST", body: JSON.stringify({ email, password, first_name: firstName, last_name: "" }) });
-export const logout = (): Promise<null> => apiFetch<null>("/auth/logout/", { method: "POST" });
+// Auth (getMe/login/register/logout, ApiUser) lives in ./authApi.ts (Phase 6B).
 
 export const getGovernorates = (): Promise<ApiGovernorate[]> => apiFetch<ApiGovernorate[]>("/shipping/governorates/");
 
@@ -48,18 +43,63 @@ interface ServerCartItem { id: number }
 export async function syncServerCart(lines: { apiId: number; qty: number }[]): Promise<void> {
   const cart = await apiFetch<{ id: number; items: ServerCartItem[] }>("/cart/");
   for (const item of cart.items) {
-    await apiFetch(`/cart/items/${item.id}/`, { method: "DELETE" });
+    await apiFetch(`/cart/items/${encodeURIComponent(String(item.id))}/`, { method: "DELETE" });
   }
-  for (const l of lines) {
-    await apiFetch("/cart/items/", { method: "POST", body: JSON.stringify({ product: l.apiId, quantity: l.qty }) });
+  // Aggregate duplicate product lines (retail + wholesale intent) into one
+  // server line — quantity alone decides wholesale pricing server-side.
+  const aggregated = new Map<number, number>();
+  for (const l of lines) aggregated.set(l.apiId, (aggregated.get(l.apiId) ?? 0) + l.qty);
+  for (const [apiId, qty] of aggregated) {
+    await apiFetch("/cart/items/", { method: "POST", body: JSON.stringify({ product: apiId, quantity: qty }) });
   }
 }
 
-export const checkoutApi = (input: { idempotencyKey: string; addressId: number; notes: string }): Promise<ApiOrder> =>
+export type ApiPaymentMethod = "COD" | "WHATSAPP_DEPOSIT";
+export const checkoutApi = (input: { idempotencyKey: string; addressId: number; notes: string; paymentMethod: ApiPaymentMethod }): Promise<ApiOrder> =>
   apiFetch<ApiOrder>("/checkout/", {
     method: "POST",
-    body: JSON.stringify({ idempotency_key: input.idempotencyKey, delivery_method: "DELIVERY", address: input.addressId, customer_notes: input.notes }),
+    body: JSON.stringify({ idempotency_key: input.idempotencyKey, delivery_method: "DELIVERY", address: input.addressId, customer_notes: input.notes, payment_method: input.paymentMethod }),
   });
+
+/** Shipping rates for the pre-submit estimate (CT-06). Defensive shape:
+ *  bare array or paginated envelope; fee/governorate field names vary. */
+export interface ShippingRate { governorateId: number | null; feeMinor: number | null }
+export async function getShippingRates(): Promise<ShippingRate[]> {
+  const raw = await apiFetch<unknown>("/shipping/rates/");
+  const list = Array.isArray(raw) ? raw : (raw as { results?: unknown[] })?.results;
+  if (!Array.isArray(list)) return [];
+  return list.map((r) => {
+    const o = (r ?? {}) as Record<string, unknown>;
+    const gov = o.governorate ?? o.governorate_id ?? (o.governorate_detail as Record<string, unknown> | undefined)?.id;
+    const fee = o.fee ?? o.amount ?? o.shipping_fee ?? o.price ?? o.cost;
+    return {
+      governorateId: typeof gov === "number" ? gov : Number(gov) || null,
+      feeMinor: typeof fee === "string" || typeof fee === "number" ? minorFromDecimal(fee) : null,
+    };
+  }).filter((r) => r.governorateId != null && r.feeMinor != null);
+}
+
+/** Guest order tracking (coordinated contract): POST /orders/track/
+ *  {order_number, phone}. Response is sanitized to display fields only. */
+export interface TrackedOrder {
+  number: string; status: string; totalMinor: number | null;
+  depositStatus: string | null; createdAt: string | null;
+}
+export async function trackOrder(orderNumber: string, phone: string): Promise<TrackedOrder> {
+  const raw = await apiFetch<Record<string, unknown>>("/orders/track/", {
+    method: "POST",
+    body: JSON.stringify({ order_number: orderNumber.trim(), phone }),
+  });
+  const o = (raw?.order && typeof raw.order === "object" ? raw.order : raw) as Record<string, unknown>;
+  const total = o.total ?? o.total_amount;
+  return {
+    number: String(o.number ?? o.order_number ?? orderNumber.trim()),
+    status: String(o.status ?? ""),
+    totalMinor: typeof total === "string" || typeof total === "number" ? minorFromDecimal(total) : null,
+    depositStatus: typeof o.deposit_status === "string" ? o.deposit_status : null,
+    createdAt: typeof o.created_at === "string" ? o.created_at : null,
+  };
+}
 
 /** Convert the authoritative server order into the storefront order
  *  shape so the WhatsApp message is built from SERVER numbers
@@ -81,7 +121,7 @@ export function storeOrderFromApi(o: ApiOrder, method: "cod" | "whatsapp"): Stor
     customer: { name: o.recipient_name, phone: o.phone, governorate: o.governorate_name, address: [o.city_name, o.street].filter(Boolean).join(" — "), notes: o.customer_notes },
     lines: o.items.map((i) => ({
       slug: i.sku_snapshot.toLowerCase(), sku: i.sku_snapshot, name: { ar: i.name_snapshot, en: i.name_snapshot },
-      mode: o.is_wholesale ? "wholesale" : "retail", qty: i.quantity,
+      mode: (i.is_wholesale ?? o.is_wholesale) ? "wholesale" : "retail", qty: i.quantity,
       unitMinor: minor(i.unit_price), totalMinor: minor(i.line_total),
     })),
     subtotalMinor: minor(o.subtotal), // server subtotal (pre-shipping); total = subtotal + shipping_fee

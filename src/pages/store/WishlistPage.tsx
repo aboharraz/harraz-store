@@ -1,5 +1,6 @@
 import { useNavigate } from "react-router-dom";
 import { useLocale } from "../../context/LocaleContext.tsx";
+import { useCatalogState } from "../../context/CatalogContext.tsx";
 import { useShop } from "../../context/ShopContext.tsx";
 import { getProduct } from "../../data/catalog.ts";
 import { ProductCard } from "../../components/commerce/ProductCard.tsx";
@@ -7,6 +8,7 @@ import { EmptyState } from "../../components/ui/States.tsx";
 import { Breadcrumb } from "../../components/ui/Breadcrumb.jsx";
 export function WishlistPage() {
   const { t } = useLocale();
+  useCatalogState(); // re-render when the async catalog (API/demo fixture) arrives
   const navigate = useNavigate();
   const { wishlist } = useShop();
   const items = wishlist.map(getProduct).filter((p): p is NonNullable<typeof p> => Boolean(p));

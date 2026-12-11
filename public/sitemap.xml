@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Static public routes only (src/routes/routes.jsx). Product and
+     category URLs are dynamic and belong in a generated sitemap once
+     the real catalog exists; do not hand-add invented product URLs. -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://harraz-store.vercel.app/</loc></url>
+  <url><loc>https://harraz-store.vercel.app/shop</loc></url>
+  <url><loc>https://harraz-store.vercel.app/categories</loc></url>
+  <url><loc>https://harraz-store.vercel.app/wholesale</loc></url>
+  <url><loc>https://harraz-store.vercel.app/about</loc></url>
+  <url><loc>https://harraz-store.vercel.app/contact</loc></url>
+  <url><loc>https://harraz-store.vercel.app/faq</loc></url>
+  <url><loc>https://harraz-store.vercel.app/shipping</loc></url>
+  <url><loc>https://harraz-store.vercel.app/returns-warranty</loc></url>
+  <url><loc>https://harraz-store.vercel.app/privacy</loc></url>
+  <url><loc>https://harraz-store.vercel.app/terms</loc></url>
+</urlset>

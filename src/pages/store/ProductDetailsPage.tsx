@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useLocale } from "../../context/LocaleContext.tsx";
+import { useCatalogState } from "../../context/CatalogContext.tsx";
 import { useShop } from "../../context/ShopContext.tsx";
 import { useToast } from "../../components/feedback/Toast.tsx";
 import { getProduct, getCategory, productsInCategory, loc } from "../../data/catalog.ts";
@@ -19,6 +20,7 @@ import { CATEGORY_ICONS } from "../../components/brand/categoryIcons.ts";
 import "./ProductDetailsPage.css";
 export function ProductDetailsPage() {
   const { slug } = useParams();
+  useCatalogState(); // re-render when the async catalog (API/demo fixture) arrives
   const { t, locale } = useLocale();
   const shop = useShop();
   const navigate = useNavigate();
@@ -27,7 +29,7 @@ export function ProductDetailsPage() {
   const [qty, setQty] = useState(1);
   useEffect(() => { if (product) shop.pushRecent(product.slug); setQty(1); }, [slug]); // eslint-disable-line
   if (!product) return <section className="container page-shell"><EmptyState title={t("shop.noResults")} body={t("shop.noResultsBody")} actionLabel={t("shop.backToShop")} onAction={() => navigate("/shop")} /></section>;
-  const category = getCategory(product.category) ?? getCategory("cases-covers")!;
+  const category = getCategory(product.category);
   const out = product.stockStatus === "out";
   const pct = discountPercent(product);
   // Dual pricing (owner rule, 2026-12-07): the wholesale price applies ONLY
@@ -42,9 +44,9 @@ export function ProductDetailsPage() {
   const related = productsInCategory(product.category).filter((p) => p.slug !== slug).slice(0, 4);
   const brandSlug = product.brand.toLowerCase().replace(/\s+/g, "-");
   const addToCart = (e: { currentTarget: HTMLElement }) => {
-    shop.addToCart(product.slug, qty, addMode);
-    flyToCart(document.querySelector(".product-gallery-card img"), e.currentTarget);
-    toast.push({ message: t("uikit.toastOk") });
+    const added = shop.addToCart(product.slug, qty, addMode);
+    if (added > 0) flyToCart(document.querySelector(".product-gallery-card img"), e.currentTarget);
+    toast.push({ message: added > 0 ? t("uikit.toastOk") : t("shop.stockLimitReached") });
   };
   const buyNow = () => {
     // Immediate purchase of THIS product within the existing checkout
@@ -56,7 +58,7 @@ export function ProductDetailsPage() {
   };
   return (
     <section className="container page-shell product-page">
-      <Breadcrumb ariaLabel={t("uikit.breadcrumb")} items={[{ label: t("nav.home"), to: "/" }, { label: category.name[loc(locale)], to: `/category/${category.slug}` }, { label: product.name[loc(locale)] }]} />
+      <Breadcrumb ariaLabel={t("uikit.breadcrumb")} items={[{ label: t("nav.home"), to: "/" }, ...(category ? [{ label: category.name[loc(locale)], to: `/category/${category.slug}` }] : []), { label: product.name[loc(locale)] }]} />
       <div className="product-layout">
         <div className="product-gallery-card">
           {product.images.every((src) => src.includes("demo-images")) ? (
@@ -78,15 +80,16 @@ export function ProductDetailsPage() {
         </div>
         <div className="product-info">
           <h1>{product.name[loc(locale)]}</h1>
-          <p className="text-muted product-subtitle"><Link to={`/brand/${brandSlug}`}>{product.brand}</Link> · <Link to={`/category/${category.slug}`}>{category.name[loc(locale)]}</Link></p>
+          <p className="text-muted product-subtitle"><Link to={`/brand/${brandSlug}`}>{product.brand}</Link>{category && <> · <Link to={`/category/${category.slug}`}>{category.name[loc(locale)]}</Link></>}</p>
           <div className="product-badges">
             {product.stockStatus === "in_stock" && <Badge tone="success">✓ {t("uikit.inStock")}</Badge>}
             {product.stockStatus === "low" && <Badge tone="warning">! {t("uikit.lowStock")}</Badge>}
             {out && <Badge tone="error">✕ {t("uikit.outOfStock")}</Badge>}
+            {product.stockStatus === "unknown" && <Badge>{t("shop.stockUnknown")}</Badge>}
             {pct > 0 && <Badge>{t("shop.off").replace("{n}", String(pct))}</Badge>}
           </div>
           <p className="product-price"><strong className="ltr-isolate">{formatEGP(unit, locale)}</strong>
-            {product.compareAtMinor && pricing.appliedMode === "retail" && <s className="text-muted ltr-isolate">{formatEGP(product.compareAtMinor, locale)}</s>}
+            {product.compareAtMinor != null && product.compareAtMinor > product.priceMinor && pricing.appliedMode === "retail" && <s className="text-muted ltr-isolate">{formatEGP(product.compareAtMinor, locale)}</s>}
             {pricing.unlocked && <Badge>{t("shop.lineWholesale")}</Badge>}</p>
           {/* Both prices are always shown, with THIS product's own threshold
               in plain language — values come from the product's real data.
@@ -104,7 +107,7 @@ export function ProductDetailsPage() {
             ? <p className="moq-note ok" role="status">✓ {t("shop.moqOk").replace("{n}", String(product.moq))}</p>
             : <p className="moq-note" role="status">{t("shop.piecesToUnlock").replace("{n}", String(pricing.remainingToUnlock))}{cartQtyOfProduct > 0 && <> {t("shop.countingCartQty").replace("{n}", String(cartQtyOfProduct))}</>}</p>}
           </section>
-          <QuantitySelector value={qty} onChange={setQty} min={1} max={product.stockCap || 1} disabled={out}
+          <QuantitySelector value={qty} onChange={setQty} min={1} max={product.stockCap == null ? 1000 : Math.max(1, product.stockCap - cartQtyOfProduct)} disabled={out}
             label={t("shop.qty")} decreaseLabel={t("uikit.qtyDecrease")} increaseLabel={t("uikit.qtyIncrease")} />
           <div className="product-actions">
             <button type="button" className="btn btn-primary btn-lg" disabled={out} onClick={addToCart}>{t("shop.addToCart")}</button>
@@ -143,7 +146,7 @@ export function ProductDetailsPage() {
             {shop.cartCount > 0 && <span className="purchase-bar-badge ltr-isolate" data-cart-badge>{shop.cartCount}</span>}
           </Link>
           <p className="purchase-bar-price"><strong className="ltr-isolate">{formatEGP(unit * qty, locale)}</strong>
-            {product.compareAtMinor && pricing.appliedMode === "retail" && <s className="text-muted ltr-isolate">{formatEGP(product.compareAtMinor * qty, locale)}</s>}</p>
+            {product.compareAtMinor != null && product.compareAtMinor > product.priceMinor && pricing.appliedMode === "retail" && <s className="text-muted ltr-isolate">{formatEGP(product.compareAtMinor * qty, locale)}</s>}</p>
           {pricing.unlocked && <Badge>{t("shop.lineWholesale")}</Badge>}
         </div>
         <div className="purchase-bar-actions">

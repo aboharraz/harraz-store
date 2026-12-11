@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useLocale } from "../../context/LocaleContext.tsx";
+import { useCatalogState } from "../../context/CatalogContext.tsx";
 import { PRODUCTS, CATEGORIES } from "../../data/catalog.ts";
 import { searchProducts } from "../../domain/search/search.ts";
 import { ProductListing } from "../../components/commerce/ProductListing.tsx";
@@ -13,10 +14,13 @@ import "./SearchResultsPage.css";
 // decorative/dead buttons).
 export function SearchResultsPage() {
   const { t } = useLocale();
+  useCatalogState(); // re-render when the async catalog (API/demo fixture) arrives
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const q = params.get("q") ?? "";
-  const [value, setValue] = useState(q);
+  const [draft, setDraft] = useState<{ q: string; value: string } | null>(null);
+  const value = draft && draft.q === q ? draft.value : q;
+  const setValue = (v: string) => setDraft({ q, value: v });
   const results = searchProducts(PRODUCTS, CATEGORIES, q);
   return (
     <section className="container page-shell">
@@ -28,7 +32,7 @@ export function SearchResultsPage() {
         <div className="search-pill-field">
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" className="search-pill-icon"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" strokeWidth="2" /><path d="M20 20l-3.8-3.8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
           <input type="search" value={value} onChange={(e) => setValue(e.target.value)}
-            placeholder={t("nav.search")} aria-label={t("uikit.searchLabel")} autoFocus />
+            placeholder={t("nav.search")} aria-label={t("uikit.searchLabel")} />
           {value && (
             <button type="button" className="search-pill-clear" aria-label={t("shop.clearSearch")} onClick={() => setValue("")}>
               <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="currentColor" opacity="0.25" /><path d="M9 9l6 6M15 9l-6 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>

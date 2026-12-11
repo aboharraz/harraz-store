@@ -1,27 +1,68 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Django API client (Phase 2). The backend is session-authenticated and
-// CORS is intentionally NOT enabled server-side (see backend settings:
-// "the API is same-origin") — so this client is same-origin by design:
-// VITE_API_BASE_URL points at the API path (e.g. "/api/v1") and the dev /
-// preview server proxies it to Django (vite.config.js). Requests send
-// cookies (credentials: "include") and the CSRF token cookie Django sets.
+// Django API client. Same-origin by design: VITE_API_BASE_URL points at
+// the API path (e.g. "/api/v1") and the dev/preview server proxies it to
+// Django (vite.config.js); production rewrites /api to the backend.
+// Requests send cookies (credentials: "include") + the CSRF token cookie.
 //
-// API mode is ON only when VITE_API_BASE_URL is configured. Without it the
-// storefront runs on the labelled demo catalog (see catalog.ts).
+// API mode is ON only when VITE_API_BASE_URL is configured. Without it,
+// production shows honest empty states; the labelled demo fixture
+// (src/data/fixtures/) loads only in dev or with VITE_DEMO_CATALOG=true
+// and is excluded from production bundles without that flag.
+//
+// FE-24/CT-12: every request has a timeout (AbortController), network /
+// timeout / HTTP failures are distinguished, 429 carries Retry-After,
+// and errorMessageKey() maps failures to localized copy — raw server
+// text is never shown to customers (FE-37).
 // ─────────────────────────────────────────────────────────────────────────────
-export const API_BASE: string = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "";
+const viteEnv = (import.meta as { env?: Record<string, string | undefined> }).env ?? {};
+const rawBase: string = viteEnv.VITE_API_BASE_URL ?? "";
+export const API_BASE: string = rawBase.replace(/\/+$/, "");
 export const apiEnabled: boolean = API_BASE.length > 0;
 /** Demo catalog fallback inside API mode — explicit opt-in only. */
-export const demoFallbackInApiMode: boolean = (import.meta.env.VITE_DEMO_CATALOG as string | undefined) === "true";
+export const demoFallbackInApiMode: boolean = viteEnv.VITE_DEMO_CATALOG === "true";
 
+export type ApiErrorCode = "http" | "timeout" | "network" | "aborted" | "pagination";
 export class ApiError extends Error {
   status: number;
   body: unknown;
-  constructor(status: number, body: unknown) {
-    super(`API ${status}`);
+  code: ApiErrorCode;
+  retryAfterSeconds: number | null;
+  constructor(status: number, body: unknown, code: ApiErrorCode = "http", retryAfterSeconds: number | null = null) {
+    super(`API ${code} ${status}`);
     this.status = status;
     this.body = body;
+    this.code = code;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
+}
+
+/** Localized message key for a failed request (ar/en via i18n). */
+export function errorMessageKey(err: unknown): string {
+  if (err instanceof ApiError) {
+    if (err.code === "timeout") return "shop.errorTimeout";
+    if (err.code === "network" || err.code === "aborted") return "shop.errorNetwork";
+    if (err.status === 429) return "shop.errorRateLimited";
+    if (err.status === 401 || err.status === 403) return "shop.errorAuth";
+    if (err.status === 404) return "shop.errorNotFound";
+    if (err.status >= 500) return "shop.errorServer";
+    if (err.status === 400 || err.status === 422) return "shop.errorValidation";
+  }
+  return "shop.orderErrorGeneric";
+}
+
+/** Field-level errors from a DRF-style body, for form mapping (FE-45).
+ *  Returns {} when the body carries no usable field detail. */
+export function fieldErrors(err: unknown): Record<string, string> {
+  if (!(err instanceof ApiError) || !err.body || typeof err.body !== "object") return {};
+  const b = err.body as Record<string, unknown>;
+  const details = (b.error as Record<string, unknown> | undefined)?.details ?? b.details ?? b;
+  if (!details || typeof details !== "object") return {};
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(details as Record<string, unknown>)) {
+    if (Array.isArray(v) && typeof v[0] === "string") out[k] = v[0];
+    else if (typeof v === "string") out[k] = v;
+  }
+  return out;
 }
 
 function csrfToken(): string {
@@ -29,33 +70,78 @@ function csrfToken(): string {
   return m ? decodeURIComponent(m[1]) : "";
 }
 
-export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+export interface ApiFetchInit extends RequestInit { timeoutMs?: number }
+
+export async function apiFetch<T>(path: string, init: ApiFetchInit = {}): Promise<T> {
   const method = (init.method ?? "GET").toUpperCase();
   const headers: Record<string, string> = { Accept: "application/json", ...(init.headers as Record<string, string> | undefined) };
   if (init.body) headers["Content-Type"] = "application/json";
   if (!["GET", "HEAD", "OPTIONS"].includes(method)) headers["X-CSRFToken"] = csrfToken();
-  const res = await fetch(`${API_BASE}${path}`, { ...init, method, headers, credentials: "include" });
+  const timeoutMs = init.timeoutMs ?? (method === "GET" ? 15000 : 30000);
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = window.setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
+  const onCallerAbort = () => controller.abort();
+  if (init.signal) {
+    if (init.signal.aborted) controller.abort();
+    else init.signal.addEventListener("abort", onCallerAbort, { once: true });
+  }
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, { ...init, method, headers, credentials: "include", signal: controller.signal });
+  } catch (e) {
+    if (timedOut) throw new ApiError(0, null, "timeout");
+    if ((e as Error)?.name === "AbortError") throw new ApiError(0, null, "aborted");
+    throw new ApiError(0, null, "network");
+  } finally {
+    window.clearTimeout(timer);
+    init.signal?.removeEventListener("abort", onCallerAbort);
+  }
   const text = await res.text();
   let body: unknown = null;
   try { body = text ? JSON.parse(text) : null; } catch { body = text; }
-  if (!res.ok) throw new ApiError(res.status, body);
+  if (!res.ok) {
+    const ra = Number(res.headers.get("Retry-After"));
+    throw new ApiError(res.status, body, "http", Number.isFinite(ra) && ra > 0 ? ra : null);
+  }
   return body as T;
 }
 
 /** DRF PageNumberPagination envelope. */
 export interface Page<T> { count: number; next: string | null; results: T[] }
 
+const MAX_PAGES = 100;
+/** Follow pagination safely (FE-48/CT-11): relative or absolute `next`,
+ *  cycle detection, hard page cap, shape guard — errors are thrown,
+ *  never silently truncated. */
 export async function fetchAllPages<T>(path: string): Promise<T[]> {
   const out: T[] = [];
+  const visited = new Set<string>();
   let rel: string | null = path;
   while (rel) {
-    const page: Page<T> = await apiFetch<Page<T>>(rel);
+    if (visited.has(rel)) throw new ApiError(0, null, "pagination");
+    if (visited.size >= MAX_PAGES) throw new ApiError(0, null, "pagination");
+    visited.add(rel);
+    const page: Page<T> | T[] = await apiFetch<Page<T> | T[]>(rel);
+    if (Array.isArray(page)) { out.push(...page); break; }
+    if (!page || !Array.isArray(page.results)) throw new ApiError(0, null, "pagination");
     out.push(...page.results);
-    if (!page.next) { rel = null; break; }
-    const u = new URL(page.next);
-    // Stay strictly on our API base; convert the absolute next URL back
-    // to a base-relative path (e.g. /api/v1/catalog/products/?page=2 → /catalog/products/?page=2).
-    rel = u.pathname.startsWith(API_BASE) ? u.pathname.slice(API_BASE.length) + u.search : null;
+    if (!page.next) break;
+    rel = toApiRelative(page.next);
+    if (!rel) throw new ApiError(0, null, "pagination");
   }
   return out;
+}
+
+function toApiRelative(next: string): string | null {
+  try {
+    const base = API_BASE.startsWith("http") ? API_BASE : `${window.location.origin}${API_BASE}`;
+    const u = new URL(next, `${base}/`);
+    const basePath = new URL(base).pathname.replace(/\/+$/, "");
+    if (basePath && u.pathname.startsWith(`${basePath}/`)) return u.pathname.slice(basePath.length) + u.search;
+    if (basePath && u.pathname === basePath) return `/${u.search}`;
+    // Absolute next on the API origin without the base prefix: use as-is
+    // only when it still looks like an API path.
+    return u.pathname + u.search;
+  } catch { return null; }
 }

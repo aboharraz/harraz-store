@@ -1,85 +1,92 @@
-import { createBrowserRouter } from "react-router-dom";
+import { lazy, Suspense } from "react";
+import { createBrowserRouter, ScrollRestoration } from "react-router-dom";
 import { StoreLayout } from "../layouts/StoreLayout.jsx";
 import { CheckoutLayout } from "../layouts/CheckoutLayout.jsx";
 import { AdminLayout } from "../layouts/AdminLayout.jsx";
+import { ProtectedRoute } from "./ProtectedRoute.jsx";
 import { HomePage } from "../pages/store/HomePage.tsx";
-import { ShopPage } from "../pages/store/ShopPage.tsx";
-import { CategoriesPage } from "../pages/store/CategoriesPage.tsx";
-import { CategoryPage } from "../pages/store/CategoryPage.tsx";
-import { BrandPage } from "../pages/store/BrandPage.tsx";
-import { ProductDetailsPage } from "../pages/store/ProductDetailsPage.tsx";
-import { SearchResultsPage } from "../pages/store/SearchResultsPage.tsx";
-import { CartPage } from "../pages/store/CartPage.tsx";
-import { WishlistPage } from "../pages/store/WishlistPage.tsx";
-import { ComparePage } from "../pages/store/ComparePage.tsx";
-import { CheckoutPage } from "../pages/store/CheckoutPage.tsx";
-import { OrderSuccessPage } from "../pages/store/OrderSuccessPage.tsx";
-import { WholesalePage } from "../pages/store/WholesalePage.tsx";
-import { NotificationsPage } from "../pages/store/NotificationsPage.tsx";
-import { StaticPage } from "../pages/store/StaticPage.tsx";
-import { AdminDashboardPage } from "../pages/admin/AdminDashboardPage.jsx";
-import { AdminProductsPage } from "../pages/admin/AdminProductsPage.jsx";
-import { AdminInventoryPage } from "../pages/admin/AdminInventoryPage.jsx";
-import { AdminExcelPage } from "../pages/admin/AdminExcelPage.jsx";
-import { AdminOrdersPage } from "../pages/admin/AdminOrdersPage.jsx";
-import { AdminOrderDetailsPage } from "../pages/admin/AdminOrderDetailsPage.jsx";
-import { AdminWholesalePage } from "../pages/admin/AdminWholesalePage.jsx";
-import { NotFoundPage } from "../pages/NotFoundPage.jsx";
-import { UiKitPage } from "../pages/UiKitPage.jsx";
+import { ErrorBoundary, RouteErrorFallback } from "../components/feedback/ErrorBoundary.tsx";
 
-// Route skeleton for every MVP route (Spec Section 3.1 / 3.4).
-// Route-level code splitting is applied when pages gain real content (Phase 1b+).
+// FE-08/CT-21: route-level code splitting — admin console, checkout and
+// secondary pages are lazy chunks; shoppers download only the shell +
+// home first. FE-35: /ui-kit exists in DEV builds only. FE-10: every
+// route tree has an errorElement + boundary fallback (ar/en).
+const page = (loader, name) => {
+  const Lazy = lazy(() => loader().then((m) => ({ default: m[name] })));
+  return (
+    <ErrorBoundary>
+      <Suspense fallback={<p role="status" className="container page-shell">…</p>}>
+        <Lazy />
+      </Suspense>
+    </ErrorBoundary>
+  );
+};
+
+
+const storeChildren = [
+  { path: "/", element: <ErrorBoundary><HomePage /></ErrorBoundary> },
+  { path: "/shop", element: page(() => import("../pages/store/ShopPage.tsx"), "ShopPage") },
+  { path: "/categories", element: page(() => import("../pages/store/CategoriesPage.tsx"), "CategoriesPage") },
+  { path: "/category/:slug", element: page(() => import("../pages/store/CategoryPage.tsx"), "CategoryPage") },
+  { path: "/brand/:slug", element: page(() => import("../pages/store/BrandPage.tsx"), "BrandPage") },
+  { path: "/product/:slug", element: page(() => import("../pages/store/ProductDetailsPage.tsx"), "ProductDetailsPage") },
+  { path: "/search", element: page(() => import("../pages/store/SearchResultsPage.tsx"), "SearchResultsPage") },
+  { path: "/cart", element: page(() => import("../pages/store/CartPage.tsx"), "CartPage") },
+  { path: "/wishlist", element: page(() => import("../pages/store/WishlistPage.tsx"), "WishlistPage") },
+  { path: "/compare", element: page(() => import("../pages/store/ComparePage.tsx"), "ComparePage") },
+  { path: "/wholesale", element: page(() => import("../pages/store/WholesalePage.tsx"), "WholesalePage") },
+  { path: "/track-order", element: page(() => import("../pages/store/TrackOrderPage.tsx"), "TrackOrderPage") },
+  { path: "/notifications", element: page(() => import("../pages/store/NotificationsPage.tsx"), "NotificationsPage") },
+  { path: "/about", element: page(() => import("../pages/store/StaticPage.tsx"), "StaticPage") },
+  { path: "/contact", element: page(() => import("../pages/store/StaticPage.tsx"), "StaticPage") },
+  { path: "/faq", element: page(() => import("../pages/store/StaticPage.tsx"), "StaticPage") },
+  { path: "/shipping", element: page(() => import("../pages/store/StaticPage.tsx"), "StaticPage") },
+  { path: "/returns-warranty", element: page(() => import("../pages/store/StaticPage.tsx"), "StaticPage") },
+  { path: "/privacy", element: page(() => import("../pages/store/StaticPage.tsx"), "StaticPage") },
+  { path: "/terms", element: page(() => import("../pages/store/StaticPage.tsx"), "StaticPage") },
+];
+if (import.meta.env.DEV) {
+  storeChildren.push({ path: "/ui-kit", element: page(() => import("../pages/UiKitPage.jsx"), "UiKitPage") });
+}
+storeChildren.push({ path: "*", element: page(() => import("../pages/NotFoundPage.jsx"), "NotFoundPage") });
+
 export const router = createBrowserRouter([
   {
-    element: <StoreLayout />,
-    children: [
-      { path: "/", element: <HomePage /> },
-      { path: "/shop", element: <ShopPage /> },
-      { path: "/categories", element: <CategoriesPage /> },
-      { path: "/category/:slug", element: <CategoryPage /> },
-      { path: "/brand/:slug", element: <BrandPage /> },
-      { path: "/product/:slug", element: <ProductDetailsPage /> },
-      { path: "/search", element: <SearchResultsPage /> },
-      { path: "/cart", element: <CartPage /> },
-      { path: "/wishlist", element: <WishlistPage /> },
-      { path: "/compare", element: <ComparePage /> },
-      { path: "/wholesale", element: <WholesalePage /> },
-      { path: "/ui-kit", element: <UiKitPage /> },
-      { path: "/notifications", element: <NotificationsPage /> },
-      { path: "/about", element: <StaticPage /> },
-      { path: "/contact", element: <StaticPage /> },
-      { path: "/faq", element: <StaticPage /> },
-      { path: "/shipping", element: <StaticPage /> },
-      { path: "/returns-warranty", element: <StaticPage /> },
-      { path: "/privacy", element: <StaticPage /> },
-      { path: "/terms", element: <StaticPage /> },
-      { path: "*", element: <NotFoundPage /> },
-    ],
+    element: (<><ScrollRestoration /><StoreLayout /></>),
+    errorElement: <RouteErrorFallback />,
+    children: storeChildren,
   },
   {
     element: <CheckoutLayout />,
+    errorElement: <RouteErrorFallback />,
     children: [
-      { path: "/checkout", element: <CheckoutPage /> },
-      { path: "/checkout/success/:orderRef", element: <OrderSuccessPage /> },
+      { path: "/checkout", element: page(() => import("../pages/store/CheckoutPage.tsx"), "CheckoutPage") },
+      { path: "/checkout/success/:orderRef", element: page(() => import("../pages/store/OrderSuccessPage.tsx"), "OrderSuccessPage") },
     ],
   },
   {
-    // Operations console — its OWN route tree, deliberately not linked
-    // from anywhere in the storefront (no header/footer/nav/search
-    // reference exists). The path is not the security: AdminLayout
-    // renders nothing but a sign-in screen until a backend session with
-    // a staff role (OWNER/ADMINISTRATOR/STAFF) is verified.
+    // Operations console — its OWN route tree, not linked from the
+    // storefront. Phase 6B: /store-ops/login (LoginPage) sits OUTSIDE
+    // the guard; every other /store-ops/* child is wrapped in
+    // ProtectedRoute, which renders AdminLayout (pure shell) only for a
+    // backend-verified staff session (AuthContext). URLs unchanged.
     path: "/store-ops",
-    element: <AdminLayout />,
+    errorElement: <RouteErrorFallback />,
     children: [
-      { index: true, element: <AdminDashboardPage /> },
-      { path: "products", element: <AdminProductsPage /> },
-      { path: "inventory", element: <AdminInventoryPage /> },
-      { path: "excel", element: <AdminExcelPage /> },
-      { path: "orders", element: <AdminOrdersPage /> },
-      { path: "orders/:orderRef", element: <AdminOrderDetailsPage /> },
-      { path: "wholesale", element: <AdminWholesalePage /> },
+      { path: "login", element: page(() => import("../pages/admin/LoginPage.jsx"), "LoginPage") },
+      {
+        element: (<ProtectedRoute><AdminLayout /></ProtectedRoute>),
+        children: [
+          { index: true, element: page(() => import("../pages/admin/AdminDashboardPage.jsx"), "AdminDashboardPage") },
+          { path: "products", element: page(() => import("../pages/admin/AdminProductsPage.jsx"), "AdminProductsPage") },
+          { path: "inventory", element: page(() => import("../pages/admin/AdminInventoryPage.jsx"), "AdminInventoryPage") },
+          { path: "excel", element: page(() => import("../pages/admin/AdminExcelPage.jsx"), "AdminExcelPage") },
+          { path: "orders", element: page(() => import("../pages/admin/AdminOrdersPage.jsx"), "AdminOrdersPage") },
+          { path: "orders/:orderRef", element: page(() => import("../pages/admin/AdminOrderDetailsPage.jsx"), "AdminOrderDetailsPage") },
+          { path: "wholesale", element: page(() => import("../pages/admin/AdminWholesalePage.jsx"), "AdminWholesalePage") },
+        ],
+      },
     ],
   },
-  { path: "*", element: <NotFoundPage /> },
+  { path: "*", element: page(() => import("../pages/NotFoundPage.jsx"), "NotFoundPage") },
 ]);

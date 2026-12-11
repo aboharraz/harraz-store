@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import { useLocale } from "../../context/LocaleContext.tsx";
 import { useShop } from "../../context/ShopContext.tsx";
+import { useCatalogState } from "../../context/CatalogContext.tsx";
 import { CATEGORIES, PRODUCTS, getProduct, loc } from "../../data/catalog.ts";
 import { VideoRibbonHero } from "../../components/commerce/VideoRibbonHero.tsx";
 import { ProductCard } from "../../components/commerce/ProductCard.tsx";
@@ -61,9 +62,9 @@ export function HomePage() {
     <div className="home" ref={homeRef}>
       <VideoRibbonHero />
 
-      <div className="container">
-        <p className="demo-banner" role="note">{t("shop.demoBanner")}</p>
-      </div>
+      {useCatalogState().source === "demo" && (
+        <div className="container"><p className="demo-banner" role="note">{t("shop.demoBanner")}</p></div>
+      )}
 
       <section className="container home-section reveal" id="home-store" aria-labelledby="cat-title">
         <div className="section-head"><h2 id="cat-title">{t("shop.categories")}</h2><Link to="/categories">{t("shop.viewAll")}</Link></div>

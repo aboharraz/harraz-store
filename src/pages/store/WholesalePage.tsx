@@ -1,10 +1,12 @@
 import { useState } from "react";
 import type * as React from "react";
 import { useLocale } from "../../context/LocaleContext.tsx";
+import { useCatalogState } from "../../context/CatalogContext.tsx";
 import { Input } from "../../components/ui/Input.tsx";
 import { Textarea } from "../../components/ui/Textarea.tsx";
 import { Button } from "../../components/ui/Button.jsx";
 import { whatsappLink } from "../../utils/whatsappLink.js";
+import { normalizeEgyptianPhone } from "../../utils/phone.ts";
 import { PRODUCTS, loc } from "../../data/catalog.ts";
 import { formatEGP } from "../../i18n/formatters.js";
 import { Breadcrumb } from "../../components/ui/Breadcrumb.jsx";
@@ -16,6 +18,7 @@ import "./ProductDetailsPage.css";
 // configured channel) with the message prefilled.
 export function WholesalePage() {
   const { t, locale } = useLocale();
+  useCatalogState(); // re-render when the async catalog (API/demo fixture) arrives
   const [form, setForm] = useState({ business: "", name: "", phone: "", notes: "" });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [prepared, setPrepared] = useState(false);
@@ -25,10 +28,10 @@ export function WholesalePage() {
     const errs: Record<string, string> = {};
     if (!form.business.trim()) errs.business = t("shop.required");
     if (!form.name.trim()) errs.name = t("shop.required");
-    if (!/^01\d{9}$/.test(form.phone.trim())) errs.phone = t("shop.phoneError");
+    if (!normalizeEgyptianPhone(form.phone)) errs.phone = t("shop.phoneError");
     setErrors(errs); setPrepared(Object.keys(errs).length === 0);
   };
-  const message = `Wholesale inquiry — ${form.business} / ${form.name} / ${form.phone}${form.notes ? ` — ${form.notes}` : ""}`;
+  const message = `Wholesale inquiry — ${form.business} / ${form.name} / ${normalizeEgyptianPhone(form.phone) ?? form.phone}${form.notes ? ` — ${form.notes}` : ""}`;
   return (
     <section className="container page-shell">
       <Breadcrumb ariaLabel={t("uikit.breadcrumb")} items={[{ label: t("nav.home"), to: "/" }, { label: t("pages.wholesale") }]} />

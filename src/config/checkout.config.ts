@@ -83,3 +83,20 @@ export function depositSplit(totalMinor: number): { depositMinor: number; remain
 /** WhatsApp message safety: wa.me URLs degrade with very long messages. */
 export const WHATSAPP_MESSAGE_SOFT_LIMIT = 3000; // chars — switch to compact lines above this
 export const WHATSAPP_MESSAGE_HARD_LIMIT = 6000; // chars — truncate notes, never items/totals
+
+/** Pre-submit deposit preview (FE-21 / CT-06): the deposit is 50% of
+ *  subtotal + shipping. When a shipping estimate for the selected
+ *  governorate is known it is included and flagged as an estimate;
+ *  when unknown, shippingMinor is null and the caller must label the
+ *  preview "before shipping — final deposit includes shipping". The
+ *  server figure after placement is always final. */
+export function depositPreview(subtotalMinor: number, shippingEstimateMinor: number | null): {
+  subtotalMinor: number; shippingMinor: number | null; totalMinor: number;
+  depositMinor: number; remainingMinor: number; includesShipping: boolean;
+} {
+  const shippingMinor = shippingEstimateMinor != null && Number.isFinite(shippingEstimateMinor) && shippingEstimateMinor >= 0
+    ? Math.round(shippingEstimateMinor) : null;
+  const totalMinor = subtotalMinor + (shippingMinor ?? 0);
+  const split = depositSplit(totalMinor);
+  return { subtotalMinor, shippingMinor, totalMinor, ...split, includesShipping: shippingMinor != null };
+}

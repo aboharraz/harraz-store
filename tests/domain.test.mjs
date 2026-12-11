@@ -2,7 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { priceLine, cartTotals, discountPercent, wholesaleEligible } from "../src/domain/pricing/pricing.ts";
 import { searchProducts, normalize } from "../src/domain/search/search.ts";
-import { PRODUCTS, CATEGORIES, getProduct } from "../src/data/catalog.ts";
+import { PRODUCTS, CATEGORIES, getProduct, setCatalogData } from "../src/data/catalog.ts";
+import { DEMO_PRODUCTS, DEMO_CATEGORIES } from "../src/data/fixtures/demoCatalog.ts";
+// Phase 6B: the runtime catalog starts empty (production = real API);
+// tests seed it explicitly from the labelled demo fixture.
+setCatalogData(DEMO_PRODUCTS, DEMO_CATEGORIES, "demo");
 
 test("retail line prices at retail unit price", () => {
   const p = getProduct("gan-charger-25w");

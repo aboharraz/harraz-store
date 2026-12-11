@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { PageShell } from "../../components/ui/PageShell.jsx";
 import { useLocale } from "../../context/LocaleContext.tsx";
-import { apiFetch, fetchAllPages } from "../../services/api/client.ts";
+import { apiFetch, fetchAllPages, errorMessageKey } from "../../services/api/client.ts";
 import { parseCsv, toCsv, validateImportRows, IMPORT_HEADERS } from "../../features/admin/excel/csv.ts";
 // Excel Centre (staff only). Exports are CSV files — they open
 // directly in Excel/Sheets — generated from LIVE API data. Import is
@@ -24,10 +24,11 @@ export function AdminExcelPage() {
   const [preview, setPreview] = useState(null); // ImportRowResult[]
   const [report, setReport] = useState(null);   // {created, failed:[{sku,reason}]}
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const fileRef = useRef(null);
   const ctxRef = useRef(null); // {products, categories} captured at preview time
 
-  const guard = async (fn) => { setError(null); try { await fn(); } catch { setError(t("shop.orderErrorGeneric")); } };
+  const guard = async (fn) => { setError(null); try { await fn(); } catch (e) { setError(t(errorMessageKey(e))); } };
 
   const exportProducts = () => guard(async () => {
     const products = await fetchAllPages("/catalog/products/");
@@ -54,6 +55,7 @@ export function AdminExcelPage() {
   const onFile = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > 2 * 1024 * 1024) { setError(t("shop.errorValidation")); return; }
     setReport(null); setError(null);
     try {
       const [products, categories] = await Promise.all([fetchAllPages("/catalog/products/"), fetchAllPages("/catalog/categories/")]);
@@ -64,8 +66,8 @@ export function AdminExcelPage() {
   };
 
   const applyImport = async () => {
-    if (!preview || !ctxRef.current) return;
-    setBusy(true); setError(null);
+    if (!preview || !ctxRef.current || busyRef.current) return;
+    busyRef.current = true; setBusy(true); setError(null);
     const { categories } = ctxRef.current;
     const catId = (slug) => categories.find((c) => c.slug === slug)?.id;
     let created = 0; const failed = [];
@@ -84,17 +86,20 @@ export function AdminExcelPage() {
         });
         const stock = Number(d.initial_stock);
         if (stock > 0) {
-          await apiFetch("/inventory/stock/adjust/", {
-            method: "POST",
-            body: JSON.stringify({ product: createdProduct.id, delta: stock, reason: "excel-import" }),
-          });
+          if (createdProduct?.id == null) { failed.push({ sku: row.sku, reason: "created_no_id_stock_not_applied" }); created++; continue; }
+          try {
+            await apiFetch("/inventory/stock/adjust/", {
+              method: "POST",
+              body: JSON.stringify({ product: createdProduct.id, delta: stock, reason: "excel-import" }),
+            });
+          } catch { failed.push({ sku: row.sku, reason: "created_stock_failed" }); created++; continue; }
         }
         created++;
       } catch { failed.push({ sku: row.sku, reason: "api_rejected" }); }
     }
     setReport({ created, failed });
     setPreview(null);
-    setBusy(false);
+    busyRef.current = false; setBusy(false);
   };
 
   const validCount = preview ? preview.filter((r) => r.ok).length : 0;
@@ -116,7 +121,7 @@ export function AdminExcelPage() {
           <div style={{ overflowX: "auto" }}>
           <table className="admin-table">
             <thead><tr><th>{t("admin.colRow")}</th><th>{t("admin.colSku")}</th><th>{t("admin.colResult")}</th></tr></thead>
-            <tbody>{preview.map((r) => (
+            <tbody>{preview.slice(0, 200).map((r) => (
               <tr key={r.rowNumber}><td>{r.rowNumber}</td><td>{r.sku || "—"}</td>
               <td>{r.ok ? t("admin.willCreate") : `${t("admin.rejected")}: ${r.reason}`}</td></tr>
             ))}</tbody>

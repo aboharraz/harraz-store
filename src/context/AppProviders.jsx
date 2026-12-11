@@ -1,35 +1,43 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { LocaleProvider } from "./LocaleContext.tsx";
+import { AuthProvider } from "./AuthContext.tsx";
 import { ToastProvider } from "../components/feedback/Toast.tsx";
-import { ShopProvider } from "./ShopContext.jsx";
+import { ShopProvider } from "./ShopContext.tsx";
+import { CatalogProvider } from "./CatalogContext.tsx";
 import { apiEnabled, demoFallbackInApiMode } from "../services/api/client.ts";
 import { loadCatalogFromApi } from "../services/api/catalogApi.ts";
-import { setCatalogData } from "../data/catalog.ts";
-// Locale + Toast (Phase 1a/1b) + Shop state (cart/wishlist/compare/recently-viewed,
-// allow-listed localStorage only — see ShopContext).
-//
-// Phase 2 catalog bootstrap: when VITE_API_BASE_URL is configured, the
-// REAL Django catalog replaces the demo data before first render where
-// possible; if the API holds no products, the catalog becomes empty
-// (honest empty states) unless VITE_DEMO_CATALOG=true explicitly opts
-// into the labelled demo fallback. If the API is unreachable, the demo
-// catalog stays ONLY as a labelled offline fallback and the failure is
-// logged — it is never presented as real inventory (demo banner shows).
+import { setCatalogData, catalogSource } from "../data/catalog.ts";
+// FE-11/CT-01: catalog arrival updates context state — the app subtree
+// is NEVER remounted (no key={catalogVersion}), so checkout form state,
+// scroll position and the hero timeline survive. In API mode the store
+// starts empty/loading (catalog.ts); demo data appears only when no API
+// is configured or VITE_DEMO_CATALOG=true explicitly opts in, labelled.
 export function AppProviders({ children }) {
-  const [catalogVersion, setCatalogVersion] = useState(0);
+  const [source, setSource] = useState(catalogSource);
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => setAttempt((a) => a + 1), []);
   useEffect(() => {
     if (!apiEnabled) return;
     let cancelled = false;
-    loadCatalogFromApi()
+    if (!demoFallbackInApiMode) { setCatalogData([], [], "api-loading"); setSource("api-loading"); }
+    loadCatalogFromApi(attempt > 0)
       .then(({ products, categories }) => {
         if (cancelled) return;
-        if (products.length > 0) setCatalogData(products, categories, "api");
-        else if (!demoFallbackInApiMode) setCatalogData([], [], "api-empty");
-        // else: API empty + explicit demo opt-in → demo data stays, labelled demo.
-        setCatalogVersion((v) => v + 1);
+        if (products.length > 0) { setCatalogData(products, categories, "api"); setSource("api"); }
+        else if (demoFallbackInApiMode) { setSource("demo"); }
+        else { setCatalogData([], categories, "api-empty"); setSource("api-empty"); }
       })
-      .catch((err) => { console.error("API catalog load failed; demo fallback remains labelled as demo.", err); });
+      .catch((err) => {
+        console.error("API catalog load failed.", err);
+        if (cancelled) return;
+        if (demoFallbackInApiMode) setSource("demo");
+        else { setCatalogData([], [], "api-error"); setSource("api-error"); }
+      });
     return () => { cancelled = true; };
-  }, []);
-  return <LocaleProvider><ToastProvider><ShopProvider><div key={catalogVersion} style={{ display: "contents" }}>{children}</div></ShopProvider></ToastProvider></LocaleProvider>;
+  }, [attempt]);
+  return (
+    <LocaleProvider><AuthProvider><ToastProvider><ShopProvider>
+      <CatalogProvider value={{ source, retry }}>{children}</CatalogProvider>
+    </ShopProvider></ToastProvider></AuthProvider></LocaleProvider>
+  );
 }

@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { PageShell } from "../../components/ui/PageShell.jsx";
 import { useLocale } from "../../context/LocaleContext.tsx";
-import { apiFetch, fetchAllPages } from "../../services/api/client.ts";
+import { apiFetch, fetchAllPages, errorMessageKey, fieldErrors } from "../../services/api/client.ts";
 import { formatEGP } from "../../i18n/formatters.js";
 // Live product management against the store system (staff session
 // required — this page is only reachable after the AdminLayout
@@ -21,6 +21,8 @@ export function AdminProductsPage() {
   const [error, setError] = useState(null);
   const [form, setForm] = useState(null); // null = closed
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+  const [fieldErrs, setFieldErrs] = useState({});
 
   const load = useCallback(() => {
     Promise.all([
@@ -42,7 +44,19 @@ export function AdminProductsPage() {
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value }));
 
   const submit = async (e) => {
-    e.preventDefault(); setBusy(true); setError(null);
+    e.preventDefault();
+    if (busyRef.current) return; // FE-25 synchronous guard
+    // FE-45 client validation: wholesale must be below retail, MOQ >= 1.
+    const base = Number(form.base_price), wholesale = form.wholesale_price ? Number(form.wholesale_price) : null;
+    const compare = form.compare_at_price ? Number(form.compare_at_price) : null;
+    const errs = {};
+    if (!(base > 0)) errs.base_price = t("shop.errorValidation");
+    if (wholesale != null && !(wholesale > 0 && wholesale < base)) errs.wholesale_price = t("shop.errorValidation");
+    if (compare != null && compare <= base) errs.compare_at_price = t("shop.errorValidation");
+    if (!Number.isInteger(Number(form.min_wholesale_qty)) || Number(form.min_wholesale_qty) < 1) errs.min_wholesale_qty = t("shop.errorValidation");
+    setFieldErrs(errs);
+    if (Object.keys(errs).length) return;
+    busyRef.current = true; setBusy(true); setError(null);
     const body = {
       name: form.name, name_ar: form.name_ar, slug: form.slug, sku: form.sku,
       category: Number(form.category), brand: form.brand ? Number(form.brand) : null,
@@ -51,12 +65,15 @@ export function AdminProductsPage() {
       min_wholesale_qty: Number(form.min_wholesale_qty), status: form.status, is_featured: form.is_featured,
     };
     try {
-      await apiFetch(form.id ? `/catalog/products/${form.id}/` : "/catalog/products/", {
+      await apiFetch(form.id ? `/catalog/products/${encodeURIComponent(String(form.id))}/` : "/catalog/products/", {
         method: form.id ? "PATCH" : "POST", body: JSON.stringify(body),
       });
       setForm(null); load();
-    } catch { setError(t("shop.orderErrorGeneric")); }
-    setBusy(false);
+    } catch (err) {
+      const fields = fieldErrors(err);
+      if (Object.keys(fields).length) setFieldErrs(fields);
+      else setError(t(errorMessageKey(err)));
+    } finally { busyRef.current = false; setBusy(false); }
   };
 
   return (
@@ -64,6 +81,7 @@ export function AdminProductsPage() {
       <PageShell titleKey="pages.adminProducts" />
       <p className="text-muted">{t("admin.liveProducts")}</p>
       {error && <p role="alert">{error}</p>}
+      {Object.entries(fieldErrs).map(([k, v]) => <p key={k} role="alert">{k}: {v}</p>)}
       <div className="admin-toolbar">
         <button type="button" onClick={() => setForm({ ...emptyForm })}>{t("admin.addProduct")}</button>
       </div>

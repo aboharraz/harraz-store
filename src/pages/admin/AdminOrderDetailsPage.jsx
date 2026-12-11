@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { PageShell } from "../../components/ui/PageShell.jsx";
 import { useLocale } from "../../context/LocaleContext.tsx";
-import { apiFetch } from "../../services/api/client.ts";
+import { apiFetch, fetchAllPages, errorMessageKey, fieldErrors } from "../../services/api/client.ts";
 import { formatEGP } from "../../i18n/formatters.js";
 
 // Order detail + manual deposit verification (staff only — the
@@ -22,29 +22,51 @@ export function AdminOrderDetailsPage() {
   const [error, setError] = useState(null);
   const [reasons, setReasons] = useState({});
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+  const [reasonErrors, setReasonErrors] = useState({});
+  const [amountsReceived, setAmountsReceived] = useState({});
 
   const load = useCallback(() => {
     Promise.all([
-      apiFetch(`/orders/${orderRef}/`),
-      apiFetch(`/payments/verifications/?order=${orderRef}`),
+      apiFetch(`/orders/${encodeURIComponent(String(orderRef))}/`),
+      fetchAllPages(`/payments/verifications/?order=${encodeURIComponent(String(orderRef))}`),
     ])
-      .then(([o, page]) => { setOrder(o); setRecords(page.results ?? page); })
-      .catch(() => setError(t("shop.orderErrorGeneric")));
+      .then(([o, records]) => { setOrder(o); setRecords(records); })
+      .catch((e) => setError(t(errorMessageKey(e))));
   }, [orderRef]); // eslint-disable-line
   useEffect(() => { load(); }, [load]);
 
   const decide = async (record, approve) => {
-    setBusy(true); setError(null);
+    if (busyRef.current) return; // FE-25 synchronous guard
+    const reason = (reasons[record.id] ?? "").trim();
+    if (!approve && !reason) { // FE-45: rejection reason is required
+      setReasonErrors((s) => ({ ...s, [record.id]: t("admin.rejectReasonRequired") }));
+      return;
+    }
+    // BE-08: approval must state the actual amount received; the
+    // server blocks approval when it differs from the deposit due.
+    const amountReceived = (amountsReceived[record.id] ?? String(record.amount ?? "")).trim();
+    if (approve && !(Number(amountReceived) > 0)) {
+      setReasonErrors((s) => ({ ...s, [record.id]: t("admin.amountReceivedRequired") }));
+      return;
+    }
+    if (!window.confirm(approve ? t("admin.confirmVerify") : t("admin.confirmReject"))) return;
+    busyRef.current = true; setBusy(true); setError(null);
+    setReasonErrors((s) => ({ ...s, [record.id]: undefined }));
     try {
-      await apiFetch(`/payments/verifications/${record.id}/verify/`, {
+      await apiFetch(`/payments/verifications/${encodeURIComponent(String(record.id))}/verify/`, {
         method: "POST",
         body: JSON.stringify(approve
-          ? { approve: true }
-          : { approve: false, rejection_reason: reasons[record.id] ?? "" }),
+          ? { approve: true, amount_received: amountReceived }
+          : { approve: false, rejection_reason: reason }),
       });
       load();
-    } catch { setError(t("shop.orderErrorGeneric")); }
-    setBusy(false);
+    } catch (e) {
+      const fields = fieldErrors(e);
+      if (fields.amount_received) setReasonErrors((s) => ({ ...s, [record.id]: fields.amount_received }));
+      else if (fields.rejection_reason) setReasonErrors((s) => ({ ...s, [record.id]: fields.rejection_reason }));
+      else setError(t(errorMessageKey(e)));
+    } finally { busyRef.current = false; setBusy(false); }
   };
 
   return (
@@ -75,11 +97,17 @@ export function AdminOrderDetailsPage() {
                 <p className="text-muted">{t("admin.verifiedBy")}: #{r.verified_by} · {r.verified_at}</p>)}
               {!DECIDED.includes(r.status) && (
                 <p>
+                  <input aria-label={t("admin.amountReceived")} placeholder={t("admin.amountReceived")}
+                    inputMode="decimal" dir="ltr"
+                    value={amountsReceived[r.id] ?? String(r.amount ?? "")}
+                    onChange={(e) => setAmountsReceived((s) => ({ ...s, [r.id]: e.target.value }))} />{" "}
                   <button type="button" className="btn btn-primary btn-md" disabled={busy}
                     onClick={() => decide(r, true)}>{t("admin.verify")}</button>{" "}
                   <input aria-label={t("admin.rejectionReason")} placeholder={t("admin.rejectionReason")}
+                    aria-invalid={Boolean(reasonErrors[r.id]) || undefined}
                     value={reasons[r.id] ?? ""}
                     onChange={(e) => setReasons((s) => ({ ...s, [r.id]: e.target.value }))} />{" "}
+                  {reasonErrors[r.id] && <span role="alert">{reasonErrors[r.id]}</span>}{" "}
                   <button type="button" className="btn btn-secondary btn-md" disabled={busy}
                     onClick={() => decide(r, false)}>{t("admin.reject")}</button>
                 </p>

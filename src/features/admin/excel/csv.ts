@@ -15,7 +15,7 @@
 export function parseCsv(text: string): string[][] {
   const rows: string[][] = [];
   let row: string[] = []; let cell = ""; let quoted = false;
-  const src = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  const src = text.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n").replace(/\r/g, "\n"); // strip Excel UTF-8 BOM (FE-46)
   for (let i = 0; i < src.length; i++) {
     const ch = src[i];
     if (quoted) {
@@ -31,12 +31,20 @@ export function parseCsv(text: string): string[][] {
   return rows.filter((r) => r.some((c) => c.trim() !== ""));
 }
 
+/** Neutralize spreadsheet formula injection (FE-33): a string cell whose
+ *  first non-space character is =, +, -, @, | or % (or that starts with
+ *  tab/CR) is prefixed with an apostrophe so Excel/Sheets treat it as
+ *  text. Numeric cells are left alone (a real -5 stays a number). */
+export function escapeCsvCell(v: string | number | null | undefined): string {
+  if (v == null) return "";
+  let s = String(v);
+  if (typeof v === "string" && /^[\t\r]/.test(s) || typeof v === "string" && /^\s*[=+\-@|%]/.test(s)) s = `'${s}`;
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
 export function toCsv(headers: string[], rows: (string | number | null | undefined)[][]): string {
-  const esc = (v: string | number | null | undefined): string => {
-    const s = v == null ? "" : String(v);
-    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  };
-  return [headers.join(","), ...rows.map((r) => r.map(esc).join(","))].join("\n") + "\n";
+  // UTF-8 BOM so Arabic names open correctly in Excel (FE-33).
+  return "\uFEFF" + [headers.map(escapeCsvCell).join(","), ...rows.map((r) => r.map(escapeCsvCell).join(","))].join("\n") + "\n";
 }
 
 export const IMPORT_HEADERS = ["sku", "name", "name_ar", "category_slug", "brand", "base_price", "wholesale_price", "min_wholesale_qty", "status", "initial_stock"];

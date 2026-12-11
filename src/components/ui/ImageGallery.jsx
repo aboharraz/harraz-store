@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Modal } from "./Modal.jsx";
 import "./ImageGallery.css";
 // Gallery + zoom (Spec 6.6, built in 1b as a UI primitive): thumbnails, swipe,

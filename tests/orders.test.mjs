@@ -2,7 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildOrder, createOrderIdempotent, generateOrderRef, buildWhatsAppMessage, buildWhatsAppUrl, listOrders } from "../src/domain/orders/orders.ts";
 import { depositSplit, depositConfig, WHATSAPP_NUMBER } from "../src/config/checkout.config.ts";
-import { getProduct } from "../src/data/catalog.ts";
+import { getProduct, setCatalogData } from "../src/data/catalog.ts";
+import { DEMO_PRODUCTS, DEMO_CATEGORIES } from "../src/data/fixtures/demoCatalog.ts";
+// Phase 6B: the runtime catalog starts empty (production = real API);
+// tests seed it explicitly from the labelled demo fixture.
+setCatalogData(DEMO_PRODUCTS, DEMO_CATEGORIES, "demo");
 import { formatEGP } from "../src/i18n/formatters.js";
 
 const customer = { name: "Test Customer", phone: "01012345678", governorate: "Cairo", address: "1 Test Street", notes: "" };
@@ -42,7 +46,8 @@ test("discounts come only from real compare-at data and totals stay exact", () =
   const p = getProduct("tempered-glass-9h"); // price 9900, compareAt 12900
   const r = buildOrder({ lines: [{ slug: p.slug, qty: 1, mode: "retail" }], customer, method: "cod", random: rng });
   assert.equal(r.ok, true);
-  assert.equal(r.order.subtotalMinor, 12900);
+  assert.equal(r.order.subtotalMinor, 9900); // true subtotal (FE-21)
+  assert.equal(r.order.compareTotalMinor, 12900);
   assert.equal(r.order.discountMinor, 3000);
   assert.equal(r.order.totalMinor, 9900);
   const noDisc = buildOrder({ lines: [{ slug: "gan-charger-25w", qty: 1, mode: "retail" }], customer, method: "cod", random: rng });
@@ -156,15 +161,17 @@ test("wa.me URL targets the official number and round-trips the exact message", 
   assert.equal(decoded, buildWhatsAppMessage(o, "en"));
 });
 
-test("duplicate submission returns the same stored order (idempotency)", () => {
+test("same checkout attempt returns the same order; new attempt is a new order (FE-18)", () => {
   const input = { lines: [{ slug: "braided-cable-usbc", qty: 1, mode: "retail" }], customer: { ...customer, phone: "01099999999" }, method: "whatsapp", random: rng };
   const before = listOrders().length;
-  const a = createOrderIdempotent(input);
-  const b = createOrderIdempotent(input);
-  assert.equal(a.ok, true); assert.equal(b.ok, true);
-  assert.equal(a.duplicate, false); assert.equal(b.duplicate, true);
+  const a = createOrderIdempotent({ ...input, attemptKey: "test-attempt-1" });
+  const b = createOrderIdempotent({ ...input, attemptKey: "test-attempt-1" });
+  const c = createOrderIdempotent({ ...input, attemptKey: "test-attempt-2" });
+  assert.equal(a.ok, true); assert.equal(b.ok, true); assert.equal(c.ok, true);
+  assert.equal(a.duplicate, false); assert.equal(b.duplicate, true); assert.equal(c.duplicate, false);
   assert.equal(a.order.ref, b.order.ref);
-  assert.equal(listOrders().length, before + 1);
+  assert.notEqual(c.order.ref, a.order.ref);
+  assert.equal(listOrders().length, before + 2);
 });
 
 test("very long messages are compacted and notes truncated — items/totals never lost", () => {

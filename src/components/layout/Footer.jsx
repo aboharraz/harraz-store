@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 import { useLocale } from "../../context/LocaleContext.tsx";
 import { whatsappLink } from "../../utils/whatsappLink.js";
 import { CATEGORIES } from "../../data/catalog.ts";
-import { featureFlags } from "../../config/feature-flags.js";
+import { useCatalogState } from "../../context/CatalogContext.tsx";
 import { depositConfig } from "../../config/checkout.config.ts";
 import { Logo } from "../brand/Logo.tsx";
 import "./Footer.css";
@@ -14,7 +14,7 @@ export function Footer() {
         <div>
           <p className="footer-logo"><Logo /></p>
           <p className="text-muted">{t("store.tagline")}</p>
-          {featureFlags.demoMode && <p className="demo-notice">{t("shell.demoNotice")}</p>}
+          {useCatalogState().source === "demo" && <p className="demo-notice">{t("shell.demoNotice")}</p>}
         </div>
         <nav aria-label={t("footer.shop")}>
           <h3>{t("footer.shop")}</h3>
@@ -28,6 +28,7 @@ export function Footer() {
           <Link to="/faq">{t("pages.faq")}</Link>
           <Link to="/shipping">{t("pages.shipping")}</Link>
           <Link to="/returns-warranty">{t("pages.returnsWarranty")}</Link>
+          <Link to="/track-order">{t("pages.trackOrder")}</Link>
           <a href={whatsappLink("HARRAZ STORE support")} target="_blank" rel="noreferrer">{t("footer.whatsappSupport")}</a>
         </nav>
         <nav aria-label={t("footer.company")}>

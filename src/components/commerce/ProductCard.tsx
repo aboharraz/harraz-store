@@ -50,9 +50,9 @@ export function ProductCard({ product }: { product: Product }) {
         <button type="button" className="product-card-quickadd" disabled={out}
           aria-label={`${t("shop.quickAdd")}: ${name}`}
           onClick={(e) => {
-            shop.addToCart(product.slug, 1, "retail");
-            flyToCart(e.currentTarget.closest(".product-card")?.querySelector("img") ?? null, e.currentTarget);
-            toast.push({ message: t("uikit.toastOk") });
+            const added = shop.addToCart(product.slug, 1, "retail");
+            if (added > 0) flyToCart(e.currentTarget.closest(".product-card")?.querySelector("img") ?? null, e.currentTarget);
+            toast.push({ message: added > 0 ? t("uikit.toastOk") : t("shop.stockLimitReached") });
           }}>
           <Plus size={22} strokeWidth={2.4} aria-hidden="true" />
         </button>
@@ -62,7 +62,7 @@ export function ProductCard({ product }: { product: Product }) {
         <Link to={`/product/${product.slug}`} className="product-card-name">{name}</Link>
         <p className="product-card-price">
           <strong className="ltr-isolate">{formatEGP(product.priceMinor, locale)}</strong>
-          {product.compareAtMinor && <s className="text-muted ltr-isolate">{formatEGP(product.compareAtMinor, locale)}</s>}
+          {product.compareAtMinor != null && product.compareAtMinor > product.priceMinor && <s className="text-muted ltr-isolate">{formatEGP(product.compareAtMinor, locale)}</s>}
         </p>
         <p className="product-card-wholesale">
           <Store size={15} aria-hidden="true" />
@@ -71,15 +71,15 @@ export function ProductCard({ product }: { product: Product }) {
         </p>
         <p className={`product-card-stock stock-${product.stockStatus}`}>
           <span className="stock-dot" aria-hidden="true" />
-          {product.stockStatus === "in_stock" ? t("uikit.inStock") : product.stockStatus === "low" ? t("uikit.lowStock") : t("uikit.outOfStock")}
+          {product.stockStatus === "in_stock" ? t("uikit.inStock") : product.stockStatus === "low" ? t("uikit.lowStock") : product.stockStatus === "unknown" ? t("shop.stockUnknown") : t("uikit.outOfStock")}
         </p>
         <div className="product-card-actions">
           <button type="button" className="btn btn-primary product-card-add" disabled={out}
             aria-label={`${t("shop.addToCart")}: ${name}`}
             onClick={(e) => {
-              shop.addToCart(product.slug, 1, "retail");
-              flyToCart(e.currentTarget.closest(".product-card")?.querySelector("img") ?? null, e.currentTarget);
-              toast.push({ message: t("uikit.toastOk") });
+              const added = shop.addToCart(product.slug, 1, "retail");
+              if (added > 0) flyToCart(e.currentTarget.closest(".product-card")?.querySelector("img") ?? null, e.currentTarget);
+              toast.push({ message: added > 0 ? t("uikit.toastOk") : t("shop.stockLimitReached") });
             }}>
             <ShoppingCart size={18} aria-hidden="true" /> {t("shop.addToCart")}
           </button>

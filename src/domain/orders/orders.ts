@@ -25,6 +25,7 @@ import { cartTotals } from "../pricing/pricing.ts";
 import type { PriceMode } from "../pricing/pricing.ts";
 import { WHATSAPP_NUMBER, depositConfig, depositSplit, WHATSAPP_MESSAGE_SOFT_LIMIT, WHATSAPP_MESSAGE_HARD_LIMIT } from "../../config/checkout.config.ts";
 import { formatEGP } from "../../i18n/formatters.js";
+import { normalizeEgyptianPhone } from "../../utils/phone.ts";
 
 export type OrderMethod = "cod" | "whatsapp";
 export type OrderStatus = "placed" | "awaiting_deposit_verification";
@@ -49,6 +50,8 @@ export interface StoreOrder {
    *  (PENDING / EVIDENCE_SUBMITTED / VERIFIED / REJECTED / FULLY_PAID). */
   depositStatus?: string;
   fingerprint: string; warnings: string[];
+  attemptKey?: string;
+  compareTotalMinor?: number;
 }
 
 export interface CartInputLine { slug: string; qty: number; mode: PriceMode }
@@ -89,22 +92,34 @@ export type BuildResult = { ok: true; order: StoreOrder } | { ok: false; errors:
 export function buildOrder(input: {
   lines: CartInputLine[]; customer: OrderCustomer; method: OrderMethod;
   shippingMinor?: number | null; now?: Date; random?: () => number;
+  /** Per-attempt idempotency key (FE-18); dedupe is by attempt, never by content. */
+  attemptKey?: string;
+  compareTotalMinor?: number;
 }): BuildResult {
   const errors: string[] = [];
   const { customer } = input;
   if (!input.lines.length) errors.push("empty_cart");
   if (!customer.name.trim()) errors.push("name_required");
-  if (!/^01\d{9}$/.test(customer.phone.trim())) errors.push("phone_invalid");
+  const normalizedPhone = normalizeEgyptianPhone(customer.phone);
+  if (!normalizedPhone) errors.push("phone_invalid");
   if (!customer.governorate.trim()) errors.push("governorate_required");
   if (!customer.address.trim()) errors.push("address_required");
 
   const resolved: { slug: string; product: Product; qty: number; mode: PriceMode }[] = [];
+  const aggregatedQty = new Map<string, number>();
+  for (const l of input.lines) aggregatedQty.set(l.slug, (aggregatedQty.get(l.slug) ?? 0) + (Number.isInteger(l.qty) ? l.qty : 0));
   for (const l of input.lines) {
     const product = getProduct(l.slug);
     if (!product) { errors.push(`unknown_product:${l.slug}`); continue; }
     if (product.stockStatus === "out") { errors.push(`out_of_stock:${l.slug}`); continue; }
     if (!Number.isInteger(l.qty) || l.qty < 1) { errors.push(`qty_invalid:${l.slug}`); continue; }
-    if (l.qty > product.stockCap) { errors.push(`qty_exceeds_stock:${l.slug}`); continue; }
+    // FE-26: stock is checked on the AGGREGATED quantity per product
+    // (retail + wholesale lines together), and only when a real cap is
+    // known — unknown availability is the server's call, not invented.
+    if (product.stockCap != null && (aggregatedQty.get(l.slug) ?? 0) > product.stockCap
+        && !errors.includes(`qty_exceeds_stock:${l.slug}`)) {
+      errors.push(`qty_exceeds_stock:${l.slug}`); continue;
+    }
     resolved.push({ slug: l.slug, product, qty: l.qty, mode: l.mode });
   }
   if (errors.length) return { ok: false, errors };
@@ -112,7 +127,7 @@ export function buildOrder(input: {
   // Re-price EVERYTHING from the catalog — cart input carries no prices.
   const totals = cartTotals(resolved);
   const shippingMinor = input.shippingMinor ?? null;
-  const totalMinor = totals.compareTotalMinor - totals.savingsMinor + (shippingMinor ?? 0);
+  const totalMinor = totals.subtotalMinor + (shippingMinor ?? 0);
   const warnings: string[] = totals.hasProblems ? ["below_moq_priced_retail"] : [];
   const split = input.method === "whatsapp" ? depositSplit(totalMinor) : null;
 
@@ -121,12 +136,13 @@ export function buildOrder(input: {
     createdAt: (input.now ?? new Date()).toISOString(),
     method: input.method,
     status: input.method === "whatsapp" ? "awaiting_deposit_verification" : "placed",
-    customer: { name: customer.name.trim(), phone: customer.phone.trim(), governorate: customer.governorate, address: customer.address.trim(), notes: customer.notes.trim() },
+    customer: { name: customer.name.trim(), phone: normalizedPhone ?? customer.phone.trim(), governorate: customer.governorate, address: customer.address.trim(), notes: customer.notes.trim() },
     lines: totals.lines.map((l) => ({
       slug: l.slug, sku: l.slug.toUpperCase(), name: l.product.name, mode: l.mode,
       qty: l.qty, unitMinor: l.unitMinor, totalMinor: l.totalMinor,
     })),
-    subtotalMinor: totals.compareTotalMinor,
+    subtotalMinor: totals.subtotalMinor,
+    compareTotalMinor: totals.compareTotalMinor,
     discountMinor: totals.savingsMinor,
     shippingMinor,
     totalMinor,
@@ -136,6 +152,7 @@ export function buildOrder(input: {
     warnings,
   };
   order.fingerprint = orderFingerprint(input.lines, order.customer, totalMinor);
+  order.attemptKey = input.attemptKey;
   return { ok: true, order };
 }
 
@@ -145,29 +162,50 @@ export function buildOrder(input: {
 // re-validates stock atomically. Until that API is wired (featureFlags.
 // backendEnabled = false), orders live in sessionStorage — labelled demo in
 // the UI — with an in-memory fallback for non-browser contexts (tests).
-const ORDERS_KEY = "harraz.orders";
+const ORDERS_KEY = "harraz.orderRefs.v2";
 const memoryStore = new Map<string, string>();
 const session = {
   get(k: string): string | null { try { return window.sessionStorage.getItem(k); } catch { return memoryStore.get(k) ?? null; } },
   set(k: string, v: string): void { try { window.sessionStorage.setItem(k, v); } catch { memoryStore.set(k, v); } },
 };
-export function listOrders(): StoreOrder[] {
-  try { const raw = session.get(ORDERS_KEY); return raw ? (JSON.parse(raw) as StoreOrder[]) : []; } catch { return []; }
+/** FE-29: only order number + status (+method/attempt key for dedupe)
+ *  are persisted. Full order detail (name/phone/address/notes) lives in
+ *  memory for this session's hand-off/success screens only. */
+export interface StoredOrderRef { ref: string; status: OrderStatus; method: OrderMethod; attemptKey?: string }
+const memoryOrders = new Map<string, StoreOrder>();
+export function listOrderRefs(): StoredOrderRef[] {
+  try {
+    const raw = session.get(ORDERS_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((o): o is StoredOrderRef => Boolean(o) && typeof o.ref === "string" && typeof o.status === "string").slice(-20);
+  } catch { return []; }
 }
-export function getOrder(ref: string): StoreOrder | undefined { return listOrders().find((o) => o.ref === ref); }
-/** Store an order created by the real backend (Phase 2 API mode) so the
- *  success page and hand-off panel can read it back by reference. */
-export function saveOrder(order: StoreOrder): void {
-  if (getOrder(order.ref)) return;
-  session.set(ORDERS_KEY, JSON.stringify([...listOrders(), order]));
+function persistRef(order: StoreOrder): void {
+  memoryOrders.set(order.ref, order);
+  const refs = listOrderRefs().filter((o) => o.ref !== order.ref);
+  refs.push({ ref: order.ref, status: order.status, method: order.method, attemptKey: order.attemptKey });
+  session.set(ORDERS_KEY, JSON.stringify(refs.slice(-20)));
 }
-/** Idempotent create: same fingerprint → the existing order, no duplicate. */
+/** Full orders known this session (memory only) + persisted refs count
+ *  compatibility for tests/callers. */
+export function listOrders(): StoreOrder[] { return [...memoryOrders.values()]; }
+export function getOrder(ref: string): StoreOrder | undefined { return memoryOrders.get(ref); }
+export function getOrderRef(ref: string): StoredOrderRef | undefined { return listOrderRefs().find((o) => o.ref === ref); }
+/** Remember an order created by the real backend so the success page and
+ *  hand-off panel can read it back by reference this session. */
+export function saveOrder(order: StoreOrder): void { persistRef(order); }
+/** Idempotent create (FE-18): the same checkout ATTEMPT (attemptKey)
+ *  returns the existing order; identical content in a new attempt is a
+ *  legitimate new order. Without an attemptKey every call is new. */
 export function createOrderIdempotent(input: Parameters<typeof buildOrder>[0]): BuildResult & { duplicate?: boolean } {
+  if (input.attemptKey) {
+    const existing = [...memoryOrders.values()].find((o) => o.attemptKey === input.attemptKey);
+    if (existing) return { ok: true, order: existing, duplicate: true };
+  }
   const built = buildOrder(input);
   if (!built.ok) return built;
-  const existing = listOrders().find((o) => o.fingerprint === built.order.fingerprint && o.method === built.order.method);
-  if (existing) return { ok: true, order: existing, duplicate: true };
-  session.set(ORDERS_KEY, JSON.stringify([...listOrders(), built.order]));
+  persistRef(built.order);
   return { ok: true, order: built.order, duplicate: false };
 }
 
@@ -199,8 +237,9 @@ export function buildWhatsAppMessage(order: StoreOrder, locale: string): string 
   const code = loc(locale);
   const t = L[code];
   const money = (v: number) => formatEGP(v, code);
+  const oneLine = (v: string): string => v.replace(/[\r\n]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 200);
   const render = (compact: boolean, notes: string): string => {
-    const out: string[] = [t.title, "", `${t.ref}: ${order.ref}`, "", `${t.customer}: ${order.customer.name}`, `${t.phone}: ${order.customer.phone}`, "", t.items];
+    const out: string[] = [t.title, "", `${t.ref}: ${order.ref}`, "", `${t.customer}: ${oneLine(order.customer.name)}`, `${t.phone}: ${oneLine(order.customer.phone)}`, "", t.items];
     for (const l of order.lines) {
       if (compact) {
         out.push(`• ${l.name[code]} (${l.sku}) — ${t.qty}: ${l.qty} × ${money(l.unitMinor)} = ${money(l.totalMinor)}`);
@@ -208,27 +247,29 @@ export function buildWhatsAppMessage(order: StoreOrder, locale: string): string 
         out.push(l.name[code], `${t.sku}: ${l.sku}`, `${t.option}: ${l.mode === "wholesale" ? t.wholesale : t.retail}`, `${t.qty}: ${l.qty}`, `${t.unit}: ${money(l.unitMinor)}`, `${t.itemTotal}: ${money(l.totalMinor)}`, "");
       }
     }
-    out.push(`${t.subtotal}: ${money(order.subtotalMinor)}`);
+    out.push(`${t.subtotal}: ${money(order.compareTotalMinor ?? order.subtotalMinor + order.discountMinor)}`);
     if (order.discountMinor > 0) out.push(`${t.discount}: -${money(order.discountMinor)}`);
     out.push(`${t.shipping}: ${order.shippingMinor != null ? money(order.shippingMinor) : t.shippingTbd}`);
     out.push(`${t.total}: ${money(order.totalMinor)}`);
     if (order.method === "whatsapp" && order.depositMinor != null && order.remainingMinor != null) {
       out.push(`${t.deposit}: ${money(order.depositMinor)}`, `${t.remaining}: ${money(order.remainingMinor)}`, depositConfig.channelInstructions[code], t.statusNote);
     }
-    out.push("", `${t.address}:`, `${order.customer.governorate} — ${order.customer.address}`);
+    out.push("", `${t.address}:`, `${oneLine(order.customer.governorate)} — ${oneLine(order.customer.address)}`);
     if (notes) out.push("", `${t.notes}:`, notes);
     out.push("", t.closing);
     return out.join("\n");
   };
   // Length strategy: full layout → compact one-line items → truncate notes
   // (items, totals and deposit lines are NEVER truncated).
-  let msg = render(false, order.customer.notes);
-  if (msg.length > WHATSAPP_MESSAGE_SOFT_LIMIT) msg = render(true, order.customer.notes);
-  if (msg.length > WHATSAPP_MESSAGE_HARD_LIMIT && order.customer.notes) {
+  const safeNotes = order.customer.notes.slice(0, 1000);
+  let msg = render(false, safeNotes);
+  if (msg.length > WHATSAPP_MESSAGE_SOFT_LIMIT) msg = render(true, safeNotes);
+  if (msg.length > WHATSAPP_MESSAGE_HARD_LIMIT && safeNotes) {
     const overflow = msg.length - WHATSAPP_MESSAGE_HARD_LIMIT;
-    const notes = order.customer.notes.slice(0, Math.max(0, order.customer.notes.length - overflow - t.truncated.length - 2));
+    const notes = [...safeNotes].slice(0, Math.max(0, [...safeNotes].length - overflow - t.truncated.length - 2)).join("");
     msg = render(true, `${notes}\n${t.truncated}`);
   }
+  if (msg.length > WHATSAPP_MESSAGE_HARD_LIMIT) msg = render(true, "");
   return msg;
 }
 

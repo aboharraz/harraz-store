@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { PageShell } from "../../components/ui/PageShell.jsx";
 import { useLocale } from "../../context/LocaleContext.tsx";
-import { apiFetch, fetchAllPages } from "../../services/api/client.ts";
+import { apiFetch, fetchAllPages, errorMessageKey } from "../../services/api/client.ts";
 // Wholesale application review (Owner/Administrator only — the API's
 // review action enforces IsOwnerOrAdministrator; the service records
 // reviewer, timestamp and notes, and approval is the ONLY path that
@@ -14,6 +14,7 @@ export function AdminWholesalePage() {
   const [error, setError] = useState(null);
   const [notes, setNotes] = useState({});
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
 
   const load = useCallback(() => {
     fetchAllPages("/customers/wholesale-applications/")
@@ -23,15 +24,16 @@ export function AdminWholesalePage() {
   useEffect(() => { load(); }, [load]);
 
   const review = async (app, approve) => {
-    setBusy(true); setError(null);
+    if (busyRef.current) return;
+    busyRef.current = true; setBusy(true); setError(null);
     try {
-      await apiFetch(`/customers/wholesale-applications/${app.id}/review/`, {
+      await apiFetch(`/customers/wholesale-applications/${encodeURIComponent(String(app.id))}/review/`, {
         method: "POST",
         body: JSON.stringify({ approve, notes: notes[app.id] ?? "" }),
       });
       load();
-    } catch { setError(t("shop.orderErrorGeneric")); }
-    setBusy(false);
+    } catch (err) { setError(t(errorMessageKey(err))); }
+    finally { busyRef.current = false; setBusy(false); }
   };
 
   return (

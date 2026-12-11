@@ -1,0 +1,101 @@
+// Pure auth-routing logic (Phase 6B) — no React, no DOM, no imports, so
+// it is unit-testable with the existing node:test harness (tests/auth.test.mjs).
+// ProtectedRoute.jsx and LoginPage.jsx are thin renderers over these.
+
+export const ADMIN_HOME = "/store-ops";
+export const ADMIN_LOGIN = "/store-ops/login";
+
+export type AuthStatus =
+  | "checking"
+  | "authenticated"
+  | "anonymous"
+  | "denied"
+  | "offline";
+
+export type ProtectedRouteDecision =
+  | "checking"
+  | "offline"
+  | "login"
+  | "denied"
+  | "allow";
+
+/** What the guard renders for each AuthContext status. "authenticated"
+ *  means a verified STAFF session; an authenticated non-staff account is
+ *  "denied", never "allow" (the backend enforces the same rule). */
+export function protectedRouteDecision(status: AuthStatus): ProtectedRouteDecision {
+  switch (status) {
+    case "checking": return "checking";
+    case "offline": return "offline";
+    case "anonymous": return "login";
+    case "denied": return "denied";
+    case "authenticated": return "allow";
+    default: return "login";
+  }
+}
+
+/**
+ * Validate a post-login return path. Open-redirect safe by construction:
+ * only same-origin relative paths inside the admin tree are accepted —
+ * exactly "/store-ops" or "/store-ops/…" (query/hash allowed). Anything
+ * else (absolute URLs, protocol-relative "//host", backslash tricks,
+ * encoded separators/dot-segments, control characters, the login page
+ * itself, non-strings) falls back to ADMIN_HOME.
+ */
+export function validateNextPath(candidate: unknown): string {
+  if (typeof candidate !== "string") return ADMIN_HOME;
+  const raw = candidate.trim();
+  if (!raw) return ADMIN_HOME;
+  // No whitespace/control characters anywhere, no backslashes (browsers
+  // treat "\" as "/" in URLs — "/\evil.com" and "/store-ops\..\x" tricks).
+  if (/[\s\\]/.test(raw)
+      || [...raw].some((c) => { const n = c.charCodeAt(0); return n < 32 || n === 127; })) {
+    return ADMIN_HOME;
+  }
+  // Must be a relative path inside the admin tree, on a segment boundary
+  // ("/store-ops-evil" is not inside "/store-ops").
+  if (raw !== ADMIN_HOME && !raw.startsWith(`${ADMIN_HOME}/`)
+      && !raw.startsWith(`${ADMIN_HOME}?`) && !raw.startsWith(`${ADMIN_HOME}#`)) {
+    return ADMIN_HOME;
+  }
+  let url: URL;
+  try {
+    url = new URL(raw, "http://local.invalid");
+  } catch {
+    return ADMIN_HOME;
+  }
+  if (url.origin !== "http://local.invalid") return ADMIN_HOME;
+  // Encoded tricks: %2f / %5c separators and %2e dot-segments must not
+  // smuggle a different path past the prefix check.
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(url.pathname);
+  } catch {
+    return ADMIN_HOME;
+  }
+  if (decoded.includes("\\") || decoded.includes("//")) return ADMIN_HOME;
+  const segments = decoded.split("/");
+  if (segments.some((s) => s === "." || s === "..")) return ADMIN_HOME;
+  if (decoded !== ADMIN_HOME && !decoded.startsWith(`${ADMIN_HOME}/`)) return ADMIN_HOME;
+  // Never bounce back to the login page (redirect loop after sign-in).
+  if (decoded === ADMIN_LOGIN || decoded.startsWith(`${ADMIN_LOGIN}/`)) return ADMIN_HOME;
+  return `${url.pathname}${url.search}${url.hash}`;
+}
+
+/** Extract a return-path candidate from router state (`location.state.from`
+ *  may be a string or a location-like object) — still run it through
+ *  validateNextPath before navigating. */
+export function nextPathFromState(state: unknown): string {
+  if (state && typeof state === "object") {
+    const from = (state as { from?: unknown }).from;
+    if (typeof from === "string") return validateNextPath(from);
+    if (from && typeof from === "object") {
+      const f = from as { pathname?: unknown; search?: unknown; hash?: unknown };
+      if (typeof f.pathname === "string") {
+        const search = typeof f.search === "string" ? f.search : "";
+        const hash = typeof f.hash === "string" ? f.hash : "";
+        return validateNextPath(`${f.pathname}${search}${hash}`);
+      }
+    }
+  }
+  return ADMIN_HOME;
+}

@@ -1,10 +1,12 @@
 import { Link } from "react-router-dom";
 import { useLocale } from "../../context/LocaleContext.tsx";
+import { useCatalogState } from "../../context/CatalogContext.tsx";
 import { CATEGORIES, PRODUCTS, loc } from "../../data/catalog.ts";
 import { Breadcrumb } from "../../components/ui/Breadcrumb.jsx";
 import "./HomePage.css";
 export function CategoriesPage() {
   const { t, locale } = useLocale();
+  useCatalogState(); // re-render when the async catalog (API/demo fixture) arrives
   return (
     <section className="container page-shell">
       <Breadcrumb ariaLabel={t("uikit.breadcrumb")} items={[{ label: t("nav.home"), to: "/" }, { label: t("shop.categoriesTitle") }]} />

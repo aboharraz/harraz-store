@@ -1,0 +1,11 @@
+User-agent: *
+Allow: /
+Disallow: /store-ops
+Disallow: /checkout
+Disallow: /cart
+Disallow: /notifications
+Disallow: /ui-kit
+Disallow: /search
+Disallow: /api/
+
+Sitemap: https://harraz-store.vercel.app/sitemap.xml

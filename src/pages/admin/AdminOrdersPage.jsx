@@ -2,24 +2,35 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { PageShell } from "../../components/ui/PageShell.jsx";
 import { useLocale } from "../../context/LocaleContext.tsx";
-import { apiFetch } from "../../services/api/client.ts";
+import { apiFetch, errorMessageKey } from "../../services/api/client.ts";
 import { formatEGP } from "../../i18n/formatters.js";
 
-// Live orders from the store system (staff session required — this
-// page only renders after the AdminLayout staff-role gate, and the
-// API enforces staff visibility). Deposit amounts/status shown here
-// are the SERVER-stored snapshots from checkout, never recomputed.
+// Live orders (staff session). CT-11: real pagination — older orders are
+// reachable page by page instead of silently truncated at page 1.
 const minor = (v) => Math.round(Number(v ?? 0) * 100);
+const PAGE_SIZE = 20;
 
 export function AdminOrdersPage() {
   const { t, locale } = useLocale();
-  const [rows, setRows] = useState(null);
+  const [rowsState, setRowsState] = useState(null); // {page, rows}
+  const rows = rowsState && rowsState.page === page ? rowsState.rows : null;
+  const [count, setCount] = useState(0);
+  const [page, setPage] = useState(1);
   const [error, setError] = useState(null);
   useEffect(() => {
-    apiFetch("/orders/")
-      .then((page) => setRows(page.results ?? page))
-      .catch(() => setError(t("shop.orderErrorGeneric")));
-  }, []); // eslint-disable-line
+    let cancelled = false;
+    setError(null);
+    apiFetch(`/orders/?page=${page}`)
+      .then((data) => {
+        if (cancelled) return;
+        const list = data.results ?? data;
+        setRowsState({ page, rows: Array.isArray(list) ? list : [] });
+        setCount(typeof data.count === "number" ? data.count : (Array.isArray(list) ? list.length : 0));
+      })
+      .catch((e) => { if (!cancelled) setError(t(errorMessageKey(e))); });
+    return () => { cancelled = true; };
+  }, [page]); // eslint-disable-line
+  const pages = Math.max(1, Math.ceil(count / PAGE_SIZE));
   return (
     <div>
       <PageShell titleKey="pages.adminOrders" hidePhaseNote />
@@ -35,7 +46,7 @@ export function AdminOrdersPage() {
           </tr></thead>
           <tbody>{rows.map((o) => (
             <tr key={o.id}>
-              <td><Link to={`/store-ops/orders/${o.id}`}>{o.number}</Link></td>
+              <td><Link to={`/store-ops/orders/${encodeURIComponent(String(o.id))}`}>{o.number}</Link></td>
               <td>{o.status}</td>
               <td>{formatEGP(minor(o.total), locale)}</td>
               <td>{formatEGP(minor(o.deposit_amount), locale)}</td>
@@ -45,6 +56,13 @@ export function AdminOrdersPage() {
           ))}</tbody>
         </table>
         </div>
+      )}
+      {pages > 1 && (
+        <p className="admin-toolbar">
+          <button type="button" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>{t("shop.prevPage")}</button>
+          <span>{t("shop.pageOf").replace("{page}", String(page)).replace("{pages}", String(pages))}</span>
+          <button type="button" disabled={page >= pages} onClick={() => setPage((p) => p + 1)}>{t("shop.nextPage")}</button>
+        </p>
       )}
     </div>
   );

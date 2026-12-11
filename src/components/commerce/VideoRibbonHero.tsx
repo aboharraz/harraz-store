@@ -3,24 +3,22 @@ import { Link, useNavigate } from "react-router-dom";
 import { useLocale } from "../../context/LocaleContext.tsx";
 import { CATEGORIES, loc } from "../../data/catalog.ts";
 import { ArrowDown } from "lucide-react";
-import { drawLucideIcon } from "../brand/categoryIcons.ts";
+import { CATEGORY_ICONS } from "../brand/categoryIcons.ts";
 import type { Category } from "../../data/catalog.ts";
 import "./VideoRibbonHero.css";
 
-/* ── Card media config ──────────────────────────────────────────────────────
-   One card per real store category (catalog.ts order): the first six land in
-   the grid, the last two appear only in the ribbon — exactly as the Vante
-   reference. By default every card is a live Dark Tech CanvasTexture with a professional Lucide category icon (palette v6: slate + cyan). To use a real product video for a category later, put its URL here. Empty string = animated canvas card. */
-const RIBBON_VIDEO_URLS: Record<string, string> = {
-  "cases-covers": "",
-  "screen-protectors": "",
-  "chargers": "",
-  "cables": "",
-  "power-banks": "",
-  "audio": "",
-  "smartwatch": "",
-  "car-accessories": "",
-};
+/* ── HARRAZ STORE ribbon hero — original first-version look & mechanics,
+   rendered with DOM cards + CSS 3D transforms instead of WebGL.
+   Why: the three.js canvas did not render on the owner's GPU/browser
+   (title moved, cards invisible — proven repeatedly 2026-12-11), while
+   DOM/CSS renders on every device. The path math, card art, title run,
+   grid landing and palette are the original ones; only the renderer
+   changed. One card per real store category: first six land in the
+   3×2 grid, last two appear only in the ribbon.
+   Driver: autoplay time loop (never scroll): forward through the full
+   sequence → hold at the complete grid → glide back → repeat forever.
+   Starts mid-sequence so title + cards are visible from the first
+   second; the hero is never empty. Scroll goes straight to products. */
 
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -28,102 +26,61 @@ const ease = (t: number) => t * t * (3 - 2 * t);
 const out = (t: number) => 1 - (1 - t) ** 3;
 const span = (p: number, a: number, b: number) => clamp((p - a) / (b - a));
 
-interface Palette { card: string; alt: string; feature: string; icon: string; accent: string; text: string; muted: string; deep: string; logoAccent: string; glow: string; glowFeature: string; glowEnd: string; ring: string; ringFeature: string; fill: string; fillFeature: string; border: string; borderFeature: string }
-function readPalette(): Palette {
-  const cs = getComputedStyle(document.documentElement);
-  const v = (n: string) => cs.getPropertyValue(n).trim();
-  return {
-    card: v("--color-ribbon-card"), alt: v("--color-ribbon-card-alt"),
-    feature: v("--color-ribbon-card-feature"), icon: v("--color-ribbon-icon"),
-    accent: v("--color-ribbon-accent"), text: v("--color-text"),
-    muted: v("--color-text-muted"), deep: v("--color-navy-deep"),
-    logoAccent: v("--color-logo-feature"),
-    glow: v("--color-ribbon-glow"), glowFeature: v("--color-ribbon-glow-feature"),
-    glowEnd: v("--color-ribbon-glow-end"), ring: v("--color-ribbon-ring"),
-    ringFeature: v("--color-ribbon-ring-feature"), fill: v("--color-ribbon-fill"),
-    fillFeature: v("--color-ribbon-fill-feature"), border: v("--color-ribbon-border"),
-    borderFeature: v("--color-ribbon-border-feature"),
-  };
+/* ── Ribbon path — verbatim geometry from the original reference build.
+   Dense samples of the original parametric curve, arc-length indexed
+   (the original fed these points through a Catmull-Rom spline; sampling
+   the curve itself is visually identical). ── */
+interface V3 { x: number; y: number; z: number }
+const PATH: V3[] = [];
+const CUM: number[] = [0];
+let PATH_L = 1;
+{
+  const PH0 = -1.5, PH1 = Math.PI * 2 + 1.35, N = 2400;
+  for (let i = 0; i <= N; i++) {
+    const tt = i / N, ph = mix(PH0, PH1, tt), cs = Math.cos(ph), u = 2 * tt - 1;
+    const depth = cs > 0 ? 7.6 + 16.4 * cs ** 0.9 : 7.6 + 2.2 * cs;
+    const edge = 0.84 + 0.5 * span(0.14 - tt, 0, 0.14) + 0.8 * span(tt, 0.84, 1);
+    PATH.push({
+      x: edge * Math.sin(ph) * depth * 0.561,
+      y: 0.5 * Math.sign(u) * Math.abs(u) ** 1.4 * depth * 0.63,
+      z: -depth,
+    });
+    if (i > 0) {
+      const a = PATH[i - 1], b = PATH[i];
+      CUM.push(CUM[i - 1] + Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z));
+    }
+  }
+  PATH_L = CUM[N];
+}
+function at(s: number): { p: V3; t: V3 } {
+  const target = clamp(s / PATH_L) * PATH_L;
+  let lo = 0, hi = CUM.length - 1;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (CUM[mid] < target) lo = mid + 1; else hi = mid; }
+  const i = Math.max(1, lo);
+  const seg = CUM[i] - CUM[i - 1] || 1;
+  const k = clamp((target - CUM[i - 1]) / seg);
+  const a = PATH[i - 1], b = PATH[i];
+  const p = { x: mix(a.x, b.x, k), y: mix(a.y, b.y, k), z: mix(a.z, b.z, k) };
+  const tl = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) || 1;
+  return { p, t: { x: (b.x - a.x) / tl, y: (b.y - a.y) / tl, z: (b.z - a.z) / tl } };
 }
 
-/* ── Animated Dark Tech card art: cyan Lucide icon in a glowing halo,
-      logo mark, category name in Alexandria bold, thin cyan accent line.
-      One card in four is the brighter feature card with stronger glow. ── */
-const CW = 640, CH = 402; // card aspect 2.1 / 1.32 ≈ 1.59
-function rr(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r);
-  ctx.closePath();
-}
-function drawLogoMark(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, pal: Palette, onFeature: boolean) {
-  // Exact approved mark geometry (512 grid): slate tile, white pillars,
-  // rising cyan diagonal polygon cutting the H.
-  const k = size / 512;
-  ctx.save(); ctx.translate(x, y); ctx.scale(k, k);
-  ctx.fillStyle = onFeature ? pal.alt : pal.deep;
-  rr(ctx, 32, 32, 448, 448, 110); ctx.fill();
-  ctx.fillStyle = pal.text;
-  rr(ctx, 150, 140, 64, 232, 24); ctx.fill();
-  rr(ctx, 298, 140, 64, 232, 24); ctx.fill();
-  ctx.fillStyle = pal.logoAccent;
-  ctx.beginPath();
-  ctx.moveTo(150, 306); ctx.lineTo(362, 206); ctx.lineTo(362, 264); ctx.lineTo(150, 364);
-  ctx.closePath(); ctx.fill();
-  ctx.restore();
-}
-function drawCard(ctx: CanvasRenderingContext2D, cat: Category, i: number, name: string, pal: Palette, t: number) {
-  const feature = i % 4 === 2;               // one in four: lighter feature card
-  const grad = ctx.createLinearGradient(0, 0, CW, CH);
-  grad.addColorStop(0, feature ? pal.feature : pal.alt);
-  grad.addColorStop(1, feature ? pal.alt : pal.card);
-  ctx.fillStyle = grad; ctx.fillRect(0, 0, CW, CH);
-  const cx = CW * 0.5, cy = 166;
-  const glow = ctx.createRadialGradient(cx, cy, 10, cx, cy, 240);
-  glow.addColorStop(0, feature ? pal.glowFeature : pal.glow);
-  glow.addColorStop(1, pal.glowEnd);
-  ctx.fillStyle = glow; ctx.fillRect(0, 0, CW, CH);
-  ctx.strokeStyle = feature ? pal.borderFeature : pal.border;
-  ctx.lineWidth = 2; rr(ctx, 14, 14, CW - 28, CH - 28, 26); ctx.stroke();
-  drawLogoMark(ctx, 36, 34, 38, pal, feature);
-  ctx.fillStyle = pal.text; ctx.direction = "ltr"; ctx.textAlign = "left";
-  ctx.font = "700 20px 'Inter Tight','Alexandria',sans-serif";
-  ctx.fillText("HARRAZ STORE", 88, 60);
-  ctx.fillStyle = feature ? pal.text : pal.muted; ctx.textAlign = "right";
-  ctx.font = "600 20px 'Alexandria',sans-serif";
-  ctx.fillText(`0${i + 1}`, CW - 40, 60);
-  const pulse = 96 + Math.sin(t * 1.8 + i * 1.3) * 5;
-  ctx.strokeStyle = feature ? pal.ringFeature : pal.ring;
-  ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.arc(cx, cy, pulse, 0, Math.PI * 2); ctx.stroke();
-  ctx.fillStyle = feature ? pal.fillFeature : pal.fill;
-  ctx.beginPath(); ctx.arc(cx, cy, 86, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = feature ? pal.ringFeature : pal.ring;
-  ctx.beginPath(); ctx.arc(cx, cy, 86, 0, Math.PI * 2); ctx.stroke();
-  drawLucideIcon(ctx, cat.slug, cx, cy, 112, feature ? pal.text : pal.icon);
-  let size = 47;
-  ctx.font = `700 ${size}px 'Alexandria',sans-serif`;
-  while (ctx.measureText(name).width > CW - 110 && size > 26) {
-    size -= 2; ctx.font = `700 ${size}px 'Alexandria',sans-serif`;
-  }
-  ctx.fillStyle = pal.text; ctx.textAlign = "center";
-  ctx.direction = /[؀-ۿ]/.test(name) ? "rtl" : "ltr";
-  ctx.fillText(name, cx, CH - 58);
-  const slide = Math.sin(t * 1.4 + i) * 14;
-  ctx.fillStyle = feature ? pal.text : pal.accent;
-  rr(ctx, cx - 42 + slide, CH - 40, 84, 5, 3); ctx.fill();
-}
+const CARD_W = 2.1, CARD_H = 1.32, STEP = CARD_W + 0.03;
+const BASE_W = 320, BASE_H = Math.round(BASE_W * CARD_H / CARD_W); // DOM card px size, scaled by transform
+const RIB_A = 0.14, RIB_B = 0.63;
+const P_START = 0.28, P_END = 0.86; // visible-cards window of the original progress range
+
+interface Pose { x: number; y: number; w: number; yaw: number; pitch: number; roll: number; opacity: number; z: number }
 
 export function VideoRibbonHero() {
   const { t, locale } = useLocale();
   const navigate = useNavigate();
-  const [mode, setMode] = useState<"ribbon" | "static" | "fallback">(() =>
+  const [mode, setMode] = useState<"ribbon" | "static">(() =>
     typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
       ? "static" : "ribbon");
   const trackRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const cardRefs = useRef<(HTMLAnchorElement | null)[]>([]);
   const l1Ref = useRef<HTMLDivElement>(null);
   const l2Ref = useRef<HTMLDivElement>(null);
   const capRef = useRef<HTMLDivElement>(null);
@@ -135,8 +92,7 @@ export function VideoRibbonHero() {
   const nameRef = useRef<HTMLDivElement>(null);
   const botTextRef = useRef<HTMLParagraphElement>(null);
   const botMidRef = useRef<HTMLDivElement>(null);
-  const stateRef = useRef({ p: 0, target: 0 });
-  const hitRef = useRef<Category | null>(null);
+  const hoverRef = useRef<Category | null>(null);
 
   const shopNow = () => {
     const el = document.getElementById("home-products") || document.getElementById("home-store");
@@ -153,307 +109,159 @@ export function VideoRibbonHero() {
 
   useEffect(() => {
     if (mode !== "ribbon") return;
-    const track = trackRef.current, stage = stageRef.current, canvas = canvasRef.current;
-    if (!track || !stage || !canvas) return;
-    let disposed = false;
-    let cleanup: (() => void) | null = null;
+    const track = trackRef.current, stage = stageRef.current;
+    if (!track || !stage) return;
+    const cards = CATEGORIES.slice(0, 8);
 
-    (async () => {
-      try {
-        const THREE = await import("three");
-        if (disposed) return;
-        const pal = readPalette();
-        const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true, powerPreference: "high-performance" });
-        renderer.setClearColor(0, 0);
-        renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
-        const scene = new THREE.Scene();
-        const FOV = 35;
-        const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 100);
+    let W = 1, H = 1, asp = 1, tanH = 0.3153;
+    const measure = () => {
+      const header = document.querySelector(".site-header") as HTMLElement | null;
+      track.style.setProperty("--vrh-top", `${header ? header.offsetHeight : 0}px`);
+      W = stage.clientWidth; H = stage.clientHeight; asp = W / H;
+      // original camera: FOV 35, widened on portrait so the ribbon fits
+      tanH = asp < 16 / 9 ? 0.561 / asp : Math.tan(35 * Math.PI / 360);
+    };
 
-        /* ribbon path — verbatim geometry from the reference */
-        const SAMPLES = 1200;
-        const pathP: InstanceType<typeof THREE.Vector3>[] = [];
-        const pathT: InstanceType<typeof THREE.Vector3>[] = [];
-        let PATH_L = 1;
-        {
-          const PH0 = -1.5, PH1 = Math.PI * 2 + 1.35, pts = [];
-          for (let i = 0; i <= 160; i++) {
-            const tt = i / 160, ph = mix(PH0, PH1, tt), cs = Math.cos(ph), u = 2 * tt - 1;
-            const depth = cs > 0 ? 7.6 + 16.4 * cs ** 0.9 : 7.6 + 2.2 * cs;
-            const edge = 0.84 + 0.5 * span(0.14 - tt, 0, 0.14) + 0.8 * span(tt, 0.84, 1);
-            pts.push(new THREE.Vector3(
-              edge * Math.sin(ph) * depth * 0.561,
-              0.5 * Math.sign(u) * Math.abs(u) ** 1.4 * depth * 0.63, -depth));
-          }
-          const path = new THREE.CatmullRomCurve3(pts, false, "centripetal");
-          path.arcLengthDivisions = 1500;
-          PATH_L = path.getLength();
-          for (let i = 0; i <= SAMPLES; i++) {
-            const u = i / SAMPLES;
-            pathP.push(path.getPointAt(u)); pathT.push(path.getTangentAt(u));
-          }
-        }
-        const at = (s: number, op: InstanceType<typeof THREE.Vector3>, ot: InstanceType<typeof THREE.Vector3>) => {
-          const f = clamp(s / PATH_L) * SAMPLES;
-          const i = Math.min(SAMPLES - 1, Math.floor(f)), k = f - i;
-          op.lerpVectors(pathP[i], pathP[i + 1], k);
-          ot.lerpVectors(pathT[i], pathT[i + 1], k).normalize();
-        };
+    const project = (p: V3): { x: number; y: number; scale: number; depth: number } => {
+      const depth = Math.max(1.2, -p.z);
+      const scale = (H / 2) / (tanH * depth); // px per world unit at this depth
+      return { x: W / 2 + p.x * scale, y: H / 2 - p.y * scale, scale, depth };
+    };
 
-        /* cards */
-        const CARD_W = 2.1, CARD_H = 1.32, GAP = 0.03, STEP = CARD_W + GAP, NX = 28, NY = 3;
-        const vs = "varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}";
-        const fs = `uniform sampler2D map;uniform vec2 cover;uniform float aspect,ready,radius,gray;varying vec2 vUv;
-void main(){
-  vec2 q=(abs(vUv-.5)-.5)*vec2(aspect,1.)+radius;
-  float d=length(max(q,0.))+min(max(q.x,q.y),0.)-radius;
-  float px=fwidth(d),a=1.-smoothstep(-px,px,d);
-  if(a<.01)discard;
-  vec2 uv=vUv;if(!gl_FrontFacing)uv.x=1.-uv.x;
-  vec3 c=mix(vec3(.09),texture2D(map,(uv-.5)*cover+.5).rgb,ready);
-  c=mix(c,vec3(dot(c,vec3(.299,.587,.114))),gray);
-  float edge=smoothstep(-.012-px,-.012,d);
-  gl_FragColor=vec4(mix(c,vec3(.83),edge*.35),a);
-}`;
-        interface Card {
-          i: number; cat: Category; geo: InstanceType<typeof THREE.PlaneGeometry>;
-          mat: InstanceType<typeof THREE.ShaderMaterial>; mesh: InstanceType<typeof THREE.Mesh>;
-          tex: InstanceType<typeof THREE.Texture>; video: HTMLVideoElement | null;
-          draw: ((t: number) => void) | null; rect: ReturnType<typeof grid> | null; lastDraw: number;
-        }
-        const cards: Card[] = CATEGORIES.slice(0, 8).map((cat, i) => {
-          const url = RIBBON_VIDEO_URLS[cat.slug] || "";
-          let tex: InstanceType<typeof THREE.Texture>;
-          let video: HTMLVideoElement | null = null;
-          let draw: Card["draw"] = null;
-          const geo = new THREE.PlaneGeometry(1, 1, NX, NY);
-          const mat = new THREE.ShaderMaterial({
-            vertexShader: vs, fragmentShader: fs, transparent: true, side: THREE.DoubleSide,
-            uniforms: {
-              map: { value: null }, cover: { value: new THREE.Vector2(1, 1) },
-              aspect: { value: CARD_W / CARD_H }, ready: { value: 0 },
-              radius: { value: 0.018 }, gray: { value: 0 },
-            },
-          });
-          if (url) {
-            video = document.createElement("video");
-            Object.assign(video, { crossOrigin: "anonymous", muted: true, loop: true, playsInline: true, preload: "auto", src: url });
-            video.setAttribute("playsinline", "");
-            tex = new THREE.VideoTexture(video);
-            video.addEventListener("loadeddata", () => {
-              if (!video) return;
-              const va = video.videoWidth / video.videoHeight, ca = CARD_W / CARD_H;
-              mat.uniforms.cover.value.set(va > ca ? ca / va : 1, va > ca ? 1 : va / ca);
-              mat.uniforms.ready.value = 1;
-            });
-          } else {
-            const c2 = document.createElement("canvas"); c2.width = CW; c2.height = CH;
-            const ctx = c2.getContext("2d")!;
-            const name = cat.name[loc(locale)];
-            draw = (tt: number) => { drawCard(ctx, cat, i, name, pal, tt); tex.needsUpdate = true; };
-            tex = new THREE.CanvasTexture(c2);
-            draw(0);
-            mat.uniforms.ready.value = 1;
-          }
-          tex.colorSpace = THREE.NoColorSpace;
-          tex.minFilter = THREE.LinearFilter; tex.magFilter = THREE.LinearFilter;
-          tex.generateMipmaps = false;
-          mat.uniforms.map.value = tex;
-          const mesh = new THREE.Mesh(geo, mat);
-          mesh.frustumCulled = false; scene.add(mesh);
-          return { i, cat, geo, mat, mesh, tex, video, draw, rect: null, lastDraw: 0 };
-        });
+    const ribbonPose = (s: number): Pose => {
+      const { p, t } = at(s);
+      const pr = project(p);
+      const yaw = clamp(-Math.atan2(t.z, Math.abs(t.x) + 0.25) * 180 / Math.PI, -58, 58) * (t.x < 0 ? -1 : 1);
+      const roll = clamp(Math.atan2(-t.y, Math.abs(t.x) + 0.3) * 180 / Math.PI, -30, 30) * (t.x < 0 ? -1 : 1);
+      const pitch = clamp(t.y * 22, -18, 18);
+      return {
+        x: pr.x, y: pr.y, w: CARD_W * pr.scale, yaw, pitch, roll,
+        opacity: span(s, CARD_W * 0.4, CARD_W * 1.6),
+        z: Math.round(100 - pr.depth),
+      };
+    };
 
-        /* layout */
-        const GZ = 8;
-        let W = 1, H = 1, asp = 1, cols = 3, rows = 2, tanH = 0.3153, headerH = 0;
-        const measureHeader = () => {
-          const h = document.querySelector(".site-header") as HTMLElement | null;
-          headerH = h ? h.offsetHeight : 0;
-          track.style.setProperty("--vrh-top", `${headerH}px`);
-        };
-        function resize() {
-          measureHeader();
-          W = stage!.clientWidth; H = stage!.clientHeight; asp = W / H;
-          renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-          renderer.setSize(W, H, false);
-          camera.aspect = asp;
-          camera.fov = asp < 16 / 9 ? Math.atan(0.561 / asp) * 360 / Math.PI : FOV;
-          camera.updateProjectionMatrix();
-          tanH = Math.tan(camera.fov * Math.PI / 360);
-        }
-        function grid(i: number) {
-          const vh = 2 * GZ * tanH, vw = vh * asp;
-          const c3 = asp >= 0.9, cN = c3 ? 3 : 2, rN = c3 ? 2 : 3;
-          const gw = vw * (c3 ? 0.74 : 0.88), gap = gw * 0.017;
-          const cw = (gw - gap * (cN - 1)) / cN, ch = cw / (CARD_W / CARD_H);
-          const gh = ch * rN + gap * 1.6 * (rN - 1);
-          const c = i % cN, r = Math.floor(i / cN);
-          return {
-            x: -gw / 2 + cw / 2 + c * (cw + gap),
-            // portrait: lift the grid a touch so the always-visible shop
-            // buttons + frosted bottom nav never cover the last row
-            y: gh / 2 - ch / 2 - r * (ch + gap * 1.6) + (c3 ? 0 : vh * 0.045),
-            w: cw, h: ch, vw, vh, c, r, cols: cN, rows: rN,
-          };
-        }
+    const GZ = 8;
+    const gridPose = (i: number, q: number): Pose => {
+      const vh = 2 * GZ * tanH, vw = vh * asp;
+      const c3 = asp >= 0.9, cN = c3 ? 3 : 2, rN = c3 ? 2 : 3;
+      const gw = vw * (c3 ? 0.74 : 0.88), gap = gw * 0.017;
+      const cw = (gw - gap * (cN - 1)) / cN;
+      const ch = cw / (CARD_W / CARD_H);
+      const gh = ch * rN + gap * 1.6 * (rN - 1);
+      const c = i % cN, r = Math.floor(i / cN);
+      const gx = -gw / 2 + cw / 2 + c * (cw + gap);
+      const gy = gh / 2 - ch / 2 - r * (ch + gap * 1.6) + (c3 ? 0 : vh * 0.045);
+      const scale = (H / 2) / (tanH * GZ);
+      const dx = (c - (cN - 1) / 2) * 1.2, dy = r < rN / 2 ? 1 : -1;
+      const ox = dx * vw * 0.30 * (1 - q);
+      const oy = dy * vh * (c === 1 ? 0.42 : 0.20) * (1 - q);
+      const tilt = (1 - q) * 0.22 * (c - 1 || 0.5) * dy * 180 / Math.PI;
+      return {
+        x: W / 2 + (gx + ox) * scale, y: H / 2 - (gy + oy) * scale,
+        w: cw * scale, yaw: (1 - q) * (c - 1) * -14, pitch: (1 - q) * dy * 8,
+        roll: tilt, opacity: 1, z: 60 + i,
+      };
+    };
 
-        /* time — one progress number drives everything, exactly as scroll
-           did originally: forward through the full sequence, hold briefly
-           at the complete grid, glide back, repeat forever. */
-        const st = stateRef.current;
-        const CYCLE = 40000, FWD = 24000, HOLD = 4000; // ms: 24s forward, 4s hold, 12s back
-        let t0 = performance.now();
-        const readTime = (now: number) => {
-          const t = (now - t0) % CYCLE;
-          st.target = t < FWD ? t / FWD
-            : t < FWD + HOLD ? 1
-            : 1 - ease((t - FWD - HOLD) / (CYCLE - FWD - HOLD));
-        };
+    const blend = (a: Pose, b: Pose, q: number): Pose => ({
+      x: mix(a.x, b.x, q), y: mix(a.y, b.y, q), w: mix(a.w, b.w, q),
+      yaw: mix(a.yaw, b.yaw, q), pitch: mix(a.pitch, b.pitch, q),
+      roll: mix(a.roll, b.roll, q), opacity: mix(a.opacity, b.opacity, q),
+      z: q > 0.5 ? b.z : a.z,
+    });
 
-        const op = new THREE.Vector3(), ot = new THREE.Vector3(), up = new THREE.Vector3();
-        const Y = new THREE.Vector3(0, 1, 0), vp = new THREE.Vector3();
-        function poseRibbon(c: Card, head: number) {
-          const pos = c.geo.attributes.position, centre = head - c.i * STEP;
-          for (let iy = 0; iy <= NY; iy++) for (let ix = 0; ix <= NX; ix++) {
-            const k = iy * (NX + 1) + ix, lu = ix / NX - 0.5, lv = 0.5 - iy / NY;
-            at(centre + lu * CARD_W, op, ot);
-            up.copy(Y).addScaledVector(ot, -Y.dot(ot)).normalize();
-            vp.copy(op).addScaledVector(up, lv * CARD_H);
-            pos.setXYZ(k, vp.x, vp.y, vp.z);
-          }
-          pos.needsUpdate = true;
-        }
-        function poseGrid(c: Card, q: number) {
-          const g = grid(c.i), pos = c.geo.attributes.position;
-          cols = g.cols; rows = g.rows;
-          const dx = (g.c - (cols - 1) / 2) * 1.2, dy = g.r < rows / 2 ? 1 : -1;
-          const ox = dx * g.vw * 0.62 * (1 - q);
-          const oy = dy * g.vh * (g.c === 1 ? 0.95 : 0.34) * (1 - q);
-          const tilt = (1 - q) * 0.22 * (g.c - 1 || 0.5) * dy;
-          const cs = Math.cos(tilt), sn = Math.sin(tilt);
-          for (let iy = 0; iy <= NY; iy++) for (let ix = 0; ix <= NX; ix++) {
-            const k = iy * (NX + 1) + ix;
-            const x = (ix / NX - 0.5) * g.w, y = (0.5 - iy / NY) * g.h;
-            pos.setXYZ(k, g.x + ox + x * cs - y * sn, g.y + oy + x * sn + y * cs,
-              -GZ - (1 - q) * 0.6 * Math.sin(ix / NX * Math.PI));
-          }
-          pos.needsUpdate = true;
-          c.rect = g;
-        }
-
-        const RIB_A = 0.14, RIB_B = 0.63;
-        function render(now: number) {
-          const pp = st.p;
-          const rise = 1 - out(span(pp, 0, 0.12));
-          const run = mix(-50, 76, span(pp, 0, 0.58));
-          if (l1Ref.current) l1Ref.current.style.transform = `translate3d(${run}vw,${rise * 34}vh,0)`;
-          if (l2Ref.current) l2Ref.current.style.transform = `translate3d(${-run}vw,${rise * 34}vh,0)`;
-          if (capRef.current) {
-            capRef.current.style.opacity = String(1 - span(pp, 0.52, 0.57));
-            capRef.current.style.transform = `translate(-50%,calc(-50% + ${rise * 34}vh))`;
-          }
-          const intro = String(1 - span(pp, 0, 0.05));
-          const botIn = String(span(pp, 0.05, 0.12));
-          if (botTextRef.current) botTextRef.current.style.opacity = botIn;
-          if (botMidRef.current) botMidRef.current.style.opacity = botIn;
-          for (const r of [hintRef, pagerRef, crossRef, glowRef])
-            if (r.current) r.current.style.opacity = intro;
-          if (ruleRef.current) ruleRef.current.style.transform = `scaleX(${ease(span(pp, 0.72, 0.86))})`;
-          const pr = span(pp, RIB_A, RIB_B);
-          const head = mix(0, PATH_L + cards.length * STEP, pr);
-          const gridCards = asp < 0.9 ? 6 : 6; // first six land in the grid (3×2 or 2×3)
-          for (const c of cards) {
-            const s = head - c.i * STEP, end = PATH_L - CARD_W;
-            if (s < end) {
-              c.mesh.visible = s > CARD_W; c.rect = null;
-              if (c.mesh.visible) poseRibbon(c, head);
-            } else if (c.i < gridCards) {
-              const startP = mix(RIB_A, RIB_B, (end + c.i * STEP) / (PATH_L + cards.length * STEP));
-              const q = out(span(pp, startP, startP + 0.13));
-              c.mesh.visible = q > 0.001;
-              if (c.mesh.visible) poseGrid(c, q);
-            } else { c.mesh.visible = false; c.rect = null; }
-            if (c.mesh.visible && c.draw && now - c.lastDraw > 160 + c.i * 21) {
-              c.lastDraw = now; c.draw(now / 1000);
-            }
-            if (c.video) {
-              if (c.mesh.visible && c.video.paused) c.video.play().catch(() => {});
-              else if (!c.mesh.visible && !c.video.paused) c.video.pause();
-            }
-          }
-          renderer.render(scene, camera);
-        }
-
-        /* hover pill + click-to-category once the grid has settled */
-        const pick = (e: PointerEvent): Category | null => {
-          if (st.p <= 0.86) return null;
-          const rect = stage!.getBoundingClientRect();
-          const nx = (e.clientX - rect.left) / W - 0.5;
-          const ny = 0.5 - (e.clientY - rect.top) / H;
-          for (const c of cards) {
-            const g = c.rect; if (!g) continue;
-            const x = nx * g.vw, y = ny * g.vh;
-            if (Math.abs(x - g.x) < g.w / 2 && Math.abs(y - g.y) < g.h / 2) return c.cat;
-          }
-          return null;
-        };
-        const onMove = (e: PointerEvent) => {
-          const hit = pick(e); hitRef.current = hit;
-          const el = nameRef.current; if (!el) return;
-          const rect = stage!.getBoundingClientRect();
-          el.style.opacity = hit ? "1" : "0";
-          canvas!.style.cursor = hit ? "pointer" : "";
-          if (hit) {
-            el.textContent = hit.name[loc(locale)];
-            el.style.transform = `translate(${e.clientX - rect.left + 14}px,${e.clientY - rect.top + 16}px)`;
-          }
-        };
-        const onClick = (e: PointerEvent) => {
-          const hit = pick(e);
-          if (hit) navigate(`/category/${hit.slug}`);
-        };
-        stage.addEventListener("pointermove", onMove);
-        canvas.addEventListener("click", onClick);
-
-        let raf = 0;
-        const loop = (now: number) => {
-          raf = requestAnimationFrame(loop);
-          readTime(now);
-          st.p = st.target;
-          render(now);
-        };
-        const onResize = () => { resize(); };
-        window.addEventListener("resize", onResize);
-        resize();
-        t0 = performance.now();
-        st.p = 0; st.target = 0;
-        raf = requestAnimationFrame(loop);
-
-        cleanup = () => {
-          cancelAnimationFrame(raf);
-          window.removeEventListener("resize", onResize);
-          stage.removeEventListener("pointermove", onMove);
-          canvas.removeEventListener("click", onClick);
-          for (const c of cards) {
-            c.geo.dispose(); c.mat.dispose(); c.tex.dispose();
-            if (c.video) { c.video.pause(); c.video.removeAttribute("src"); c.video.load(); }
-          }
-          renderer.dispose();
-          renderer.forceContextLoss();
-        };
-        if (disposed) cleanup();
-      } catch {
-        if (!disposed) setMode("fallback");
+    const render = (pp: number) => {
+      const rise = 1 - out(span(pp, 0, 0.12));
+      const run = mix(-50, 76, span(pp, 0, 0.58));
+      if (l1Ref.current) l1Ref.current.style.transform = `translate3d(${run}vw,${rise * 34}vh,0)`;
+      if (l2Ref.current) l2Ref.current.style.transform = `translate3d(${-run}vw,${rise * 34}vh,0)`;
+      if (capRef.current) {
+        capRef.current.style.opacity = String(1 - span(pp, 0.52, 0.57));
+        capRef.current.style.transform = `translate(-50%,calc(-50% + ${rise * 34}vh))`;
       }
-    })();
+      const intro = String(1 - span(pp, P_START, P_START + 0.07));
+      const botIn = String(span(pp, P_START, P_START + 0.07));
+      if (botTextRef.current) botTextRef.current.style.opacity = botIn;
+      if (botMidRef.current) botMidRef.current.style.opacity = botIn;
+      for (const r of [hintRef, pagerRef, crossRef, glowRef])
+        if (r.current) r.current.style.opacity = intro;
+      if (ruleRef.current) ruleRef.current.style.transform = `scaleX(${ease(span(pp, 0.72, 0.86))})`;
 
-    return () => { disposed = true; cleanup?.(); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+      const pr = span(pp, RIB_A, RIB_B);
+      const head = mix(0, PATH_L + cards.length * STEP, pr);
+      const end = PATH_L - CARD_W;
+      cards.forEach((cat, i) => {
+        const el = cardRefs.current[i];
+        if (!el) return;
+        const s = head - i * STEP;
+        let pose: Pose;
+        if (s < end) {
+          pose = ribbonPose(Math.max(s, 0));
+          if (s <= 0) pose.opacity = 0;
+        } else if (i < 6) {
+          const startP = mix(RIB_A, RIB_B, (end + i * STEP) / (PATH_L + cards.length * STEP));
+          const q = out(span(pp, startP, startP + 0.13));
+          pose = blend(ribbonPose(end), gridPose(i, q), q);
+        } else {
+          const startP = mix(RIB_A, RIB_B, (end + i * STEP) / (PATH_L + cards.length * STEP));
+          pose = ribbonPose(end);
+          pose.opacity = 1 - span(pp, startP, startP + 0.06);
+          pose.w *= 1 - 0.25 * span(pp, startP, startP + 0.06);
+        }
+        const sc = pose.w / BASE_W;
+        el.style.transform =
+          `translate(-50%,-50%) translate3d(${pose.x.toFixed(1)}px,${pose.y.toFixed(1)}px,0)` +
+          ` rotateX(${pose.pitch.toFixed(2)}deg) rotateY(${pose.yaw.toFixed(2)}deg)` +
+          ` rotateZ(${pose.roll.toFixed(2)}deg) scale(${sc.toFixed(4)})`;
+        el.style.opacity = String(clamp(pose.opacity));
+        el.style.zIndex = String(pose.z);
+        el.style.pointerEvents = pp > 0.78 && i < 6 ? "auto" : "none";
+        el.setAttribute("aria-hidden", pose.opacity < 0.05 ? "true" : "false");
+        el.tabIndex = pp > 0.78 && i < 6 ? 0 : -1;
+        void cat;
+      });
+    };
+
+    /* time driver — slow complete loop, always playing, never scroll */
+    const CYCLE = 44000, FWD = 20000, HOLD = 6000; // 20s forward, 6s hold, 18s glide back
+    let t0 = performance.now();
+    let raf = 0;
+    const loop = (now: number) => {
+      raf = requestAnimationFrame(loop);
+      const t = (now - t0) % CYCLE;
+      const pp = t < FWD ? mix(P_START, P_END, t / FWD)
+        : t < FWD + HOLD ? P_END
+        : mix(P_END, P_START, ease((t - FWD - HOLD) / (CYCLE - FWD - HOLD)));
+      render(pp);
+    };
+
+    const onMove = (e: PointerEvent) => {
+      const el = nameRef.current; if (!el) return;
+      const rect = stage.getBoundingClientRect();
+      const hit = hoverRef.current;
+      el.style.opacity = hit ? "1" : "0";
+      if (hit) {
+        el.textContent = hit.name[loc(locale)];
+        el.style.transform = `translate(${e.clientX - rect.left + 14}px,${e.clientY - rect.top + 16}px)`;
+      }
+    };
+    stage.addEventListener("pointermove", onMove);
+    const onResize = () => measure();
+    window.addEventListener("resize", onResize);
+    measure();
+    t0 = performance.now();
+    render(P_START);
+    raf = requestAnimationFrame(loop);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", onResize);
+      stage.removeEventListener("pointermove", onMove);
+    };
   }, [mode, locale]);
 
   if (mode !== "ribbon") {
-    // prefers-reduced-motion / no-WebGL: calm static grid, no scroll-jacking.
+    // prefers-reduced-motion: calm static grid, no animation.
     return (
       <section className="vrh-static container" aria-labelledby="vrh-static-title">
         <h1 id="vrh-static-title" className="vrh-static-title" dir="ltr">HARRAZ <span>STORE</span></h1>
@@ -489,7 +297,43 @@ void main(){
           <div className="vrh-glow" ref={glowRef} aria-hidden="true" />
           <div className="vrh-cross" ref={crossRef} aria-hidden="true"><i>+</i></div>
           <div className="vrh-rule" ref={ruleRef} aria-hidden="true" />
-          <canvas className="vrh-gl" ref={canvasRef} aria-hidden="true" />
+          <div className="vrh-cards">
+            {CATEGORIES.slice(0, 8).map((cat, i) => {
+              const Icon = CATEGORY_ICONS[cat.slug];
+              const feature = i % 4 === 2;
+              return (
+                <Link
+                  key={cat.slug}
+                  to={`/category/${cat.slug}`}
+                  className={`vrh-card${feature ? " is-feature" : ""}`}
+                  ref={(el) => { cardRefs.current[i] = el; }}
+                  onMouseEnter={() => { hoverRef.current = cat; }}
+                  onMouseLeave={() => { if (hoverRef.current === cat) hoverRef.current = null; }}
+                  aria-label={cat.name[loc(locale)]}
+                >
+                  <span className="vrh-card-top">
+                    <span className="vrh-card-brand">
+                      <svg className="vrh-card-logo" viewBox="0 0 512 512" aria-hidden="true">
+                        <rect x="32" y="32" width="448" height="448" rx="110" className="vrh-logo-tile" />
+                        <rect x="150" y="140" width="64" height="232" rx="24" className="vrh-logo-pillar" />
+                        <rect x="298" y="140" width="64" height="232" rx="24" className="vrh-logo-pillar" />
+                        <polygon points="150,306 362,206 362,264 150,364" className="vrh-logo-diag" />
+                      </svg>
+                      HARRAZ STORE
+                    </span>
+                    <span className="vrh-card-num">0{i + 1}</span>
+                  </span>
+                  <span className="vrh-card-icon">
+                    {Icon ? <Icon size={56} strokeWidth={1.7} aria-hidden="true" /> : null}
+                  </span>
+                  <span className="vrh-card-name" dir={locale === "ar" ? "rtl" : "ltr"}>
+                    {cat.name[loc(locale)]}
+                  </span>
+                  <span className="vrh-card-line" aria-hidden="true" />
+                </Link>
+              );
+            })}
+          </div>
           <div className="vrh-hint" ref={hintRef}>
             <button type="button" onClick={shopNow}>{t("shop.ribbonHint")}</button>
           </div>

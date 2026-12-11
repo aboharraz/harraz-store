@@ -128,3 +128,59 @@
   .vrh-actions { width: 100%; justify-content: stretch; }
   .vrh-skip { flex: 1; min-height: 52px; }
 }
+
+/* DOM ribbon cards (replace the WebGL canvas, which did not render on the
+   owner's GPU). Same card art as the original CanvasTexture: slate gradient,
+   teal halo, inset border, logo mark + wordmark, number, icon ring, name,
+   accent line. Base size 320×201px; JS scales/rotates via transform. */
+.vrh-cards { position: absolute; inset: 0; z-index: 2; perspective: 1100px; transform-style: preserve-3d; pointer-events: none; }
+.vrh-card {
+  position: absolute; left: 0; top: 0; width: 320px; height: 201px;
+  display: flex; flex-direction: column; align-items: center;
+  padding: 16px 20px 14px; border-radius: 18px; overflow: hidden;
+  color: var(--color-text); text-decoration: none; pointer-events: none;
+  background:
+    radial-gradient(240px 170px at 50% 42%, var(--color-ribbon-glow), transparent 70%),
+    linear-gradient(135deg, var(--color-ribbon-card-alt), var(--color-ribbon-card));
+  border: 1px solid var(--color-ribbon-border);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  will-change: transform, opacity; backface-visibility: hidden;
+}
+.vrh-card.is-feature {
+  background:
+    radial-gradient(260px 190px at 50% 42%, var(--color-ribbon-glow-feature), transparent 70%),
+    linear-gradient(135deg, var(--color-ribbon-card-feature), var(--color-ribbon-card-alt));
+  border-color: var(--color-ribbon-border-feature);
+}
+.vrh-card::after {
+  content: ""; position: absolute; inset: 7px; border-radius: 13px;
+  border: 1px solid var(--color-ribbon-border); pointer-events: none;
+}
+.vrh-card.is-feature::after { border-color: var(--color-ribbon-border-feature); }
+.vrh-card-top { width: 100%; display: flex; justify-content: space-between; align-items: center; }
+.vrh-card-brand { display: inline-flex; align-items: center; gap: 8px; font: 700 11px var(--font-display); letter-spacing: 0.04em; }
+.vrh-card-logo { width: 20px; height: 20px; }
+.vrh-logo-tile { fill: var(--color-navy-deep); }
+.vrh-card.is-feature .vrh-logo-tile { fill: var(--color-ribbon-card-alt); }
+.vrh-logo-pillar { fill: var(--color-text); }
+.vrh-logo-diag { fill: var(--color-logo-feature); }
+.vrh-card-num { font: 600 11px var(--font-ar); color: var(--color-text-muted); }
+.vrh-card.is-feature .vrh-card-num { color: var(--color-text); }
+.vrh-card-icon {
+  margin-top: 12px; width: 92px; height: 92px; border-radius: 50%;
+  display: grid; place-items: center; color: var(--color-ribbon-icon);
+  background: var(--color-ribbon-fill);
+  border: 1.5px solid var(--color-ribbon-ring);
+  box-shadow: 0 0 0 10px transparent, 0 0 34px var(--color-glow);
+}
+.vrh-card.is-feature .vrh-card-icon {
+  color: var(--color-text); background: var(--color-ribbon-fill-feature);
+  border-color: var(--color-ribbon-ring-feature);
+}
+.vrh-card-name {
+  margin-top: auto; font: 700 23px var(--font-ar); line-height: 1.25;
+  text-align: center; white-space: nowrap;
+}
+.vrh-card-line { margin-top: 7px; width: 44px; height: 3px; border-radius: 2px; background: var(--color-ribbon-accent); }
+.vrh-card.is-feature .vrh-card-line { background: var(--color-text); }
+.vrh-card:hover { text-decoration: none; }

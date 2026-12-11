@@ -112,13 +112,25 @@ export function VideoRibbonHero() {
     if (!track || !stage) return;
     const cards = CATEGORIES.slice(0, 8);
 
-    let W = 1, H = 1, asp = 1, tanH = 0.3153;
+    // Start from the window size so poses are sane before first measure.
+    let W = Math.max(1, window.innerWidth || 1);
+    let H = Math.max(1, window.innerHeight || 1);
+    let asp = W / H, tanH = 0.3153;
+    const validDim = (v: number) => Number.isFinite(v) && v > 0;
     const measure = () => {
       const header = document.querySelector(".site-header") as HTMLElement | null;
       track.style.setProperty("--vrh-top", `${header ? header.offsetHeight : 0}px`);
-      W = stage.clientWidth; H = stage.clientHeight; asp = W / H;
+      // Validate dimensions (2026-12-11 repair): a zero/NaN/inflated
+      // stage measurement must never poison card poses while the
+      // vw/vh title keeps moving. Prefer the stage size; fall back to
+      // the window; otherwise keep the last good measurement.
+      const sw = stage.clientWidth, sh = stage.clientHeight;
+      const w = validDim(sw) ? sw : validDim(window.innerWidth) ? window.innerWidth : W;
+      const h = validDim(sh) ? sh : validDim(window.innerHeight) ? window.innerHeight : H;
+      if (validDim(w) && validDim(h)) { W = w; H = h; asp = W / H; }
       // original camera: FOV 35, widened on portrait so the ribbon fits
       tanH = asp < 16 / 9 ? 0.561 / asp : Math.tan(35 * Math.PI / 360);
+      if (!Number.isFinite(tanH) || tanH <= 0) tanH = 0.3153;
     };
 
     const project = (p: V3): { x: number; y: number; scale: number; depth: number } => {
@@ -203,7 +215,19 @@ export function VideoRibbonHero() {
           pose.opacity = 1 - span(pp, startP, startP + 0.06);
           pose.w *= 1 - 0.25 * span(pp, startP, startP + 0.06);
         }
-        const sc = pose.w / BASE_W;
+        // Clamp poses to the stage (2026-12-11 repair): a bad
+        // measurement can never push a card off-screen. Non-finite
+        // poses leave the card at its CSS-centred default (visible).
+        if (![pose.x, pose.y, pose.w, pose.yaw, pose.roll, pose.opacity].every(Number.isFinite) || pose.w <= 0) {
+          el.style.transform = "";
+          el.style.opacity = "";
+          el.style.zIndex = String(60 + i);
+          el.style.pointerEvents = "none";
+          return;
+        }
+        pose.x = clamp(pose.x, 0, W);
+        pose.y = clamp(pose.y, 0, H);
+        const sc = clamp(pose.w / BASE_W, 0.05, 3);
         // Bulletproof 2D only (2026-12-11): no rotateX/rotateY/perspective/
         // backface tricks — yaw becomes a horizontal squeeze. Cards are
         // CSS-centred by default, so offsets are relative to stage centre
@@ -249,12 +273,21 @@ export function VideoRibbonHero() {
     stage.addEventListener("pointermove", onMove);
     const onResize = () => measure();
     window.addEventListener("resize", onResize);
+    // Re-measure after layout/fonts settle: the first measurement can
+    // run before the stage has its final size on slow devices.
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => measure()) : null;
+    ro?.observe(stage);
+    const settleTimers = [120, 400, 1000].map((ms) => window.setTimeout(measure, ms));
+    document.fonts?.ready.then(() => measure()).catch(() => undefined);
     measure();
+    requestAnimationFrame(() => requestAnimationFrame(measure));
     t0 = performance.now();
     render(P_START);
     raf = requestAnimationFrame(loop);
     return () => {
       cancelAnimationFrame(raf);
+      settleTimers.forEach((id) => window.clearTimeout(id));
+      ro?.disconnect();
       window.removeEventListener("resize", onResize);
       stage.removeEventListener("pointermove", onMove);
     };

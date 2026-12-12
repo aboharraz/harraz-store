@@ -16,6 +16,13 @@ export function AppProviders({ children }) {
   const [source, setSource] = useState(catalogSource);
   const [attempt, setAttempt] = useState(0);
   const retry = useCallback(() => setAttempt((a) => a + 1), []);
+  // Wholesale prices are session-scoped (2026-12-12): reload the
+  // catalog (bypassing the anon snapshot) whenever auth changes.
+  useEffect(() => {
+    const onAuth = () => setAttempt((a) => a + 1);
+    window.addEventListener("harraz:auth-changed", onAuth);
+    return () => window.removeEventListener("harraz:auth-changed", onAuth);
+  }, []);
   useEffect(() => {
     if (!apiEnabled) return;
     let cancelled = false;

@@ -2,6 +2,8 @@ import { useState } from "react";
 import type * as React from "react";
 import { useLocale } from "../../context/LocaleContext.tsx";
 import { useCatalogState } from "../../context/CatalogContext.tsx";
+import { useAuth } from "../../context/AuthContext.tsx";
+import { Link } from "react-router-dom";
 import { Input } from "../../components/ui/Input.tsx";
 import { Textarea } from "../../components/ui/Textarea.tsx";
 import { Button } from "../../components/ui/Button.jsx";
@@ -19,6 +21,7 @@ import "./ProductDetailsPage.css";
 export function WholesalePage() {
   const { t, locale } = useLocale();
   useCatalogState(); // re-render when the async catalog (API/demo fixture) arrives
+  const { isWholesale } = useAuth();
   const [form, setForm] = useState({ business: "", name: "", phone: "", notes: "" });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [prepared, setPrepared] = useState(false);
@@ -38,10 +41,16 @@ export function WholesalePage() {
       <h1>{t("pages.wholesale")}</h1>
       <h2>{t("shop.wholesaleHow")}</h2>
       <p className="text-muted">{t("shop.wholesaleHowBody")}</p>
+      {!isWholesale && (
+        <p style={{ display: "flex", gap: "12px", flexWrap: "wrap", marginBlock: "16px" }}>
+          <Link to="/wholesale/register" className="btn btn-primary btn-lg">{t("shop.wholesaleRegisterInvite")}</Link>
+          <Link to="/wholesale/login" className="btn btn-secondary btn-lg">{t("shop.wholesaleLoginTitle")}</Link>
+        </p>
+      )}
       <div style={{ overflowX: "auto", marginBlock: "16px" }}>
         <table className="spec-table">
-          <thead><tr><th scope="col">{t("pages.product")}</th><th scope="col">{t("shop.retail")}</th><th scope="col">{t("shop.wholesaleMode")}</th><th scope="col">{t("shop.moq").replace("{n}", "")}</th></tr></thead>
-          <tbody>{PRODUCTS.map((p) => <tr key={p.slug}><th scope="row">{p.name[loc(locale)]}</th><td className="ltr-isolate">{formatEGP(p.priceMinor, locale)}</td><td className="ltr-isolate">{formatEGP(p.wholesalePriceMinor, locale)}</td><td>{p.moq}</td></tr>)}</tbody>
+          <thead><tr><th scope="col">{t("pages.product")}</th><th scope="col">{t("shop.retail")}</th>{isWholesale && <th scope="col">{t("shop.wholesaleMode")}</th>}<th scope="col">{t("shop.moq").replace("{n}", "")}</th></tr></thead>
+          <tbody>{PRODUCTS.map((p) => <tr key={p.slug}><th scope="row">{p.name[loc(locale)]}</th><td className="ltr-isolate">{formatEGP(p.priceMinor, locale)}</td>{isWholesale && <td className="ltr-isolate">{p.wholesalePriceMinor != null ? formatEGP(p.wholesalePriceMinor, locale) : "—"}</td>}<td>{p.moq}</td></tr>)}</tbody>
         </table>
       </div>
       <h2>{t("shop.wholesaleInquiry")}</h2>

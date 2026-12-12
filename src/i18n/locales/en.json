@@ -283,7 +283,7 @@
     "retailTitle": "Retail",
     "retailBody": "Buying for yourself? Simple browsing, clear prices and Cash on Delivery.",
     "wholesaleTitle": "Wholesale",
-    "wholesaleBody": "Running a shop? Wholesale prices apply automatically in the cart once each product reaches its minimum quantity.",
+    "wholesaleBody": "Own a shop? Register as a wholesale trader to see wholesale prices, applied at each product's minimum quantity.",
     "wholesaleCta": "Wholesale details & inquiry",
     "trustTitle": "Why HARRAZ STORE",
     "trust1": "Clear product information and real availability status on every product",
@@ -357,8 +357,8 @@
     "inquirySent": "Inquiry prepared",
     "inquiryBody": "No backend is connected yet, so nothing was transmitted. Use WhatsApp to send your inquiry directly:",
     "sendWhatsapp": "Send via WhatsApp",
-    "wholesaleHow": "How wholesale pricing works",
-    "wholesaleHowBody": "Wholesale pricing is automatic and per product: once the total quantity of a single product in your cart reaches that product's own minimum, its wholesale unit price applies to that product. Quantities of different products never combine toward a minimum. Demo approval in this browser is not account security.",
+    "wholesaleHow": "How does wholesale pricing work?",
+    "wholesaleHowBody": "Wholesale prices are visible only to registered wholesale accounts — registration is free, with no admin approval. Once logged in, the wholesale price applies when one product's total quantity reaches its minimum (30 pieces). Different products never combine.",
     "wishEmpty": "Your wishlist is empty",
     "wishEmptyBody": "Tap the heart on any product to save it here.",
     "compareTitle": "Compare Products",
@@ -455,6 +455,15 @@
     "updateLater": "Later",
     "prevPage": "Previous",
     "nextPage": "Next",
-    "pageOf": "Page {page} of {pages}"
+    "pageOf": "Page {page} of {pages}",
+    "wholesaleRegisterInvite": "Register as a wholesale trader",
+    "wholesaleLoginTitle": "Wholesale login",
+    "wholesaleRegisterTitle": "Wholesale registration",
+    "wholesaleRegisterBody": "Create a free wholesale account to see wholesale prices. Wholesale pricing applies at each product's minimum quantity (30 pieces).",
+    "wholesaleLoginBody": "Log in with your wholesale account to see wholesale prices and apply them at each product's minimum quantity.",
+    "wholesaleAuthError": "Could not complete this. Check your details and try again.",
+    "wholesaleHaveAccount": "Already have a wholesale account?",
+    "wholesaleNoAccount": "No wholesale account yet?",
+    "wholesaleOptional": "(optional)"
   }
 }

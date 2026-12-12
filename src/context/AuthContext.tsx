@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { apiEnabled } from "../services/api/client.ts";
-import { getMe, isStaffRole, login as apiLogin, logout as apiLogout } from "../services/api/authApi.ts";
+import { getMe, isStaffRole, isWholesaleUser, login as apiLogin, loginWholesale as apiLoginWholesale, logout as apiLogout, registerWholesale as apiRegisterWholesale } from "../services/api/authApi.ts";
+import type { WholesaleRegisterInput } from "../services/api/authApi.ts";
 import type { ApiUser } from "../services/api/authApi.ts";
 import type { AuthStatus } from "../routes/authRedirect.ts";
 
@@ -30,7 +31,11 @@ export interface AuthContextValue {
   user: ApiUser | null;
   /** True only for a verified staff session. */
   isStaff: boolean;
+  /** True only for a verified wholesale account (2026-12-12 gate). */
+  isWholesale: boolean;
   login: (email: string, password: string) => Promise<ApiUser>;
+  loginWholesale: (email: string, password: string) => Promise<ApiUser>;
+  registerWholesale: (input: WholesaleRegisterInput) => Promise<ApiUser>;
   logout: () => Promise<void>;
   /** Re-fetch GET /auth/me/ and reconcile status (e.g. after a 403). */
   refreshUser: () => Promise<ApiUser | null>;
@@ -69,31 +74,59 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => { if (apiEnabled) void refreshUser(); }, [refreshUser]);
 
+  // Catalog visibility depends on the session (wholesale prices), so
+  // every auth change forces a catalog reload (AppProviders listens):
+  // login reveals wholesale prices, logout purges them from memory.
+  const announceAuthChange = () => {
+    try { window.dispatchEvent(new Event("harraz:auth-changed")); } catch { /* SSR/test */ }
+  };
+
+  const adoptSession = useCallback((me: ApiUser) => {
+    setUser(me);
+    setStatus(statusFor(me));
+    announceAuthChange();
+  }, []);
+
   const login = useCallback(async (email: string, password: string): Promise<ApiUser> => {
     const mine = ++seq.current;
     const me = await apiLogin(email, password);
-    if (mine === seq.current) {
-      setUser(me);
-      setStatus(statusFor(me));
-    }
+    if (mine === seq.current) adoptSession(me);
     return me;
-  }, []);
+  }, [adoptSession]);
+
+  const loginWholesale = useCallback(async (email: string, password: string): Promise<ApiUser> => {
+    const mine = ++seq.current;
+    const me = await apiLoginWholesale(email, password);
+    if (mine === seq.current) adoptSession(me);
+    return me;
+  }, [adoptSession]);
+
+  const registerWholesale = useCallback(async (input: WholesaleRegisterInput): Promise<ApiUser> => {
+    const mine = ++seq.current;
+    const me = await apiRegisterWholesale(input);
+    if (mine === seq.current) adoptSession(me);
+    return me;
+  }, [adoptSession]);
 
   const logout = useCallback(async (): Promise<void> => {
     seq.current++;
     try { await apiLogout(); } catch { /* session already gone — still clear locally */ }
     setUser(null);
     setStatus(apiEnabled ? "anonymous" : "offline");
+    announceAuthChange();
   }, []);
 
   const value = useMemo<AuthContextValue>(() => ({
     status,
     user,
     isStaff: status === "authenticated",
+    isWholesale: isWholesaleUser(user),
     login,
+    loginWholesale,
+    registerWholesale,
     logout,
     refreshUser,
-  }), [status, user, login, logout, refreshUser]);
+  }), [status, user, login, loginWholesale, registerWholesale, logout, refreshUser]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

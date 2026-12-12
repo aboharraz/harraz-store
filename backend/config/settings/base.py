@@ -138,14 +138,27 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+# Media persistence: default storage keeps uploaded bytes in
+# PostgreSQL (apps.core.storage.DatabaseStorage) because Render's
+# filesystem is ephemeral and no S3/R2 bucket is wired
+# (django-storages/boto3 are not installed). When a real bucket
+# exists: add django-storages + boto3 to requirements.txt and set
+# MEDIA_STORAGE_BACKEND to the S3 backend.
+MEDIA_STORAGE_BACKEND = env(
+    "MEDIA_STORAGE_BACKEND", default="apps.core.storage.DatabaseStorage"
+)
 STORAGES = {
-    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "default": {"BACKEND": MEDIA_STORAGE_BACKEND},
     "staticfiles": {
         "BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"
     },
 }
-MEDIA_URL = "media/"
+MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
+# Only these storage prefixes are served publicly by
+# apps.core.media_views.serve_media. Receipts (receipts/) are private
+# and must never be added here.
+MEDIA_PUBLIC_PREFIXES = ("products/", "used-iphones/")
 
 # Email: console backend for local development by default. Production
 # must set EMAIL_BACKEND (SMTP) and DEFAULT_FROM_EMAIL via the
@@ -221,8 +234,17 @@ REST_FRAMEWORK = {
         # Scoped rates used by sensitive endpoints (brute-force control).
         "login": "5/min",
         "register": "10/hour",
+        # Dedicated wholesale auth (2026-12-12): open registration is
+        # tighter than retail; wholesale login matches login.
+        "wholesale_register": "5/hour",
+        "wholesale_login": "5/min",
         "password_reset": "5/hour",
         "checkout": "30/hour",
+        # Staff catalog attach endpoints (images/variants/specs):
+        # a full catalog import attaches thousands of images, far
+        # above the generic 1000/day user throttle. Staff-only
+        # endpoints, still bounded.
+        "catalog_upload": "20000/day",
     },
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "EXCEPTION_HANDLER": "apps.core.exceptions.standard_exception_handler",

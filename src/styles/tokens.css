@@ -2,7 +2,9 @@
   /* Colour — HARRAZ STORE OFFICIAL palette (owner master prompt 2026-12-11):
        60% Obsidian Black #0F1114 backgrounds / large surfaces
        30% Graphite #2A2F36 cards, nav, panels, inputs
-       10% Electric Teal #00D1B2 CTA / active / highlights ONLY
+       10% Electric Teal #00D1B2 active / highlights ONLY
+       Buttons/CTA: Dark Brown #4A2C1A (owner 2026-12-12, supersedes
+       teal for buttons only; teal stays for accents/focus/active)
        Soft White #F5F7FA  headings/body
      All colour values live ONLY in this file. Legacy names remain
      aliases so components keep working. */
@@ -79,10 +81,21 @@
   --color-border-soft: rgba(201, 206, 214, 0.22);
   --color-text: #F5F7FA;
   --color-text-muted: #A8AEB8;
-  /* primary = silver accent (links/active/focus); green is CTA-only */
+  /* primary = teal accent (links/active/focus). Buttons/CTA are
+     DARK BROWN site-wide (owner 2026-12-12): one token set here —
+     --color-cta / -hover / -active / -border / --color-on-cta.
+     Soft-white text on #4A2C1A = 11.74:1; border #A97A56 (5.05:1 vs Obsidian, 3.60:1 vs Graphite) keeps the
+     button edge visible on Obsidian/Graphite. Legacy primary-cta /
+     primary-hover names alias the brown tokens so every existing
+     button surface follows automatically. */
+  --color-cta: #4A2C1A;
+  --color-cta-hover: #5E3A22;
+  --color-cta-active: #6B4429;
+  --color-cta-border: #A97A56;
+  --color-on-cta: #F5F7FA;
   --color-primary: #00D1B2;
-  --color-primary-cta: var(--color-green-10);
-  --color-primary-hover: var(--color-green-hover);
+  --color-primary-cta: var(--color-cta);
+  --color-primary-hover: var(--color-cta-hover);
   --color-primary-soft: var(--color-glow-soft);
   --color-on-primary: #0F1114;
   --color-price: var(--color-silver-bright);

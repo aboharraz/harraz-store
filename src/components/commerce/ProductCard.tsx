@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { Heart, Plus, Scale, ShoppingCart, Store } from "lucide-react";
 import { useLocale } from "../../context/LocaleContext.tsx";
 import { useShop } from "../../context/ShopContext.tsx";
+import { useAuth } from "../../context/AuthContext.tsx";
 import { useToast } from "../feedback/Toast.tsx";
 import { formatEGP } from "../../i18n/formatters.js";
 import { flyToCart } from "../../utils/flyToCart.ts";
@@ -19,6 +20,7 @@ import "./ProductCard.css";
 export function ProductCard({ product }: { product: Product }) {
   const { locale, t } = useLocale();
   const shop = useShop();
+  const { isWholesale } = useAuth();
   const toast = useToast();
   const out = product.stockStatus === "out";
   const pct = discountPercent(product);
@@ -64,11 +66,18 @@ export function ProductCard({ product }: { product: Product }) {
           <strong className="ltr-isolate">{formatEGP(product.priceMinor, locale)}</strong>
           {product.compareAtMinor != null && product.compareAtMinor > product.priceMinor && <s className="text-muted ltr-isolate">{formatEGP(product.compareAtMinor, locale)}</s>}
         </p>
-        <p className="product-card-wholesale">
-          <Store size={15} aria-hidden="true" />
-          <span>{t("shop.wholesaleFrom")} <strong className="ltr-isolate">{formatEGP(product.wholesalePriceMinor, locale)}</strong>
-          {" · "}{t("shop.moq").replace("{n}", String(product.moq))}</span>
-        </p>
+        {isWholesale && product.wholesalePriceMinor != null ? (
+          <p className="product-card-wholesale">
+            <Store size={15} aria-hidden="true" />
+            <span>{t("shop.wholesaleFrom")} <strong className="ltr-isolate">{formatEGP(product.wholesalePriceMinor, locale)}</strong>
+            {" · "}{t("shop.moq").replace("{n}", String(product.moq))}</span>
+          </p>
+        ) : (
+          <p className="product-card-wholesale">
+            <Store size={15} aria-hidden="true" />
+            <Link to="/wholesale/register">{t("shop.wholesaleRegisterInvite")}</Link>
+          </p>
+        )}
         <p className={`product-card-stock stock-${product.stockStatus}`}>
           <span className="stock-dot" aria-hidden="true" />
           {product.stockStatus === "in_stock" ? t("uikit.inStock") : product.stockStatus === "low" ? t("uikit.lowStock") : product.stockStatus === "unknown" ? t("shop.stockUnknown") : t("uikit.outOfStock")}

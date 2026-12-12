@@ -2,4 +2,4 @@
 .page-btn { min-height: var(--touch-min); min-width: var(--touch-min); padding-inline: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-bg); font-size: var(--text-small); font-weight: 600; }
 .page-btn:hover:not(:disabled) { background: var(--color-surface); }
 .page-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-.page-num.current { background: var(--color-primary-cta); border-color: var(--color-primary-cta); color: var(--color-on-primary); }
+.page-num.current { background: var(--color-primary-cta); border-color: var(--color-primary-cta); color: var(--color-on-cta); }

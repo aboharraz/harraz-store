@@ -19,7 +19,7 @@
 .chip:hover { border-color: var(--color-blue-bright); }
 .chip-chevron { color: var(--color-text-muted); flex: none; }
 .chip-icon { width: var(--touch-min); padding: 0; justify-content: center; }
-.chip-active { background: var(--color-primary-cta); border-color: var(--color-primary-cta); color: var(--color-on-primary); }
+.chip-active { background: var(--color-primary-cta); border-color: var(--color-primary-cta); color: var(--color-on-cta); }
 .chip-select { position: relative; }
 .chip-select select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; appearance: none; border: none; font: inherit; }
 .chip-select select:focus-visible { outline: 2px solid var(--color-blue-bright); outline-offset: 2px; }

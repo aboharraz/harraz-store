@@ -107,7 +107,7 @@
   width: 100%; max-width: 560px;
 }
 .hero-cta { flex: 1 1 200px; min-height: 56px; border-radius: 999px; font-weight: 700; }
-.hero-actions .btn-primary { background: #00D1B2; color: #0F1114; border-color: #00D1B2; }
+.hero-actions .btn-primary { background: var(--color-cta); color: var(--color-on-cta); border-color: var(--color-cta-border); }
 .hero-actions .btn-secondary {
   background: #2A2F36; color: #F5F7FA; border: 1px solid rgba(245, 247, 250, 0.22);
 }

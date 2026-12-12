@@ -15,16 +15,17 @@ test("retail line prices at retail unit price", () => {
 });
 test("wholesale below MOQ is rejected and falls back to retail unit", () => {
   const p = getProduct("gan-charger-25w"); // moq 10
-  const r = priceLine(p, 3, "wholesale");
+  const r = priceLine(p, 3, "wholesale", true);
   assert.equal(r.ok, false); assert.equal(r.reason, "below_moq"); assert.equal(r.unitMinor, p.priceMinor);
 });
 test("wholesale at MOQ applies wholesale price; MOQ aggregates across lines", () => {
   const p = getProduct("tempered-glass-9h"); // moq 20
-  assert.equal(wholesaleEligible(p, 20), true);
+  assert.equal(wholesaleEligible(p, 20), false); // no wholesale account
+  assert.equal(wholesaleEligible(p, 20, true), true);
   const totals = cartTotals([
     { slug: p.slug, product: p, qty: 12, mode: "wholesale" },
     { slug: p.slug, product: p, qty: 8, mode: "wholesale" },
-  ]);
+  ], true);
   assert.equal(totals.hasProblems, false);
   assert.equal(totals.subtotalMinor, p.wholesalePriceMinor * 20);
 });
@@ -47,7 +48,7 @@ test("dual pricing: threshold is PER PRODUCT — 29 of A + 29 of B unlocks nothi
 });
 test("dual pricing: same product reaching ITS OWN threshold unlocks its wholesale price", () => {
   const a = { ...getProduct("gan-charger-25w"), moq: 30 };
-  const totals = cartTotals([{ slug: a.slug, product: a, qty: 30, mode: "retail" }]);
+  const totals = cartTotals([{ slug: a.slug, product: a, qty: 30, mode: "retail" }], true);
   assert.equal(totals.lines[0].appliedMode, "wholesale");
   assert.equal(totals.lines[0].wholesaleUnlocked, true);
   assert.equal(totals.lines[0].unitMinor, a.wholesalePriceMinor);
@@ -60,7 +61,7 @@ test("dual pricing: split lines of the SAME product aggregate toward its thresho
   const totals = cartTotals([
     { slug: a.slug, product: a, qty: 15, mode: "retail" },
     { slug: a.slug, product: a, qty: 15, mode: "wholesale" },
-  ]);
+  ], true);
   assert.equal(totals.hasProblems, false);
   assert.ok(totals.lines.every((l) => l.appliedMode === "wholesale"));
   assert.equal(totals.subtotalMinor, a.wholesalePriceMinor * 30);
@@ -72,7 +73,7 @@ test("dual pricing: thresholds are read from each product's data — different p
   const totals = cartTotals([
     { slug: low.slug, product: low, qty: low.moq, mode: "retail" },
     { slug: high.slug, product: high, qty: low.moq, mode: "retail" },
-  ]);
+  ], true);
   assert.equal(totals.lines[0].appliedMode, "wholesale"); // reached its own 5
   assert.equal(totals.lines[1].appliedMode, "retail");    // same qty, below its own 20
 });

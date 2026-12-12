@@ -7,7 +7,7 @@ import { depositConfig } from "../../config/checkout.config.ts";
 // Static information pages (FE-42): copy is mode-aware and states only
 // what the store actually does. Known facts: WhatsApp 201043374349,
 // Vodafone Cash 01043374349, InstaPay 01068454058, 50% deposit including
-// shipping, wholesale by quantity alone per product MOQ. Policy gaps the
+// shipping, wholesale account + per-product MOQ (2026-12-12). Policy gaps the
 // owner has not published (return window, warranty terms, legal entity)
 // are marked as such — nothing is invented.
 const KEYS: Record<string, string> = { "/about": "pages.about", "/contact": "pages.contact", "/faq": "pages.faq", "/shipping": "pages.shipping", "/returns-warranty": "pages.returnsWarranty", "/privacy": "pages.privacy", "/terms": "pages.terms" };
@@ -47,11 +47,11 @@ function bodyFor(pathname: string, demo: boolean): { ar: string[]; en: string[] 
         "Cart, wishlist and language are stored on your device (localStorage). Only the order number and status are kept in the browser session — your full personal details are not stored there.",
         "We do not sell your data. For data questions, message WhatsApp 201043374349. The full legal privacy policy is published by the store owner."] };
     case "/terms": return {
-      ar: ["الأسعار بالجنيه المصري. سعر الجملة يُطبق بكمية المنتج الواحد عند بلوغ حده الأدنى فقط.",
+      ar: ["الأسعار بالجنيه المصري. أسعار الجملة متاحة فقط لحسابات تجار الجملة المسجلة، وتُطبق عند بلوغ كمية المنتج الواحد حدّه الأدنى (30 قطعة).",
         depositAr,
         demo ? "الأسعار المعروضة حاليًا بيانات تجريبية للعرض فقط." : "الإجمالي النهائي شاملًا الشحن يؤكده نظام المتجر عند تسجيل الطلب.",
         "الشروط والأحكام القانونية الكاملة ينشرها مالك المتجر."],
-      en: ["Prices are in Egyptian pounds. The wholesale price applies by a single product's quantity reaching its own minimum only.",
+      en: ["Prices are in Egyptian pounds. Wholesale prices are available only to registered wholesale accounts and apply when a single product's quantity reaches its minimum (30 pieces).",
         depositEn,
         demo ? "Prices currently shown are synthetic demonstration data." : "The final total including shipping is confirmed by the store system when the order is placed.",
         "The full legal Terms & Conditions are published by the store owner."] };

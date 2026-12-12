@@ -2,6 +2,7 @@ import { useNavigate } from "react-router-dom";
 import { useLocale } from "../../context/LocaleContext.tsx";
 import { useCatalogState } from "../../context/CatalogContext.tsx";
 import { useShop } from "../../context/ShopContext.tsx";
+import { useAuth } from "../../context/AuthContext.tsx";
 import { getProduct, getCategory, loc } from "../../data/catalog.ts";
 import type { Product } from "../../data/catalog.ts";
 import { EmptyState } from "../../components/ui/States.tsx";
@@ -13,6 +14,7 @@ export function ComparePage() {
   useCatalogState(); // re-render when the async catalog (API/demo fixture) arrives
   const navigate = useNavigate();
   const { compare, toggleCompare } = useShop();
+  const { isWholesale } = useAuth();
   const items = compare.map(getProduct).filter((p): p is Product => Boolean(p));
   if (items.length === 0) return (
     <section className="container page-shell"><h1>{t("shop.compareTitle")}</h1>
@@ -20,7 +22,7 @@ export function ComparePage() {
   const stockLabel = (s: string) => (s === "in_stock" ? t("uikit.inStock") : s === "low" ? t("uikit.lowStock") : s === "unknown" ? t("shop.stockUnknown") : t("uikit.outOfStock"));
   const rows: { label: string; get: (p: Product) => string | number }[] = [
     { label: t("shop.price"), get: (p) => formatEGP(p.priceMinor, locale) },
-    { label: t("shop.wholesaleFrom"), get: (p) => formatEGP(p.wholesalePriceMinor, locale) },
+    { label: t("shop.wholesaleFrom"), get: (p) => isWholesale && p.wholesalePriceMinor != null ? formatEGP(p.wholesalePriceMinor, locale) : t("shop.wholesaleRegisterInvite") },
     { label: t("shop.moq").replace("{n}", ""), get: (p) => p.moq },
     { label: t("shop.brand"), get: (p) => p.brand },
     { label: t("shop.categories"), get: (p) => getCategory(p.category)?.name[loc(locale)] ?? "" },

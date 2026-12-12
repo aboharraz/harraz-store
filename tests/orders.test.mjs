@@ -85,7 +85,7 @@ test("deposit channels are paired with their OWN numbers — never merged or swa
 test("deposit applies to the wholesale total as well", () => {
   const p = getProduct("gan-charger-25w");
   const qty = Math.max(p.moq, 1);
-  const r = buildOrder({ lines: [{ slug: p.slug, qty, mode: "wholesale" }], customer, method: "whatsapp", random: rng });
+  const r = buildOrder({ lines: [{ slug: p.slug, qty, mode: "wholesale" }], customer, method: "whatsapp", random: rng, isWholesaleAccount: true });
   assert.equal(r.ok, true, JSON.stringify(r));
   assert.equal(r.order.totalMinor, p.wholesalePriceMinor * qty);
   assert.equal(r.order.depositMinor, Math.ceil(r.order.totalMinor / 2));
@@ -95,7 +95,7 @@ test("deposit applies to the wholesale total as well", () => {
 test("deposit/checkout totals stay consistent when split lines of one product unlock wholesale", () => {
   const p = getProduct("tempered-glass-9h"); // moq 20, wholesale 7000
   // 12 retail + 8 wholesale lines of the SAME product = 20 = its own MOQ.
-  const r = buildOrder({ lines: [{ slug: p.slug, qty: 12, mode: "retail" }, { slug: p.slug, qty: 8, mode: "wholesale" }], customer, method: "whatsapp", random: rng });
+  const r = buildOrder({ lines: [{ slug: p.slug, qty: 12, mode: "retail" }, { slug: p.slug, qty: 8, mode: "wholesale" }], customer, method: "whatsapp", random: rng, isWholesaleAccount: true });
   assert.equal(r.ok, true, JSON.stringify(r));
   assert.equal(r.order.totalMinor, p.wholesalePriceMinor * 20);
   assert.ok(r.order.lines.every((l) => l.unitMinor === p.wholesalePriceMinor));

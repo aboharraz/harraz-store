@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type * as React from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useLocale } from "../../context/LocaleContext.tsx";
+import { useAuth } from "../../context/AuthContext.tsx";
 import { useCatalogState } from "../../context/CatalogContext.tsx";
 import { useShop } from "../../context/ShopContext.tsx";
 import { getProduct, GOVERNORATES, loc } from "../../data/catalog.ts";
@@ -46,6 +47,7 @@ function storeAttempt(record: { key: string; identityHash: string } | null) {
 }
 
 export function CheckoutPage() {
+  const { isWholesale } = useAuth();
   const { t, locale } = useLocale();
   useCatalogState(); // re-render when the async catalog (API/demo fixture) arrives
   const shop = useShop();
@@ -117,7 +119,7 @@ export function CheckoutPage() {
 
   const lines = shop.cart.map((l) => ({ ...l, product: getProduct(l.slug) })).filter((l): l is typeof l & { product: NonNullable<typeof l.product> } => Boolean(l.product));
   const unavailable = shop.cart.filter((l) => !getProduct(l.slug));
-  const totals = cartTotals(lines);
+  const totals = cartTotals(lines, isWholesale);
   if (lines.length === 0 && unavailable.length === 0) return (
     <section className="container page-shell"><h1>{t("pages.checkout")}</h1>
       <EmptyState title={t("shop.cartEmpty")} body={t("shop.cartEmptyBody")} actionLabel={t("shop.continueShopping")} onAction={() => navigate("/shop")} /></section>);
@@ -177,7 +179,7 @@ export function CheckoutPage() {
         const result = createOrderIdempotent({
           lines: shop.cart,
           customer: { name: form.name, phone, governorate: form.gov, address: form.address, notes: form.notes },
-          method, attemptKey: attempt.key,
+          method, attemptKey: attempt.key, isWholesaleAccount: isWholesale,
         });
         if (!result.ok) {
           setOrderError(result.errors.some((x) => x.includes("stock") || x.includes("qty") || x.includes("product")) ? t("shop.orderErrorStock") : t("shop.orderErrorGeneric"));

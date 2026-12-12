@@ -35,6 +35,10 @@ class User(AbstractUser):
         default=False,
         help_text="Set only through an authorized wholesale approval action.",
     )
+    # Wholesale registration contact details (2026-12-12). Blank for
+    # retail accounts; phone is required by the wholesale register API.
+    phone = models.CharField(max_length=20, blank=True, default="")
+    business_name = models.CharField(max_length=200, blank=True, default="")
     updated_at = models.DateTimeField(auto_now=True)
 
     USERNAME_FIELD = "email"
@@ -69,6 +73,19 @@ class User(AbstractUser):
     @property
     def is_administrator(self) -> bool:
         return self.role == Role.ADMINISTRATOR
+
+    @property
+    def is_wholesale(self) -> bool:
+        """Wholesale account = wholesale role AND approved flag.
+
+        Since 2026-12-12 open wholesale registration sets both at
+        signup (no admin approval); the pair remains the single
+        account-type signal every price gate checks.
+        """
+        return (
+            self.role == Role.WHOLESALE_CUSTOMER
+            and self.is_wholesale_approved
+        )
 
     @property
     def is_staff_role(self) -> bool:

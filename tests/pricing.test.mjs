@@ -30,13 +30,17 @@ test("catalog expansion: 60–80 demo SKUs, unique slugs and DEMO- SKUs", () => 
   }
 });
 
-test("quantity ABOVE MOQ prices wholesale (priceLine + cart)", () => {
+test("wholesale account ABOVE MOQ prices wholesale; guest/retail at MOQ stays retail (2026-12-12)", () => {
   const p = getProduct("tempered-glass-9h"); // moq 20
-  const r = priceLine(p, 25, "wholesale");
+  const guest = priceLine(p, 25, "wholesale");
+  assert.equal(guest.ok, false); assert.equal(guest.unitMinor, p.priceMinor);
+  const r = priceLine(p, 25, "wholesale", true);
   assert.equal(r.ok, true); assert.equal(r.unitMinor, p.wholesalePriceMinor);
   assert.equal(r.totalMinor, p.wholesalePriceMinor * 25);
-  const t = cartTotals([{ slug: p.slug, product: p, qty: 21, mode: "retail" }]);
+  const t = cartTotals([{ slug: p.slug, product: p, qty: 21, mode: "retail" }], true);
   assert.equal(t.lines[0].appliedMode, "wholesale");
+  const retail = cartTotals([{ slug: p.slug, product: p, qty: 21, mode: "retail" }]);
+  assert.equal(retail.lines[0].appliedMode, "retail");
 });
 
 test("stock clamping & exhaustion: over-stock and zero-stock are rejected at order build", () => {
@@ -94,7 +98,7 @@ test("discount precedence as implemented: compareAt counts ONLY when it exceeds 
 
 test("wholesale savings are measured against the compareAt baseline (documented precedence)", () => {
   const p = getProduct("powerbank-10000"); // compareAt 99900, price 89900, wholesale 68000, moq 5
-  const t = cartTotals([{ slug: p.slug, product: p, qty: 5, mode: "wholesale" }]);
+  const t = cartTotals([{ slug: p.slug, product: p, qty: 5, mode: "wholesale" }], true);
   assert.equal(t.lines[0].appliedMode, "wholesale");
   assert.equal(t.subtotalMinor, 68000 * 5);
   assert.equal(t.compareTotalMinor, 99900 * 5);
@@ -103,7 +107,7 @@ test("wholesale savings are measured against the compareAt baseline (documented 
 
 test("a wholesale-intent line below its product MOQ is flagged, priced retail", () => {
   const p = getProduct("gan-charger-25w");
-  const t = cartTotals([{ slug: p.slug, product: p, qty: 2, mode: "wholesale" }]);
+  const t = cartTotals([{ slug: p.slug, product: p, qty: 2, mode: "wholesale" }], true);
   assert.equal(t.hasProblems, true);
   assert.equal(t.lines[0].ok, false);
   assert.equal(t.lines[0].appliedMode, "retail");

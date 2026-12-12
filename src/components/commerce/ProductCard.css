@@ -69,7 +69,7 @@
 /* Floating cyan + quick-add overlapping the media corner (After reference) */
 .product-card-quickadd { position: absolute; inset-block-end: -18px; inset-inline-end: var(--space-3);
   width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center;
-  background: var(--color-primary-cta); color: var(--color-on-primary);
+  background: var(--color-primary-cta); color: var(--color-on-cta);
   border: 3px solid var(--color-surface); box-shadow: var(--shadow-raised), var(--shadow-glow); z-index: 2; }
 .product-card-quickadd:hover:not(:disabled) { background: var(--color-primary-hover); }
 .product-card-quickadd:disabled { opacity: 0.4; cursor: not-allowed; }

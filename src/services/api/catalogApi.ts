@@ -12,12 +12,12 @@ import type { Category, Product, StockStatus } from "../../data/catalog.ts";
 interface ApiCategory { id: number; name: string; name_ar: string; slug: string; description?: string; is_active: boolean }
 interface ApiImage { id: number; image: string; alt_text: string; sort_order: number }
 interface ApiSpec { key: string; value: string }
-interface ApiVariant { id: number; sku: string; name: string; price: string; wholesale_price: string | null }
+interface ApiVariant { id: number; sku: string; name: string; price: string; wholesale_price?: string | null }
 interface ApiProduct {
   id: number; name: string; name_ar: string; slug: string; sku: string;
   category: number; category_slug: string; brand: number | null; brand_name: string | null;
   description: string; base_price: string; compare_at_price: string | null;
-  wholesale_price: string | null; min_wholesale_qty: number; status: string;
+  wholesale_price?: string | null; min_wholesale_qty: number; // absent for anon/retail (2026-12-12) status: string;
   is_featured: boolean; variants: ApiVariant[]; images: ApiImage[]; specifications: ApiSpec[];
   // Optional availability contract (used only when present):
   stock_status?: string | null; availability?: string | null;
@@ -53,7 +53,9 @@ export function mapAvailability(p: ApiProduct): { stockStatus: StockStatus; stoc
 
 export function mapApiProduct(p: ApiProduct): Product {
   const priceMinor = minor(p.base_price) ?? 0;
-  const wholesaleMinor = minor(p.wholesale_price) ?? priceMinor;
+  // Wholesale price is present ONLY for wholesale accounts; absent =
+  // null (never fall back to retail, never invent a wholesale price).
+  const wholesaleMinor = minor(p.wholesale_price);
   const images = [...(p.images ?? [])].sort((a, b) => a.sort_order - b.sort_order).map((i) => i.image).filter(Boolean);
   const { stockStatus, stockCap } = mapAvailability(p);
   return {
@@ -90,7 +92,7 @@ export function mapApiCategory(c: ApiCategory): Category {
 // this PUBLIC, anonymous data (anon throttle protection). The snapshot
 // is schema-validated and its timestamp clamped (FE-32): a tampered or
 // future-dated snapshot is discarded, never trusted.
-const CACHE_KEY = "harraz.apiCatalog.v2";
+const CACHE_KEY = "harraz.apiCatalog.v3"; // v3: pre-gating snapshots may hold wholesale prices — never read them
 const CACHE_TTL_MS = 5 * 60 * 1000;
 let inflight: Promise<{ products: Product[]; categories: Category[] }> | null = null;
 
@@ -104,7 +106,7 @@ function validSnapshot(raw: string): { products: Product[]; categories: Category
       if (!x || typeof x !== "object") return false;
       const p = x as Record<string, unknown>;
       return typeof p.slug === "string" && typeof p.priceMinor === "number" && Number.isFinite(p.priceMinor)
-        && typeof p.wholesalePriceMinor === "number" && (p.stockCap === null || typeof p.stockCap === "number")
+        && (p.wholesalePriceMinor === null || typeof p.wholesalePriceMinor === "number") && (p.stockCap === null || typeof p.stockCap === "number")
         && typeof p.name === "object" && p.name !== null;
     };
     const okCategory = (x: unknown): boolean => {
@@ -135,7 +137,11 @@ export function loadCatalogFromApi(force = false): Promise<{ products: Product[]
       products: apiProducts.map(mapApiProduct),
       categories: (catList ?? []).filter((c) => c.is_active !== false).map(mapApiCategory),
     };
-    try { window.sessionStorage.setItem(CACHE_KEY, JSON.stringify({ at: Date.now(), ...data })); } catch { /* ignore */ }
+    // Never persist wholesale prices to web storage: a catalog that
+    // carries any (wholesale session) is memory-only.
+    if (!data.products.some((p) => p.wholesalePriceMinor != null)) {
+      try { window.sessionStorage.setItem(CACHE_KEY, JSON.stringify({ at: Date.now(), ...data })); } catch { /* ignore */ }
+    }
     return data;
   })().finally(() => { inflight = null; });
   return inflight;

@@ -51,25 +51,26 @@ def test_retail_price_resolution_below_moq(product, customer):
     assert price == Decimal("200.00") and wholesale is False
 
 
-def test_quantity_alone_unlocks_wholesale_for_any_customer(product, customer, make_user):
-    """OWNER RULE (final, 2026-12-07 22:20): quantity alone unlocks
-    wholesale pricing — account status is irrelevant to eligibility.
-    These tests replace the pre-22:20 gate tests, which encoded the
-    superseded approved-account requirement."""
+def test_wholesale_requires_wholesale_account_and_moq(product, customer, make_user):
+    """OWNER RULE (2026-12-12, superseding 2026-12-07 quantity-alone):
+    wholesale pricing needs a wholesale account AND quantity >= MOQ."""
     from apps.accounts.models import Role
 
-    # Regular retail customer AT/ABOVE MOQ -> wholesale.
+    # Regular retail customer AT/ABOVE MOQ -> retail.
     price, wholesale = resolve_unit_price(user=customer, product=product, quantity=10)
-    assert price == Decimal("150.00") and wholesale is True
-    # Guest (no user at all) at MOQ -> wholesale.
+    assert price == Decimal("200.00") and wholesale is False
+    # Guest at MOQ -> retail.
     price, wholesale = resolve_unit_price(user=None, product=product, quantity=5)
-    assert price == Decimal("150.00") and wholesale is True
-    # Unapproved wholesale-role account at MOQ -> wholesale (no gate).
+    assert price == Decimal("200.00") and wholesale is False
+    # Unapproved wholesale-role account at MOQ -> retail.
     unapproved = make_user(role=Role.WHOLESALE_CUSTOMER, is_wholesale_approved=False)
     price, wholesale = resolve_unit_price(user=unapproved, product=product, quantity=10)
-    assert price == Decimal("150.00") and wholesale is True
-    # Approved wholesale customer below MOQ -> retail (threshold rules).
+    assert price == Decimal("200.00") and wholesale is False
+    # Approved wholesale customer at/above MOQ -> wholesale.
     approved = make_user(role=Role.WHOLESALE_CUSTOMER, is_wholesale_approved=True)
+    price, wholesale = resolve_unit_price(user=approved, product=product, quantity=10)
+    assert price == Decimal("150.00") and wholesale is True
+    # Approved wholesale customer below MOQ -> retail.
     price, wholesale = resolve_unit_price(user=approved, product=product, quantity=2)
     assert price == Decimal("200.00") and wholesale is False
 

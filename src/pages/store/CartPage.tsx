@@ -2,6 +2,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useLocale } from "../../context/LocaleContext.tsx";
 import { useCatalogState } from "../../context/CatalogContext.tsx";
 import { useShop } from "../../context/ShopContext.tsx";
+import { useAuth } from "../../context/AuthContext.tsx";
 import { getProduct, loc } from "../../data/catalog.ts";
 import { cartTotals } from "../../domain/pricing/pricing.ts";
 import { QuantitySelector } from "../../components/ui/QuantitySelector.tsx";
@@ -18,7 +19,8 @@ export function CartPage() {
   const navigate = useNavigate();
   const lines = shop.cart.map((l) => ({ ...l, product: getProduct(l.slug) })).filter((l): l is typeof l & { product: NonNullable<typeof l.product> } => Boolean(l.product));
   const unavailable = shop.cart.filter((l) => !getProduct(l.slug));
-  const totals = cartTotals(lines);
+  const { isWholesale } = useAuth();
+  const totals = cartTotals(lines, isWholesale);
   if (lines.length === 0 && unavailable.length === 0) return (
     <section className="container page-shell"><h1>{t("pages.cart")}</h1>
       <EmptyState title={t("shop.cartEmpty")} body={t("shop.cartEmptyBody")} actionLabel={t("shop.continueShopping")} onAction={() => navigate("/shop")} /></section>);

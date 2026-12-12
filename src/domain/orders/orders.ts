@@ -95,6 +95,8 @@ export function buildOrder(input: {
   /** Per-attempt idempotency key (FE-18); dedupe is by attempt, never by content. */
   attemptKey?: string;
   compareTotalMinor?: number;
+  /** Wholesale pricing only for a verified wholesale account (2026-12-12). */
+  isWholesaleAccount?: boolean;
 }): BuildResult {
   const errors: string[] = [];
   const { customer } = input;
@@ -125,7 +127,7 @@ export function buildOrder(input: {
   if (errors.length) return { ok: false, errors };
 
   // Re-price EVERYTHING from the catalog — cart input carries no prices.
-  const totals = cartTotals(resolved);
+  const totals = cartTotals(resolved, input.isWholesaleAccount === true);
   const shippingMinor = input.shippingMinor ?? null;
   const totalMinor = totals.subtotalMinor + (shippingMinor ?? 0);
   const warnings: string[] = totals.hasProblems ? ["below_moq_priced_retail"] : [];

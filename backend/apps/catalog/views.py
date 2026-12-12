@@ -1,12 +1,26 @@
-from rest_framework import viewsets
+from django.db import transaction
+from django.shortcuts import get_object_or_404
+from rest_framework import status, viewsets
+from rest_framework.decorators import action
+from rest_framework.exceptions import ValidationError
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 
 from apps.accounts.permissions import IsStaffRole
+from apps.audit.services import record_audit
 
-from .models import Brand, Category, Product, ProductStatus, UsedIPhone
+from .models import (
+    Brand, Category, Product, ProductStatus, ProductVariant,
+    Specification, UsedIPhone,
+)
 from .serializers import (
-    BrandSerializer, CategorySerializer, ProductSerializer,
-    ProductWriteSerializer, UsedIPhoneSerializer, UsedIPhoneWriteSerializer,
+    BrandSerializer, CategorySerializer, ProductImageSerializer,
+    ProductImageWriteSerializer, ProductSerializer,
+    ProductVariantSerializer, ProductVariantWriteSerializer,
+    ProductWriteSerializer, SpecificationWriteSerializer,
+    UsedIPhoneSerializer, UsedIPhoneWriteSerializer,
 )
 
 
@@ -35,6 +49,8 @@ class BrandViewSet(viewsets.ModelViewSet):
 
 class ProductViewSet(viewsets.ModelViewSet):
     permission_classes = [StaffWriteOrPublicRead]
+    # Used only by ScopedRateThrottle on the attach actions below.
+    throttle_scope = "catalog_upload"
 
     def get_queryset(self):
         qs = (
@@ -69,6 +85,141 @@ class ProductViewSet(viewsets.ModelViewSet):
         if self.action in ("create", "update", "partial_update"):
             return ProductWriteSerializer
         return ProductSerializer
+
+    # -- Staff attach endpoints (images / variants / specifications) --
+    # Addressable by product id (detail routes) or by SKU
+    # (by-sku/<sku>/... routes) so bulk importers never need a lookup
+    # round-trip per product. Staff role only; scoped throttle sized
+    # for a full-catalog image import.
+    def _attach_product(self, sku=None):
+        if sku:
+            return get_object_or_404(Product, sku=sku)
+        return get_object_or_404(Product, pk=self.kwargs.get("pk"))
+
+    def _attach_images(self, request, sku=None):
+        product = self._attach_product(sku)
+        files = request.FILES.getlist("image")
+        if not files:
+            raise ValidationError(
+                {"image": "At least one image file is required."})
+        try:
+            sort_order = int(request.data.get("sort_order", 0))
+        except (TypeError, ValueError):
+            raise ValidationError(
+                {"sort_order": "sort_order must be an integer."}) from None
+        if sort_order < 0:
+            raise ValidationError(
+                {"sort_order": "sort_order must be >= 0."})
+        replace = str(request.data.get("replace", "")).lower() in (
+            "1", "true", "yes")
+        alt_text = request.data.get("alt_text", "")
+        # Validate every file before writing anything (all-or-nothing).
+        serializers_ = []
+        for offset, uploaded in enumerate(files):
+            serializer = ProductImageWriteSerializer(data={
+                "image": uploaded,
+                "alt_text": alt_text,
+                "sort_order": sort_order + offset,
+            })
+            serializer.is_valid(raise_exception=True)
+            serializers_.append(serializer)
+        created = []
+        with transaction.atomic():
+            if replace:
+                stale = product.images.filter(
+                    sort_order__gte=sort_order,
+                    sort_order__lt=sort_order + len(files))
+                for image in stale:
+                    image.image.delete(save=False)
+                stale.delete()
+            for serializer in serializers_:
+                created.append(serializer.save(product=product))
+            record_audit(actor=request.user, action="CATALOG_IMAGES_ATTACHED",
+                         target_type="Product", target_id=product.pk,
+                         metadata={"count": len(created),
+                                   "sku": product.sku})
+        return Response(
+            ProductImageSerializer(
+                created, many=True, context={"request": request}).data,
+            status=status.HTTP_201_CREATED)
+
+    def _attach_variant(self, request, sku=None):
+        product = self._attach_product(sku)
+        serializer = ProductVariantWriteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        with transaction.atomic():
+            variant = serializer.save(product=product)
+            record_audit(actor=request.user,
+                         action="CATALOG_VARIANT_ATTACHED",
+                         target_type="Product", target_id=product.pk,
+                         metadata={"variant_sku": variant.sku,
+                                   "sku": product.sku})
+        return Response(
+            ProductVariantSerializer(
+                variant, context={"request": request}).data,
+            status=status.HTTP_201_CREATED)
+
+    def _attach_specification(self, request, sku=None):
+        product = self._attach_product(sku)
+        serializer = SpecificationWriteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        with transaction.atomic():
+            spec, created = Specification.objects.update_or_create(
+                product=product, key=serializer.validated_data["key"],
+                defaults={"value": serializer.validated_data["value"]})
+            record_audit(actor=request.user,
+                         action="CATALOG_SPECIFICATION_ATTACHED",
+                         target_type="Product", target_id=product.pk,
+                         metadata={"key": spec.key, "sku": product.sku})
+        return Response(
+            SpecificationWriteSerializer(spec).data,
+            status=(status.HTTP_201_CREATED if created
+                    else status.HTTP_200_OK))
+
+    @action(detail=True, methods=["post"], url_path="images",
+            permission_classes=[IsStaffRole],
+            parser_classes=[MultiPartParser, FormParser],
+            throttle_classes=[ScopedRateThrottle])
+    def attach_images(self, request, pk=None):
+        return self._attach_images(request)
+
+    @action(detail=False, methods=["post"],
+            url_path=r"by-sku/(?P<sku>[^/.]+)/images",
+            permission_classes=[IsStaffRole],
+            parser_classes=[MultiPartParser, FormParser],
+            throttle_classes=[ScopedRateThrottle])
+    def attach_images_by_sku(self, request, sku=None):
+        return self._attach_images(request, sku=sku)
+
+    @action(detail=True, methods=["post"], url_path="variants",
+            permission_classes=[IsStaffRole],
+            parser_classes=[JSONParser, FormParser, MultiPartParser],
+            throttle_classes=[ScopedRateThrottle])
+    def attach_variant(self, request, pk=None):
+        return self._attach_variant(request)
+
+    @action(detail=False, methods=["post"],
+            url_path=r"by-sku/(?P<sku>[^/.]+)/variants",
+            permission_classes=[IsStaffRole],
+            parser_classes=[JSONParser, FormParser, MultiPartParser],
+            throttle_classes=[ScopedRateThrottle])
+    def attach_variant_by_sku(self, request, sku=None):
+        return self._attach_variant(request, sku=sku)
+
+    @action(detail=True, methods=["post"], url_path="specifications",
+            permission_classes=[IsStaffRole],
+            parser_classes=[JSONParser, FormParser, MultiPartParser],
+            throttle_classes=[ScopedRateThrottle])
+    def attach_specification(self, request, pk=None):
+        return self._attach_specification(request)
+
+    @action(detail=False, methods=["post"],
+            url_path=r"by-sku/(?P<sku>[^/.]+)/specifications",
+            permission_classes=[IsStaffRole],
+            parser_classes=[JSONParser, FormParser, MultiPartParser],
+            throttle_classes=[ScopedRateThrottle])
+    def attach_specification_by_sku(self, request, sku=None):
+        return self._attach_specification(request, sku=sku)
 
 
 class UsedIPhoneViewSet(viewsets.ModelViewSet):

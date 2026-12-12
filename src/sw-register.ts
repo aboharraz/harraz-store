@@ -48,7 +48,7 @@ function showUpdateToast(): void {
   const refresh = document.createElement("button");
   refresh.type = "button";
   refresh.textContent = ar ? "تحديث الآن" : "Refresh now";
-  refresh.style.cssText = "background:#00D1B2;color:#0F1114;border:0;border-radius:10px;padding:8px 14px;font:inherit;cursor:pointer";
+  refresh.style.cssText = "background:#4A2C1A;color:#F5F7FA;border:1px solid #A97A56;border-radius:10px;padding:8px 14px;font:inherit;cursor:pointer";
   refresh.addEventListener("click", () => window.location.reload());
   const later = document.createElement("button");
   later.type = "button";

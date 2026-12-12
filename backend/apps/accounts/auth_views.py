@@ -30,6 +30,7 @@ from .auth_serializers import (
     PasswordResetRequestSerializer,
     ProfileSerializer,
     RegisterSerializer,
+    WholesaleRegisterSerializer,
 )
 from .models import User
 from .tokens import email_verification_token
@@ -96,6 +97,68 @@ class LoginView(APIView):
             )
         login(request, user)  # rotates the session key
         record_audit(actor=user, action="LOGIN", target_type="User", target_id=user.pk)
+        if user.is_wholesale:
+            record_audit(actor=user, action="WHOLESALE_LOGIN",
+                         target_type="User", target_id=user.pk)
+        return Response(ProfileSerializer(user).data)
+
+
+class WholesaleRegisterView(APIView):
+    """Open wholesale registration (2026-12-12, no admin approval).
+
+    Creates the wholesale account, starts a session (key rotated by
+    login()), and audit-logs both events. Throttled by scope.
+    """
+
+    serializer_class = WholesaleRegisterSerializer
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "wholesale_register"
+
+    def post(self, request):
+        serializer = WholesaleRegisterSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = serializer.save()
+        record_audit(actor=user, action="WHOLESALE_ACCOUNT_REGISTERED",
+                     target_type="User", target_id=user.pk)
+        login(request, user)  # rotates the session key
+        record_audit(actor=user, action="WHOLESALE_LOGIN",
+                     target_type="User", target_id=user.pk)
+        return Response(
+            ProfileSerializer(user).data, status=status.HTTP_201_CREATED
+        )
+
+
+class WholesaleLoginView(APIView):
+    """Dedicated wholesale login. Valid retail credentials get the
+    same generic error as bad credentials — the response never
+    reveals an account's type."""
+
+    serializer_class = LoginSerializer
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "wholesale_login"
+
+    def post(self, request):
+        serializer = LoginSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        email = serializer.validated_data["email"].strip().lower()
+        user = authenticate(
+            request, username=email,
+            password=serializer.validated_data["password"],
+        )
+        if user is None or not user.is_active or not user.is_wholesale:
+            record_audit(action="WHOLESALE_LOGIN_FAILED",
+                         target_type="User",
+                         metadata={"email_domain": email.partition("@")[2]})
+            return Response(
+                {"error": {"code": "invalid_credentials",
+                           "message": "Invalid email or password.", "details": {}}},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        login(request, user)  # rotates the session key
+        record_audit(actor=user, action="WHOLESALE_LOGIN",
+                     target_type="User", target_id=user.pk)
         return Response(ProfileSerializer(user).data)
 
 

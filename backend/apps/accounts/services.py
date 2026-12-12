@@ -1,5 +1,13 @@
 """Server-side role and wholesale-approval operations.
 
+UPDATE 2026-12-12 (Ahmed, binding): wholesale registration is OPEN —
+register_wholesale_customer() below creates a wholesale account
+(role + approval flag together) with no admin approval, so wholesale
+prices are visible only to registered wholesale accounts and never
+public. approve_wholesale() remains for upgrading existing retail
+accounts. Open registration means anyone who registers can see
+wholesale prices; that is the owner's chosen trade-off.
+
 These are the ONLY supported paths for changing a user's role or
 wholesale status. Hardening (Security Correction Pass):
 
@@ -71,6 +79,31 @@ def approve_wholesale(*, actor: User, target: User) -> User:
     target.is_wholesale_approved = True
     target.save(update_fields=["role", "is_wholesale_approved", "updated_at"])
     return target
+
+
+@transaction.atomic
+def register_wholesale_customer(*, email, password, first_name,
+                                last_name="", phone="",
+                                business_name="") -> User:
+    """Open wholesale registration (2026-12-12): creates the account
+    AND establishes wholesale status in one transaction.
+
+    This and approve_wholesale() are the only two paths that set the
+    (WHOLESALE_CUSTOMER, is_wholesale_approved=True) pair. The plain
+    create_user() path still refuses both, so retail registration can
+    never mint a wholesale account by mass assignment. Email
+    uniqueness/password rules are enforced by the serializer +
+    manager full_clean before this is called; the DB unique
+    constraints are the final guard.
+    """
+    user = User.objects.create_user(
+        email=email, password=password, first_name=first_name,
+        last_name=last_name, phone=phone, business_name=business_name,
+    )
+    User.objects.filter(pk=user.pk).update(
+        role=Role.WHOLESALE_CUSTOMER, is_wholesale_approved=True)
+    user.refresh_from_db()
+    return user
 
 
 @transaction.atomic

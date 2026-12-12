@@ -49,7 +49,10 @@ export interface ApiUser {
   first_name: string;
   last_name: string;
   role: UserRole;
+  is_wholesale?: boolean;
   is_wholesale_approved: boolean;
+  phone?: string;
+  business_name?: string;
   email_verified?: boolean;
   date_joined?: string;
 }
@@ -66,6 +69,29 @@ export const register = (email: string, password: string, firstName: string): Pr
   apiFetch<ApiUser>("/auth/register/", {
     method: "POST",
     body: JSON.stringify({ email, password, first_name: firstName, last_name: "" }),
+  });
+
+export function isWholesaleUser(user: ApiUser | null | undefined): boolean {
+  return Boolean(user && (user.is_wholesale === true ||
+    (user.role === "WHOLESALE_CUSTOMER" && user.is_wholesale_approved)));
+}
+
+export interface WholesaleRegisterInput {
+  email: string; password: string; first_name: string;
+  last_name?: string; phone: string; business_name?: string;
+}
+
+/** Open wholesale registration (2026-12-12): no admin approval; the
+ *  backend creates the wholesale account and starts the session. */
+export const registerWholesale = (input: WholesaleRegisterInput): Promise<ApiUser> =>
+  apiFetch<ApiUser>("/auth/wholesale/register/", {
+    method: "POST", body: JSON.stringify(input),
+  });
+
+/** Dedicated wholesale login; retail credentials are rejected. */
+export const loginWholesale = (email: string, password: string): Promise<ApiUser> =>
+  apiFetch<ApiUser>("/auth/wholesale/login/", {
+    method: "POST", body: JSON.stringify({ email, password }),
   });
 
 export const logout = (): Promise<null> =>

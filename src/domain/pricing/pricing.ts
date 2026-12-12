@@ -11,49 +11,51 @@ export interface PricedLine {
 }
 // Centralised pricing (Spec: pricing integrity). All money in integer minor units.
 //
-// DUAL-PRICING RULE (owner decision, 2026-12-07):
-//  - Every product has a retail price and a wholesale price, plus its OWN
-//    minimum quantity (MOQ) configured per product — there is no universal
-//    threshold anywhere in this module.
-//  - The wholesale unit price applies ONLY when the total quantity of THAT
-//    SAME product reaches that product's MOQ. All lines of the same product
-//    (e.g. its variants, or lines added at different times) aggregate toward
-//    that product's MOQ. Quantities of DIFFERENT products NEVER combine.
-//  - Pricing is a function of the per-product total quantity only. A line's
-//    stored `mode` is the customer's purchase intent (used for labels and
-//    order snapshots); it never gates or grants a price by itself.
+// DUAL-PRICING RULE (owner decision, 2026-12-12, superseding 2026-12-07
+// quantity-alone): wholesale prices are NEVER public.
+//  - Wholesale applies ONLY to an authenticated wholesale account
+//    (isWholesaleAccount) AND when the total quantity of THAT SAME
+//    product reaches that product's own MOQ (30 for current intake).
+//    All lines of the same product aggregate; different products never
+//    combine. Guests/retail accounts always price retail.
+//  - The API omits wholesale_price entirely for non-wholesale users, so
+//    product.wholesalePriceMinor is null for them — display code must
+//    treat null as "not visible", never substitute the retail price.
+//  - A line's stored `mode` is purchase intent only; it never grants
+//    a price by itself.
 // Client-side values are display-only; the backend re-verifies server-side.
-export function unitPriceMinor(product: Product, mode: PriceMode): number {
-  return mode === "wholesale" ? product.wholesalePriceMinor : product.priceMinor;
+export function unitPriceMinor(product: Product, mode: PriceMode, isWholesaleAccount = false): number {
+  return mode === "wholesale" && isWholesaleAccount && product.wholesalePriceMinor != null
+    ? product.wholesalePriceMinor : product.priceMinor;
 }
-export function wholesaleEligible(product: Product, aggregatedQty: number): boolean {
-  return aggregatedQty >= product.moq;
+export function wholesaleEligible(product: Product, aggregatedQty: number, isWholesaleAccount = false): boolean {
+  return isWholesaleAccount && product.wholesalePriceMinor != null && aggregatedQty >= product.moq;
 }
 /** Pricing outcome for one product at a given TOTAL quantity of that product. */
-export function resolveProductPricing(product: Product, totalQtyOfProduct: number): { unlocked: boolean; appliedMode: PriceMode; unitMinor: number; remainingToUnlock: number } {
-  const unlocked = wholesaleEligible(product, totalQtyOfProduct);
+export function resolveProductPricing(product: Product, totalQtyOfProduct: number, isWholesaleAccount = false): { unlocked: boolean; appliedMode: PriceMode; unitMinor: number; remainingToUnlock: number } {
+  const unlocked = wholesaleEligible(product, totalQtyOfProduct, isWholesaleAccount);
   return {
     unlocked,
     appliedMode: unlocked ? "wholesale" : "retail",
-    unitMinor: unlocked ? product.wholesalePriceMinor : product.priceMinor,
+    unitMinor: unlocked && product.wholesalePriceMinor != null ? product.wholesalePriceMinor : product.priceMinor,
     remainingToUnlock: Math.max(0, product.moq - totalQtyOfProduct),
   };
 }
-export function priceLine(product: Product, qty: number, mode: PriceMode): { ok: boolean; reason: string | null; unitMinor: number; totalMinor: number } {
+export function priceLine(product: Product, qty: number, mode: PriceMode, isWholesaleAccount = false): { ok: boolean; reason: string | null; unitMinor: number; totalMinor: number } {
   // Single-line helper (no cart context): a wholesale-intent line is judged
   // on its own quantity. Cart pricing goes through cartTotals, which
   // aggregates every line of the same product first.
-  if (mode === "wholesale" && !wholesaleEligible(product, qty)) {
+  if (mode === "wholesale" && !wholesaleEligible(product, qty, isWholesaleAccount)) {
     return { ok: false, reason: "below_moq", unitMinor: product.priceMinor, totalMinor: product.priceMinor * qty };
   }
-  const unitMinor = unitPriceMinor(product, mode);
+  const unitMinor = unitPriceMinor(product, mode, isWholesaleAccount);
   return { ok: true, reason: null, unitMinor, totalMinor: unitMinor * qty };
 }
 export function discountPercent(product: Product): number {
   if (!product.compareAtMinor || product.compareAtMinor <= product.priceMinor) return 0;
   return Math.round((1 - product.priceMinor / product.compareAtMinor) * 100);
 }
-export function cartTotals(lines: { slug: string; product: Product; qty: number; mode: PriceMode }[]): { lines: PricedLine[]; subtotalMinor: number; compareTotalMinor: number; savingsMinor: number; hasProblems: boolean } {
+export function cartTotals(lines: { slug: string; product: Product; qty: number; mode: PriceMode }[], isWholesaleAccount = false): { lines: PricedLine[]; subtotalMinor: number; compareTotalMinor: number; savingsMinor: number; hasProblems: boolean } {
   // Aggregate the quantity per product across ALL of that product's lines
   // (any mode — modes are intent labels, and a product's variant lines are
   // separate lines of the same product). Different products are keyed
@@ -62,7 +64,7 @@ export function cartTotals(lines: { slug: string; product: Product; qty: number;
   for (const l of lines) aggregated.set(l.product.slug, (aggregated.get(l.product.slug) ?? 0) + l.qty);
   let subtotal = 0; let compareTotal = 0; const priced: PricedLine[] = lines.map((l) => {
     const totalQty = aggregated.get(l.product.slug) ?? l.qty;
-    const resolved = resolveProductPricing(l.product, totalQty);
+    const resolved = resolveProductPricing(l.product, totalQty, isWholesaleAccount);
     const lineTotal = resolved.unitMinor * l.qty;
     subtotal += lineTotal;
     // Baseline ("was") total: compareAt counts only when it actually

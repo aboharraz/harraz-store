@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { useLocale } from "../../context/LocaleContext.tsx";
 import { useCatalogState } from "../../context/CatalogContext.tsx";
 import { useShop } from "../../context/ShopContext.tsx";
+import { useAuth } from "../../context/AuthContext.tsx";
 import { useToast } from "../../components/feedback/Toast.tsx";
 import { getProduct, getCategory, productsInCategory, loc } from "../../data/catalog.ts";
 import { ImageGallery } from "../../components/ui/ImageGallery.jsx";
@@ -23,6 +24,7 @@ export function ProductDetailsPage() {
   useCatalogState(); // re-render when the async catalog (API/demo fixture) arrives
   const { t, locale } = useLocale();
   const shop = useShop();
+  const { isWholesale } = useAuth();
   const navigate = useNavigate();
   const toast = useToast();
   const product = slug ? getProduct(slug) : undefined;
@@ -38,7 +40,7 @@ export function ProductDetailsPage() {
   // Quantities of other products never count. The applied price is derived
   // from that total, never from a manual mode toggle.
   const cartQtyOfProduct = shop.cart.filter((l) => l.slug === product.slug).reduce((n, l) => n + l.qty, 0);
-  const pricing = resolveProductPricing(product, cartQtyOfProduct + qty);
+  const pricing = resolveProductPricing(product, cartQtyOfProduct + qty, isWholesale);
   const unit = pricing.unitMinor;
   const addMode: PriceMode = pricing.unlocked ? "wholesale" : "retail";
   const related = productsInCategory(product.category).filter((p) => p.slug !== slug).slice(0, 4);
@@ -96,16 +98,24 @@ export function ProductDetailsPage() {
               Organized as a titled info block (store-standard info column). */}
           <section className="info-block">
           <h2 className="info-block-title">{t("shop.pricingTitle")}</h2>
+          {isWholesale && product.wholesalePriceMinor != null ? (
           <div className="dual-prices">
             <p className="dual-price-row"><span>{t("shop.retail")}</span><strong className="ltr-isolate">{formatEGP(product.priceMinor, locale)}</strong></p>
             <p className="dual-price-row"><span>{t("shop.wholesaleMode")}</span><strong className="ltr-isolate">{formatEGP(product.wholesalePriceMinor, locale)}</strong></p>
             <p className="text-muted dual-price-note">{t("shop.wholesaleAtQty").replace("{n}", String(product.moq))}</p>
           </div>
+          ) : (
+          <div className="dual-prices">
+            <p className="dual-price-row"><span>{t("shop.retail")}</span><strong className="ltr-isolate">{formatEGP(product.priceMinor, locale)}</strong></p>
+            <p className="dual-price-note"><Link to="/wholesale/register">{t("shop.wholesaleRegisterInvite")}</Link>
+            {" · "}<Link to="/wholesale/login">{t("shop.wholesaleLoginTitle")}</Link></p>
+          </div>
+          )}
           {/* Live feedback as the quantity changes: pieces still needed of
               THIS product, or confirmation that wholesale is active. */}
-          {pricing.unlocked
+          {isWholesale && (pricing.unlocked
             ? <p className="moq-note ok" role="status">✓ {t("shop.moqOk").replace("{n}", String(product.moq))}</p>
-            : <p className="moq-note" role="status">{t("shop.piecesToUnlock").replace("{n}", String(pricing.remainingToUnlock))}{cartQtyOfProduct > 0 && <> {t("shop.countingCartQty").replace("{n}", String(cartQtyOfProduct))}</>}</p>}
+            : <p className="moq-note" role="status">{t("shop.piecesToUnlock").replace("{n}", String(pricing.remainingToUnlock))}{cartQtyOfProduct > 0 && <> {t("shop.countingCartQty").replace("{n}", String(cartQtyOfProduct))}</>}</p>)}
           </section>
           <QuantitySelector value={qty} onChange={setQty} min={1} max={product.stockCap == null ? 1000 : Math.max(1, product.stockCap - cartQtyOfProduct)} disabled={out}
             label={t("shop.qty")} decreaseLabel={t("uikit.qtyDecrease")} increaseLabel={t("uikit.qtyIncrease")} />

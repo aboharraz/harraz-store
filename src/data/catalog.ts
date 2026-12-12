@@ -23,7 +23,7 @@ export interface Category { slug: string; name: LocalizedText; image: string; bl
 export interface ProductSpec { k: LocalizedText; v: LocalizedText }
 export interface Product {
   slug: string; category: string; brand: string;
-  priceMinor: number; wholesalePriceMinor: number; moq: number;
+  priceMinor: number; /** null unless the API sent it — wholesale prices exist only for wholesale accounts (2026-12-12). */ wholesalePriceMinor: number | null; moq: number;
   stockStatus: StockStatus; /** null = quantity unknown (API mode without stock fields); never invent a cap. */ stockCap: number | null;
   compareAtMinor: number | null; featured: boolean; isNew: boolean;
   images: string[]; name: LocalizedText; description: LocalizedText; specs: ProductSpec[];

@@ -55,6 +55,33 @@ class ShippingRate(TimeStampedModel):
         return f"{self.governorate.name}: {self.fee} EGP"
 
 
+class DeliveryArea(TimeStampedModel):
+    """Per-area delivery fee inside a governorate (Al-Dahshan areas
+    for Dakahlia, owner-supplied 2026-12-13; origin حي شرق (الجيش),
+    Mansoura). When a governorate has active areas, checkout requires
+    picking one and the fee comes ONLY from this row server-side —
+    a client-supplied fee is never read. Areas are editable business
+    data (admin shipping page): fee edits / deactivation apply to new
+    orders only; placed orders keep their snapshot."""
+
+    governorate = models.ForeignKey(Governorate, on_delete=models.CASCADE,
+                                    related_name="delivery_areas")
+    name_ar = models.CharField(max_length=120)
+    fee = models.DecimalField(max_digits=10, decimal_places=2,
+                              validators=[MinValueValidator(Decimal("0"))])
+    is_active = models.BooleanField(default=True)
+    # Owner note shown in the admin editor, e.g. «سعر خاص» for
+    # Ahmed's نبروه override (15 instead of Dahshan's نبروة 120).
+    note = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        ordering = ["name_ar"]
+        unique_together = [("governorate", "name_ar")]
+
+    def __str__(self):
+        return f"{self.name_ar} ({self.governorate.name}): {self.fee} EGP"
+
+
 class ShipmentStatus(models.TextChoices):
     PENDING = "PENDING", "Pending"
     HANDED_TO_CARRIER = "HANDED_TO_CARRIER", "Handed to carrier"

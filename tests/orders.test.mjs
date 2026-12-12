@@ -126,7 +126,10 @@ test("WhatsApp message (en) has the full brief structure and correct amounts", (
   assert.ok(msg.includes(`Unit Price: ${formatEGP(p.priceMinor, "en")}`));
   assert.ok(msg.includes(`Item Total: ${formatEGP(p.priceMinor * 2, "en")}`));
   assert.ok(msg.includes(`Total: ${formatEGP(o.totalMinor, "en")}`));
-  assert.ok(msg.includes(`Required Deposit (50%): ${formatEGP(o.depositMinor, "en")}`));
+  // Shipping unknown in this fixture: deposit is labelled as being on
+  // the known total before shipping (Al-Dahshan areas, 2026-12-13).
+  assert.ok(msg.includes("Shipping fee to be confirmed on WhatsApp"));
+  assert.ok(msg.includes(`Required Deposit (50%) (on the known total, before shipping): ${formatEGP(o.depositMinor, "en")}`));
   assert.ok(msg.includes(`Remaining Balance: ${formatEGP(o.remainingMinor, "en")}`));
   assert.ok(msg.includes("Vodafone Cash to 01043374349"));
   assert.ok(msg.includes("InstaPay to 01068454058"));

@@ -3,10 +3,10 @@ from rest_framework.permissions import AllowAny
 
 from apps.accounts.permissions import IsOwnerOrAdministrator, IsStaffRole
 
-from .models import City, Governorate, Shipment, ShippingRate
+from .models import City, DeliveryArea, Governorate, Shipment, ShippingRate
 from .serializers import (
-    CitySerializer, GovernorateSerializer, ShipmentSerializer,
-    ShipmentUpdateSerializer, ShippingRateSerializer,
+    CitySerializer, DeliveryAreaSerializer, GovernorateSerializer,
+    ShipmentSerializer, ShipmentUpdateSerializer, ShippingRateSerializer,
 )
 
 
@@ -32,6 +32,31 @@ class CityViewSet(viewsets.ReadOnlyModelViewSet):
         qs = City.objects.filter(is_active=True)
         if self.request.query_params.get("governorate"):
             qs = qs.filter(governorate_id=self.request.query_params["governorate"])
+        return qs
+
+
+class DeliveryAreaViewSet(viewsets.ReadOnlyModelViewSet):
+    """Public delivery areas for a governorate (checkout selector).
+
+    GET /shipping/areas/?governorate=<id> — active areas only, with
+    the real fee shown to the customer before confirming. Editing is
+    staff-only through /admin/delivery-areas/."""
+
+    def get_throttles(self):
+        return []  # public reference data; see catalog note
+
+    serializer_class = DeliveryAreaSerializer
+    permission_classes = [AllowAny]
+    pagination_class = None
+
+    def get_queryset(self):
+        qs = DeliveryArea.objects.filter(
+            is_active=True, governorate__is_active=True)
+        governorate = self.request.query_params.get("governorate")
+        if governorate:
+            if not str(governorate).isdigit():
+                return qs.none()
+            qs = qs.filter(governorate_id=governorate)
         return qs
 
 

@@ -110,6 +110,14 @@ class Order(TimeStampedModel):
     phone = models.CharField(max_length=20, blank=True)
     governorate_name = models.CharField(max_length=80, blank=True)
     city_name = models.CharField(max_length=80, blank=True)
+    # Delivery-area snapshot (Al-Dahshan areas): name copied at
+    # checkout so later fee edits / deactivation / deletion of the
+    # area row never rewrite a placed order. FK is SET_NULL for the
+    # same reason; the name + shipping_fee are the record.
+    delivery_area = models.ForeignKey(
+        "shipping.DeliveryArea", null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="orders")
+    delivery_area_name = models.CharField(max_length=120, blank=True)
     street = models.CharField(max_length=200, blank=True)
     building = models.CharField(max_length=60, blank=True)
     apartment = models.CharField(max_length=60, blank=True)

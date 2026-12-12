@@ -13,7 +13,9 @@ import { resolveAttempt, parseAttemptRecord } from "../../domain/checkout/attemp
 import { normalizeEgyptianPhone } from "../../utils/phone.ts";
 import { WHATSAPP_NUMBER, depositPreview, fawryConfig } from "../../config/checkout.config.ts";
 import { apiEnabled, errorMessageKey, fieldErrors } from "../../services/api/client.ts";
-import { getGovernorates, getShippingRates, createAddress, syncServerCart, checkoutApi, guestCheckoutApi, storeOrderFromApi } from "../../services/api/ordersApi.ts";
+import { getGovernorates, getShippingRates, getDeliveryAreas, createAddress, syncServerCart, checkoutApi, guestCheckoutApi, storeOrderFromApi } from "../../services/api/ordersApi.ts";
+import { filterDeliveryAreas } from "../../domain/shipping/areas.ts";
+import type { DeliveryAreaOption } from "../../domain/shipping/areas.ts";
 import type { ApiGovernorate, ShippingRate } from "../../services/api/ordersApi.ts";
 import { Input } from "../../components/ui/Input.tsx";
 import { Select } from "../../components/ui/Select.tsx";
@@ -71,6 +73,15 @@ export function CheckoutPage() {
   const [apiGovs, setApiGovs] = useState<ApiGovernorate[] | null>(null);
   const [govError, setGovError] = useState(false);
   const [rates, setRates] = useState<ShippingRate[]>([]);
+  // Delivery areas (Al-Dahshan): loaded per governorate; a non-empty
+  // list (Dakahlia) makes the searchable area selector required and
+  // its fee part of the preview total/deposit before confirming.
+  const [areas, setAreas] = useState<DeliveryAreaOption[]>([]);
+  const [areasGovId, setAreasGovId] = useState<number | null>(null);
+  const [areasLoading, setAreasLoading] = useState(false);
+  const [areaError, setAreaError] = useState(false);
+  const [areaId, setAreaId] = useState("");
+  const [areaQuery, setAreaQuery] = useState("");
   // Event tracking: checkout_start once, only with items in the cart.
   useEffect(() => { if (shop.cart.length > 0) trackEvent("checkout_start"); }, []); // eslint-disable-line
   useEffect(() => {
@@ -82,6 +93,17 @@ export function CheckoutPage() {
     getShippingRates().then((r) => { if (!cancelled) setRates(r); }).catch(() => { /* estimate unavailable — labelled */ });
     return () => { cancelled = true; };
   }, []);
+  useEffect(() => {
+    if (!apiEnabled || !form.gov) return;
+    const govId = Number(form.gov);
+    let cancelled = false;
+    setAreasLoading(true);
+    getDeliveryAreas(govId)
+      .then((list) => { if (!cancelled) { setAreas(list); setAreasGovId(govId); } })
+      .catch(() => { if (!cancelled) { setAreas([]); setAreasGovId(govId); setAreaError(true); } })
+      .finally(() => { if (!cancelled) setAreasLoading(false); });
+    return () => { cancelled = true; };
+  }, [form.gov]);
 
   if (handoff) {
     const { order, url, message, previewTotalMinor } = handoff;
@@ -105,7 +127,7 @@ export function CheckoutPage() {
             .replace("{preview}", formatEGP(previewTotalMinor, locale))}</p>
         )}
         {order.shippingFeeKnown === false && (
-          <p className="moq-note" role="status">{t("shop.shippingFeeUnknown")}</p>
+          <p className="moq-note" role="status">{t("shop.shippingUnknownWhatsapp")} — {t("shop.depositKnownTotal")}</p>
         )}
         {order.guestLookupToken && (
           <p>{t("shop.guestLookupToken")}: <strong className="ltr-isolate">{order.guestLookupToken}</strong></p>
@@ -137,9 +159,17 @@ export function CheckoutPage() {
       <EmptyState title={t("shop.cartEmpty")} body={t("shop.cartEmptyBody")} actionLabel={t("shop.continueShopping")} onAction={() => navigate("/shop")} /></section>);
 
   const selectedGov = apiEnabled ? (apiGovs ?? []).find((g) => String(g.id) === form.gov) : undefined;
-  const shippingEstimate = apiEnabled && selectedGov
-    ? rates.find((r) => r.governorateId === selectedGov.id)?.feeMinor ?? null
-    : null;
+  const govAreas = selectedGov && areasGovId === selectedGov.id ? areas : [];
+  const hasAreas = govAreas.length > 0;
+  const selectedArea = hasAreas ? govAreas.find((a) => String(a.id) === areaId) : undefined;
+  const filteredAreas = filterDeliveryAreas(govAreas, areaQuery);
+  // Area fee wins (exact server row, preview); else governorate rate
+  // estimate; else unknown — labelled «رسوم الشحن تُؤكد على واتساب».
+  const shippingEstimate = selectedArea
+    ? selectedArea.feeMinor
+    : apiEnabled && selectedGov && !hasAreas
+      ? rates.find((r) => r.governorateId === selectedGov.id)?.feeMinor ?? null
+      : null;
   const preview = depositPreview(totals.subtotalMinor, shippingEstimate);
   const set = (k: string) => (e: { target: { value: string } }) =>
     setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -153,6 +183,8 @@ export function CheckoutPage() {
     if (!phone) errs.phone = t("shop.phoneError");
     if (!form.gov) errs.gov = t("shop.required");
     if (apiEnabled && form.gov && !selectedGov) errs.gov = t("shop.govLoadError");
+    if (hasAreas && !selectedArea) errs.area = t("shop.deliveryAreaRequired");
+    if (apiEnabled && selectedGov && areasLoading) errs.area = t("shop.deliveryAreaLoading");
     if (!form.address.trim()) errs.address = t("shop.required");
     if (unavailable.length) errs.cart = t("shop.unavailableLines");
     // Session state unknown (checking / network failure) with no
@@ -173,7 +205,8 @@ export function CheckoutPage() {
     const govName = apiEnabled ? (selectedGov?.name ?? "") : form.gov;
     const { record: attempt } = resolveAttempt(loadAttempt(), {
       lines: shop.cart, method, name: form.name, phone,
-      governorate: govName, address: form.address, notes: form.notes,
+      governorate: selectedArea ? `${govName} — ${selectedArea.nameAr}` : govName,
+      address: form.address, notes: form.notes,
     });
     storeAttempt(attempt);
     try {
@@ -190,6 +223,7 @@ export function CheckoutPage() {
         const apiOrder = await checkoutApi({
           idempotencyKey: attempt.key, addressId: address.id, notes: form.notes.trim(),
           paymentMethod: method === "whatsapp" ? "WHATSAPP_DEPOSIT" : "COD",
+          deliveryAreaId: selectedArea?.id ?? null,
         });
         order = storeOrderFromApi(apiOrder, method);
         order.attemptKey = attempt.key;
@@ -209,6 +243,7 @@ export function CheckoutPage() {
           recipientName: form.name.trim(),
           phone,
           governorateId: selectedGov.id,
+          deliveryAreaId: selectedArea?.id ?? null,
           address: form.address.trim(),
           notes: form.notes.trim(),
           items,
@@ -256,6 +291,7 @@ export function CheckoutPage() {
       const fe = fieldErrors(err);
       const fieldMap: Record<string, string> = {
         recipient_name: "name", phone: "phone", governorate_id: "gov",
+        delivery_area_id: "area",
         governorate: "gov", address: "address", street: "address", notes: "notes",
       };
       const mapped: Record<string, string> = {};
@@ -293,7 +329,8 @@ export function CheckoutPage() {
             <legend>{t("shop.deliveryInfo")}</legend>
             {apiEnabled ? (
               <>
-                <Select id="co-gov" label={t("shop.gov")} required value={form.gov} onChange={set("gov")} error={errors.gov} disabled={apiGovs === null}>
+                <Select id="co-gov" label={t("shop.gov")} required value={form.gov} error={errors.gov} disabled={apiGovs === null}
+                  onChange={(e) => { set("gov")(e); setAreaId(""); setAreaQuery(""); setAreaError(false); setAreas([]); setAreasGovId(null); }}>
                   <option value="" disabled>{apiGovs === null ? t("shop.catalogLoading") : t("shop.choose")}</option>
                   {(apiGovs ?? []).map((g) => <option key={g.id} value={String(g.id)}>{locale === "ar" ? g.name_ar || g.name : g.name}</option>)}
                 </Select>
@@ -304,6 +341,37 @@ export function CheckoutPage() {
                 <option value="" disabled>{t("shop.choose")}</option>
                 {GOVERNORATES.map((g) => <option key={g.en} value={g.en}>{g[loc(locale)]}</option>)}
               </Select>
+            )}
+            {apiEnabled && selectedGov && areasLoading && (
+              <p className="text-muted" role="status">{t("shop.deliveryAreaLoading")}</p>
+            )}
+            {apiEnabled && selectedGov && areaError && (
+              <p className="moq-note" role="alert">! {t("shop.deliveryAreaLoadError")}</p>
+            )}
+            {hasAreas && (
+              <>
+                <Input id="co-area-search" label={t("shop.deliveryArea")} type="search"
+                  placeholder={t("shop.deliveryAreaSearch")} autoComplete="off"
+                  value={areaQuery} onChange={(e) => setAreaQuery(e.target.value)} />
+                <Select id="co-area" label={t("shop.deliveryAreaChoose")} required
+                  value={areaId} error={errors.area}
+                  onChange={(e) => setAreaId(e.target.value)}>
+                  <option value="" disabled>{t("shop.choose")}</option>
+                  {filteredAreas.map((a) => (
+                    <option key={a.id} value={String(a.id)}>
+                      {a.nameAr} — {formatEGP(a.feeMinor, locale)}{a.note ? ` (${t("shop.specialPrice")})` : ""}
+                    </option>
+                  ))}
+                </Select>
+                {filteredAreas.length === 0 && (
+                  <p className="moq-note" role="status">{t("shop.deliveryAreaNoMatch")}</p>
+                )}
+                <p className="text-muted">{t("shop.deliveryAreaHint")}</p>
+                {selectedArea && (
+                  <p role="status">{t("shop.shippingAreaFee").replace("{area}", selectedArea.nameAr)}:{" "}
+                    <strong className="ltr-isolate">{formatEGP(selectedArea.feeMinor, locale)}</strong></p>
+                )}
+              </>
             )}
             <Textarea id="co-address" label={t("shop.address")} required autoComplete="street-address" maxLength={300} value={form.address} onChange={set("address")} error={errors.address} />
             <Textarea id="co-notes" label={t("shop.notes")} maxLength={500} value={form.notes} onChange={set("notes")} />
@@ -332,15 +400,25 @@ export function CheckoutPage() {
           <p>{t("shop.subtotal")}: <strong className="ltr-isolate">{formatEGP(totals.compareTotalMinor, locale)}</strong></p>
           {totals.savingsMinor > 0 && <p>{t("shop.discounts")}: <strong className="ltr-isolate">-{formatEGP(totals.savingsMinor, locale)}</strong></p>}
           {preview.shippingMinor != null
-            ? <p>{t("shop.shippingEstimate")}: <strong className="ltr-isolate">{formatEGP(preview.shippingMinor, locale)}</strong></p>
-            : <p className="text-muted">{t("shop.shippingNote")}</p>}
+            ? <p>{selectedArea
+                ? t("shop.shippingAreaFee").replace("{area}", selectedArea.nameAr)
+                : t("shop.shippingEstimate")}: <strong className="ltr-isolate">{formatEGP(preview.shippingMinor, locale)}</strong></p>
+            : hasAreas
+              ? <p className="text-muted">{t("shop.deliveryAreaRequired")}</p>
+              : selectedGov
+                ? <p className="text-muted">{t("shop.shippingUnknownWhatsapp")}</p>
+                : <p className="text-muted">{t("shop.shippingNote")}</p>}
           <p>{t("shop.total")}: <strong className="ltr-isolate">{formatEGP(preview.totalMinor, locale)}</strong></p>
-          {preview.shippingMinor != null && <p className="text-muted">{t("shop.shippingEstimateNote")}</p>}
+          {preview.shippingMinor != null && !selectedArea && <p className="text-muted">{t("shop.shippingEstimateNote")}</p>}
           {method === "whatsapp" && (
             <>
               <p>{t("shop.depositAmount")}: <strong className="ltr-isolate">{formatEGP(preview.depositMinor, locale)}</strong></p>
               <p>{t("shop.remainingAmount")}: <strong className="ltr-isolate">{formatEGP(preview.remainingMinor, locale)}</strong></p>
-              <p className="text-muted">{preview.includesShipping ? t("shop.depositInclShippingEstimate") : t("shop.depositBeforeShipping")}</p>
+              <p className="text-muted">{preview.includesShipping
+                ? t("shop.depositInclShippingEstimate")
+                : selectedGov && !hasAreas
+                  ? t("shop.depositKnownTotal")
+                  : t("shop.depositBeforeShipping")}</p>
               <p className="text-muted">{t("shop.depositChannelNote")}</p>
             </>
           )}

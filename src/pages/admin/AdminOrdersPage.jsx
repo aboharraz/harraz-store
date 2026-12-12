@@ -97,10 +97,15 @@ export function AdminOrdersPage() {
                     <span className="ltr-isolate">{dash(o.customer_phone ?? o.phone)}</span>
                     {wa && <><br /><a className="admin-wa" href={wa} target="_blank" rel="noreferrer">{t("admin.whatsappCustomer")}</a></>}
                   </td>
-                  <td>{dash(pick(o, ["governorate_name", "governorate"]))}</td>
+                  <td>
+                    {dash(pick(o, ["governorate_name", "governorate"]))}
+                    {o.delivery_area_name && <><br /><span className="admin-badge admin-badge-silver">{o.delivery_area_name}</span></>}
+                  </td>
                   <td><Num value={o.items_count} /></td>
                   <td><Money value={o.subtotal} /></td>
-                  <td><Money value={o.shipping_fee} /></td>
+                  <td>{o.shipping_fee_known === false
+                    ? <span className="admin-badge">{t("admin.shippingUnknownShort")}</span>
+                    : <Money value={o.shipping_fee} />}</td>
                   <td><Money value={o.total} /></td>
                   <td><Money value={o.deposit_amount} /></td>
                   <td><Money value={o.remaining_amount} /></td>

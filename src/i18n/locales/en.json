@@ -317,7 +317,20 @@
     "completionDecidedAt": "Decided at",
     "completionDecidedBy": "Decided by",
     "completionSavedDone": "Saved: order completed ✓",
-    "completionSavedNotDone": "Saved: order not completed ✗"
+    "completionSavedNotDone": "Saved: order not completed ✗",
+    "colDeliveryArea": "Delivery area",
+    "shippingUnknownShort": "Confirmed on WhatsApp",
+    "areasTitle": "Delivery areas (Al-Dahshan — Dakahlia)",
+    "areasNote": "Each area fee is what customers are charged at checkout. Edit a fee or deactivate an area and save. Areas marked “special price” differ from the Al-Dahshan list by your decision.",
+    "areaSearch": "Search areas",
+    "areaName": "Area name",
+    "addArea": "Add area",
+    "areaActive": "Active",
+    "areaInactive": "Inactive",
+    "deactivate": "Deactivate",
+    "activate": "Activate",
+    "colNote": "Note",
+    "areasCount": "areas"
   },
   "a11y": {
     "skipToContent": "Skip to content",
@@ -661,7 +674,19 @@
     "wholesaleApplyBody": "You are already signed in, so you can apply for wholesale on this same account — no new account needed. Your request will be reviewed and approved by the store administration, and wholesale prices appear after approval.",
     "wholesaleApplyError": "The wholesale request could not be sent. Review your details and try again.",
     "wholesaleLoginHelp": "Wholesale login is only for approved wholesale accounts. If yours is a regular or admin account, log in normally, then apply for wholesale from the wholesale page.",
-    "wholesaleLoginError": "Wholesale sign-in details are incorrect, or this is not an approved wholesale account. Check your email and password, or register/apply using the links below."
+    "wholesaleLoginError": "Wholesale sign-in details are incorrect, or this is not an approved wholesale account. Check your email and password, or register/apply using the links below.",
+    "deliveryArea": "Delivery area",
+    "deliveryAreaSearch": "Search for your area…",
+    "deliveryAreaChoose": "Choose your delivery area",
+    "deliveryAreaRequired": "Choose your delivery area so the shipping fee is known before confirming",
+    "deliveryAreaHint": "Shipping depends on your area — shown before confirming and included in the total and deposit.",
+    "deliveryAreaLoading": "Loading delivery areas…",
+    "deliveryAreaLoadError": "Delivery areas could not be loaded. Refresh or try again shortly.",
+    "deliveryAreaNoMatch": "No area with that name — try another word or message us on WhatsApp.",
+    "shippingAreaFee": "Shipping — {area}",
+    "shippingUnknownWhatsapp": "Shipping fee to be confirmed on WhatsApp",
+    "depositKnownTotal": "This deposit is on the known total before shipping — the final deposit is 50% of the total including shipping once confirmed on WhatsApp.",
+    "specialPrice": "Special price"
   },
   "account": {
     "title": "My Account",

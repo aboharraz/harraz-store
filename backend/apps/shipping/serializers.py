@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from .models import City, Governorate, Shipment, ShippingRate
+from .models import City, DeliveryArea, Governorate, Shipment, ShippingRate
 
 
 class CitySerializer(serializers.ModelSerializer):
@@ -27,6 +27,12 @@ class ShippingRateSerializer(serializers.ModelSerializer):
             "id", "governorate", "governorate_name", "fee",
             "estimated_days_min", "estimated_days_max", "is_active",
         ]
+
+
+class DeliveryAreaSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = DeliveryArea
+        fields = ["id", "governorate", "name_ar", "fee", "is_active", "note"]
 
 
 class ShipmentSerializer(serializers.ModelSerializer):

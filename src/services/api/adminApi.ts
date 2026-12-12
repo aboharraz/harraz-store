@@ -135,6 +135,23 @@ export const patchShippingFee = (row: Record<string, unknown>, fee: string) => {
   });
 };
 
+/** Delivery areas editor (Al-Dahshan areas): all areas incl.
+ *  deactivated, one list; create/edit/deactivate with audit server-side. */
+export const listDeliveryAreas = (params: { governorate?: number; q?: string } = {}) =>
+  apiFetch<unknown>(`/admin/delivery-areas/${buildQuery({ ...params })}`).then(normalizePage<Record<string, unknown>>);
+
+export const createDeliveryArea = (input: { governorateId: number; nameAr: string; fee: string; note?: string }) =>
+  apiFetch<Record<string, unknown>>("/admin/delivery-areas/", {
+    method: "POST",
+    body: JSON.stringify({ governorate_id: input.governorateId, name_ar: input.nameAr, fee: input.fee,
+      ...(input.note ? { note: input.note } : {}) }),
+  });
+
+export const patchDeliveryArea = (id: string | number, patch: { fee?: string; name_ar?: string; is_active?: boolean; note?: string }) =>
+  apiFetch<Record<string, unknown>>(`/admin/delivery-areas/${encodeURIComponent(String(id))}/`, {
+    method: "PATCH", body: JSON.stringify(patch),
+  });
+
 export const listAuditLog = (page = 1, pageSize = 25) =>
   apiFetch<unknown>(`/admin/audit-log/${buildQuery({ page, page_size: pageSize })}`)
     .then(normalizePage<Record<string, unknown>>);

@@ -65,6 +65,10 @@ class CheckoutSerializer(serializers.Serializer):
     idempotency_key = serializers.CharField(max_length=80)
     delivery_method = serializers.ChoiceField(choices=["DELIVERY", "PICKUP"])
     address = serializers.IntegerField(required=False, allow_null=True)
+    # Delivery area id ONLY — the fee is read from the area row
+    # server-side; any client-sent fee/total field is ignored.
+    delivery_area_id = serializers.IntegerField(
+        required=False, allow_null=True, default=None)
     customer_notes = serializers.CharField(required=False, allow_blank=True,
                                            max_length=1000)
 
@@ -86,7 +90,8 @@ class OrderSerializer(serializers.ModelSerializer):
         fields = [
             "id", "number", "status", "stock_state", "is_wholesale", "items",
             "delivery_method", "recipient_name", "phone", "governorate_name",
-            "city_name", "street", "building", "apartment", "landmark",
+            "city_name", "delivery_area", "delivery_area_name",
+            "street", "building", "apartment", "landmark",
             "subtotal", "shipping_fee", "shipping_fee_known", "total",
             "deposit_amount", "remaining_amount", "deposit_status",
             "customer_notes",
@@ -113,6 +118,9 @@ class GuestCheckoutSerializer(serializers.Serializer):
     recipient_name = serializers.CharField(max_length=120)
     phone = serializers.CharField(max_length=25)
     governorate_id = serializers.IntegerField()
+    # Delivery area id ONLY (fee resolved server-side, never sent).
+    delivery_area_id = serializers.IntegerField(
+        required=False, allow_null=True, default=None)
     address = serializers.CharField(max_length=200)
     notes = serializers.CharField(required=False, allow_blank=True,
                                   max_length=1000, default="")

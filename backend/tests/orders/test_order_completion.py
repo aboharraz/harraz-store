@@ -11,9 +11,15 @@ pytestmark = pytest.mark.django_db
 
 
 def _guest(api_client, product, governorate, key="c-1", qty=2):
+    # Dakahlia requires a delivery area (Al-Dahshan areas): جديلة.
+    from apps.shipping.models import DeliveryArea
+
+    area = DeliveryArea.objects.get(governorate=governorate,
+                                    name_ar="جديلة")
     return api_client.post("/api/v1/orders/guest-checkout/", {
         "idempotency_key": key, "recipient_name": "Buyer",
         "phone": "01012345678", "governorate_id": governorate.pk,
+        "delivery_area_id": area.pk,
         "address": "Street 1",
         "items": [{"product_id": product.pk, "quantity": qty}],
     }, format="json")

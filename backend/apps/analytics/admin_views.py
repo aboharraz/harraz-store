@@ -30,7 +30,9 @@ from apps.accounts.models import Role, User, WholesaleStatus
 from apps.accounts.permissions import IsStaffRole
 from apps.audit.models import AuditLog
 from apps.audit.services import record_audit
-from apps.catalog.models import Brand, Category, Product, ProductStatus
+from apps.catalog.models import (
+    Brand, Category, Product, ProductStatus, QualityClass,
+)
 from apps.customers.models import normalize_egyptian_phone
 from apps.inventory.models import StockLevel
 from apps.orders.models import DepositStatus, Order, OrderStatus
@@ -38,7 +40,7 @@ from apps.orders.services import decide_order_completion, transition_order
 from apps.payments.models import (
     PaymentTransaction, TransactionStatus, TransactionType,
 )
-from apps.shipping.models import Governorate, ShippingRate
+from apps.shipping.models import DeliveryArea, Governorate, ShippingRate
 
 from .insights import compute_insights
 
@@ -215,6 +217,12 @@ def _admin_products_queryset(request=None):
         if value not in ProductStatus.values:
             raise ValidationError({"status": "Unknown product status."})
         qs = qs.filter(status=value)
+    raw_quality = params.get("quality")
+    if raw_quality:
+        value = raw_quality.strip().upper()
+        if value not in QualityClass.values:
+            raise ValidationError({"quality": "Unknown quality class."})
+        qs = qs.filter(quality_class=value)
     for param, field in (("category", "category"), ("brand", "brand")):
         raw = params.get(param)
         if raw:
@@ -265,6 +273,7 @@ def _product_row(product) -> dict:
         "moq": product.min_wholesale_qty,
         "min_wholesale_qty": product.min_wholesale_qty,
         "status": product.status,
+        "quality_class": product.quality_class,
         "track_stock": product.track_stock,
         "stock_quantity": (
             int(product.stock_sum or 0) if product.track_stock else None),
@@ -287,7 +296,8 @@ class AdminProductListView(_StaffView):
 _CSV_COLUMNS = [
     "id", "sku", "name", "name_ar", "slug", "category", "category_slug",
     "brand", "cost_price", "wholesale_price", "retail_price",
-    "compare_at_price", "discount_pct", "moq", "status", "track_stock",
+    "compare_at_price", "discount_pct", "moq", "status", "quality_class",
+    "track_stock",
     "stock_quantity", "images_count", "variants_count",
     "created_at", "updated_at",
 ]
@@ -323,6 +333,7 @@ class AdminProductExportView(_StaffView):
                 row["cost_price"], row["wholesale_price"],
                 row["retail_price"], row["compare_at_price"],
                 row["discount_pct"], row["moq"], row["status"],
+                row["quality_class"],
                 row["track_stock"], row["stock_quantity"],
                 row["images_count"], row["variants_count"],
                 row["created_at"], row["updated_at"],
@@ -392,7 +403,9 @@ def _admin_orders_queryset(request=None):
             | Q(phone__icontains=query)
             | Q(user__email__icontains=query)
             | Q(user__first_name__icontains=query)
-            | Q(user__last_name__icontains=query))
+            | Q(user__last_name__icontains=query)
+            | Q(delivery_area_name__icontains=query)
+            | Q(governorate_name__icontains=query))
     if request is None:
         return qs.order_by("-created_at")
     return qs.order_by(_ordering(request, _ORDER_ORDERING, "-created_at"))
@@ -430,7 +443,10 @@ def _order_row(order, *, detail=False) -> dict:
         "customer_email": user.email if user else None,
         "whatsapp_phone": _whatsapp_phone(customer_phone),
         "governorate": order.governorate_name,
+        "governorate_name": order.governorate_name,
         "city": order.city_name,
+        "delivery_area_id": order.delivery_area_id,
+        "delivery_area_name": order.delivery_area_name,
         "delivery_method": order.delivery_method,
         "items_summary": [{
             "sku": item.sku_snapshot,
@@ -828,6 +844,128 @@ class AdminShippingFeeUpdateView(_StaffView):
         return Response(
             _shipping_fee_row(governorate),
             status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
+
+
+# ---------------------------------------------------------------------------
+# Delivery areas (Al-Dahshan areas editor)
+# ---------------------------------------------------------------------------
+
+def _delivery_area_row(area) -> dict:
+    return {
+        "id": area.pk,
+        "governorate_id": area.governorate_id,
+        "governorate_name": area.governorate.name,
+        "governorate_name_ar": area.governorate.name_ar,
+        "name_ar": area.name_ar,
+        "fee": _money(area.fee),
+        "is_active": area.is_active,
+        "note": area.note,
+    }
+
+
+def _parse_area_fee(raw):
+    try:
+        fee = Decimal(str(raw))
+    except (InvalidOperation, ValueError):
+        raise ValidationError({"fee": "Must be a number."})
+    if fee < 0:
+        raise ValidationError({"fee": "Cannot be negative."})
+    if fee != fee.quantize(Decimal("0.01")):
+        raise ValidationError({"fee": "At most two decimal places."})
+    return fee
+
+
+class AdminDeliveryAreaListView(_StaffView):
+    """GET /api/v1/admin/delivery-areas/?governorate=&q= — ALL areas
+    (active + deactivated) for the editor; POST creates a new area.
+    225 Dakahlia rows come back in one list (no pagination) so the
+    editor search is instant and complete."""
+
+    def get(self, request):
+        qs = DeliveryArea.objects.select_related("governorate").all()
+        governorate = request.query_params.get("governorate")
+        if governorate:
+            if not str(governorate).isdigit():
+                raise ValidationError({"governorate": "Must be an id."})
+            qs = qs.filter(governorate_id=governorate)
+        query = (request.query_params.get("q") or "").strip()
+        if query:
+            qs = qs.filter(name_ar__icontains=query)
+        rows = [_delivery_area_row(a) for a in qs]
+        return Response({"count": len(rows), "results": rows})
+
+    def post(self, request):
+        _reject_unknown(request.data, {"governorate_id", "name_ar", "fee", "note"})
+        governorate = get_object_or_404(
+            Governorate, pk=request.data.get("governorate_id"))
+        name_ar = str(request.data.get("name_ar") or "").strip()
+        if not name_ar or len(name_ar) > 120:
+            raise ValidationError({"name_ar": "Required (max 120 chars)."})
+        if "fee" not in request.data:
+            raise ValidationError({"fee": "Required."})
+        fee = _parse_area_fee(request.data["fee"])
+        if DeliveryArea.objects.filter(
+                governorate=governorate, name_ar=name_ar).exists():
+            raise ValidationError(
+                {"name_ar": "An area with this name already exists."})
+        area = DeliveryArea.objects.create(
+            governorate=governorate, name_ar=name_ar, fee=fee,
+            note=str(request.data.get("note") or "").strip()[:200])
+        record_audit(
+            actor=request.user, action="ADMIN_DELIVERY_AREA_CREATED",
+            target_type="DeliveryArea", target_id=area.pk,
+            metadata={"governorate": governorate.name,
+                      "name_ar": name_ar, "fee": _money(fee)})
+        return Response(_delivery_area_row(area),
+                        status=status.HTTP_201_CREATED)
+
+
+class AdminDeliveryAreaUpdateView(_StaffView):
+    """PATCH /api/v1/admin/delivery-areas/<id>/ {fee?, name_ar?,
+    is_active?} — edit fee, rename, deactivate/reactivate. Placed
+    orders keep their snapshot; only new checkouts see the change."""
+
+    def patch(self, request, pk):
+        _reject_unknown(request.data, {"fee", "name_ar", "is_active", "note"})
+        area = get_object_or_404(
+            DeliveryArea.objects.select_related("governorate"), pk=pk)
+        updates = {}
+        if "fee" in request.data:
+            updates["fee"] = _parse_area_fee(request.data["fee"])
+        if "name_ar" in request.data:
+            name_ar = str(request.data["name_ar"] or "").strip()
+            if not name_ar or len(name_ar) > 120:
+                raise ValidationError(
+                    {"name_ar": "Required (max 120 chars)."})
+            if DeliveryArea.objects.filter(
+                    governorate_id=area.governorate_id,
+                    name_ar=name_ar).exclude(pk=area.pk).exists():
+                raise ValidationError(
+                    {"name_ar": "An area with this name already exists."})
+            updates["name_ar"] = name_ar
+        if "is_active" in request.data:
+            if not isinstance(request.data["is_active"], bool):
+                raise ValidationError({"is_active": "Must be a boolean."})
+            updates["is_active"] = request.data["is_active"]
+        if "note" in request.data:
+            updates["note"] = str(
+                request.data["note"] or "").strip()[:200]
+        if not updates:
+            raise ValidationError({"detail": "Nothing to update."})
+        old = {"fee": _money(area.fee), "name_ar": area.name_ar,
+               "is_active": area.is_active}
+        for field, value in updates.items():
+            setattr(area, field, value)
+        area.save(update_fields=[*updates.keys(), "updated_at"])
+        record_audit(
+            actor=request.user, action="ADMIN_DELIVERY_AREA_UPDATED",
+            target_type="DeliveryArea", target_id=area.pk,
+            metadata={"governorate": area.governorate.name,
+                      "old": old,
+                      "new": {"fee": _money(area.fee),
+                              "name_ar": area.name_ar,
+                              "is_active": area.is_active}})
+        return Response(_delivery_area_row(area))
 
 
 # ---------------------------------------------------------------------------

@@ -30,7 +30,9 @@ import { normalizeEgyptianPhone } from "../../utils/phone.ts";
 export type OrderMethod = "cod" | "whatsapp";
 export type OrderStatus = "placed" | "awaiting_deposit_verification";
 
-export interface OrderCustomer { name: string; phone: string; governorate: string; address: string; notes: string }
+export interface OrderCustomer { name: string; phone: string; governorate: string; address: string; notes: string;
+  /** Delivery-area name snapshot (Al-Dahshan areas), when chosen. */
+  deliveryArea?: string }
 export interface OrderLineSnapshot {
   slug: string; sku: string; name: { ar: string; en: string }; mode: PriceMode;
   qty: number; unitMinor: number; totalMinor: number;
@@ -229,7 +231,8 @@ const L = {
     title: "HARRAZ STORE — NEW ORDER", ref: "Order Reference", customer: "Customer", phone: "Phone",
     items: "ORDER ITEMS:", sku: "SKU", qty: "Quantity", unit: "Unit Price", itemTotal: "Item Total",
     option: "Option", retail: "Retail", wholesale: "Wholesale",
-    subtotal: "Subtotal", shipping: "Shipping", shippingTbd: "To be confirmed with the order",
+    subtotal: "Subtotal", shipping: "Shipping", shippingTbd: "Shipping fee to be confirmed on WhatsApp",
+    area: "Delivery Area", depositKnownTotal: " (on the known total, before shipping)",
     discount: "Discounts", total: "Total", deposit: "Required Deposit (50%)", remaining: "Remaining Balance",
     address: "Delivery Address", notes: "Customer Notes", closing: "Please confirm the order and deposit.",
     statusNote: "Order status: Registered — deposit pending verification. Opening WhatsApp does NOT pay for this order, and the order is NOT confirmed or reserved until the store verifies the deposit.",
@@ -239,7 +242,8 @@ const L = {
     title: "HARRAZ STORE — طلب جديد", ref: "رقم الطلب", customer: "العميل", phone: "رقم الهاتف",
     items: "تفاصيل الطلب:", sku: "الكود", qty: "الكمية", unit: "سعر الوحدة", itemTotal: "إجمالي الصنف",
     option: "النوع", retail: "قطاعي", wholesale: "جملة",
-    subtotal: "المجموع الفرعي", shipping: "الشحن", shippingTbd: "يُؤكَّد مع الطلب",
+    subtotal: "المجموع الفرعي", shipping: "الشحن", shippingTbd: "رسوم الشحن تُؤكد على واتساب",
+    area: "منطقة التوصيل", depositKnownTotal: " (على الإجمالي المعروف قبل الشحن)",
     discount: "الخصومات", total: "الإجمالي", deposit: "العربون المطلوب (50%)", remaining: "المبلغ المتبقي",
     address: "عنوان التوصيل", notes: "ملاحظات العميل", closing: "من فضلك أكّد الطلب والعربون.",
     statusNote: "حالة الطلب: مسجل — العربون في انتظار التحقق. فتح واتساب لا يعني دفع الطلب، والطلب غير مؤكد وغير محجوز حتى يتحقق المتجر من العربون.",
@@ -264,12 +268,18 @@ export function buildWhatsAppMessage(order: StoreOrder, locale: string): string 
     }
     out.push(`${t.subtotal}: ${money(order.compareTotalMinor ?? order.subtotalMinor + order.discountMinor)}`);
     if (order.discountMinor > 0) out.push(`${t.discount}: -${money(order.discountMinor)}`);
-    out.push(`${t.shipping}: ${order.shippingMinor != null ? money(order.shippingMinor) : t.shippingTbd}`);
+    const areaName = order.customer.deliveryArea ? oneLine(order.customer.deliveryArea) : "";
+    out.push(areaName && order.shippingMinor != null
+      ? `${t.shipping} (${areaName}): ${money(order.shippingMinor)}`
+      : `${t.shipping}: ${order.shippingMinor != null ? money(order.shippingMinor) : t.shippingTbd}`);
     out.push(`${t.total}: ${money(order.totalMinor)}`);
     if (order.method === "whatsapp" && order.depositMinor != null && order.remainingMinor != null) {
-      out.push(`${t.deposit}: ${money(order.depositMinor)}`, `${t.remaining}: ${money(order.remainingMinor)}`, depositConfig.channelInstructions[code], t.statusNote);
+      // Unknown shipping: the deposit is on the known total only and
+      // says so — the final deposit follows the confirmed fee.
+      const depositSuffix = order.shippingMinor == null ? t.depositKnownTotal : "";
+      out.push(`${t.deposit}${depositSuffix}: ${money(order.depositMinor)}`, `${t.remaining}: ${money(order.remainingMinor)}`, depositConfig.channelInstructions[code], t.statusNote);
     }
-    out.push("", `${t.address}:`, `${oneLine(order.customer.governorate)} — ${oneLine(order.customer.address)}`);
+    out.push("", `${t.address}:`, `${oneLine(order.customer.governorate)}${areaName ? ` — ${t.area}: ${areaName}` : ""} — ${oneLine(order.customer.address)}`);
     if (notes) out.push("", `${t.notes}:`, notes);
     out.push("", t.closing);
     return out.join("\n");

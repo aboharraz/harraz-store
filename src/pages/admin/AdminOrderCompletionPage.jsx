@@ -74,6 +74,7 @@ export function AdminOrderCompletionPage() {
             <thead><tr>
               <th>{t("admin.colOrder")}</th><th>{t("admin.colDateTime")}</th><th>{t("admin.colCustomer")}</th>
               <th>{t("admin.colPhone")}</th><th>{t("admin.colGovernorate")}</th><th>{t("admin.colItems")}</th>
+              <th>{t("admin.colShippingFee")}</th>
               <th>{t("admin.colTotal")}</th><th>{t("admin.colDeposit")}</th><th>{t("admin.colRemaining")}</th>
               {tab === "pending"
                 ? <th>{t("admin.actions")}</th>
@@ -96,11 +97,17 @@ export function AdminOrderCompletionPage() {
                     <span className="ltr-isolate">{dash(o.customer_phone ?? o.phone)}</span>
                     {wa && <><br /><a className="admin-wa" href={wa} target="_blank" rel="noreferrer">{t("admin.whatsappCustomer")}</a></>}
                   </td>
-                  <td>{dash(pick(o, ["governorate_name", "governorate"]))}</td>
+                  <td>
+                    {dash(pick(o, ["governorate_name", "governorate"]))}
+                    {o.delivery_area_name && <><br /><span className="admin-badge admin-badge-silver">{o.delivery_area_name}</span></>}
+                  </td>
                   <td>
                     <Num value={o.items_count} />
                     {items.length > 0 && <><br /><span className="admin-items-summary">{items.map((it) => `${it.name} ×${it.quantity}`).join("، ")}</span></>}
                   </td>
+                  <td>{o.shipping_fee_known === false
+                    ? <span className="admin-badge">{t("admin.shippingUnknownShort")}</span>
+                    : <Money value={o.shipping_fee} />}</td>
                   <td><Money value={o.total} /></td>
                   <td><Money value={o.deposit_amount} /></td>
                   <td><Money value={o.remaining_amount} /></td>

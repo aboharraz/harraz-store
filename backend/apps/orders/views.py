@@ -117,6 +117,7 @@ class CheckoutView(APIView):
                     delivery_method=data["delivery_method"],
                     address=address,
                     customer_notes=data.get("customer_notes", ""),
+                    delivery_area_id=data.get("delivery_area_id"),
                 )
                 if created:
                     create_payment_attempt(order=order, method="COD")
@@ -214,7 +215,8 @@ class GuestCheckoutView(APIView):
                     phone=data["phone"],
                     governorate_id=data["governorate_id"],
                     address=data["address"], notes=data.get("notes", ""),
-                    items=data["items"])
+                    items=data["items"],
+                    delivery_area_id=data.get("delivery_area_id"))
                 if created:
                     create_payment_attempt(order=order, method="COD")
                     record_audit(

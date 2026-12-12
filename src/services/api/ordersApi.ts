@@ -12,6 +12,7 @@ import { apiFetch, fetchAllPages } from "./client.ts";
 import type { StoreOrder } from "../../domain/orders/orders.ts";
 import { depositSplit } from "../../config/checkout.config.ts";
 import { minorFromDecimal } from "./catalogApi.ts";
+import type { DeliveryAreaOption } from "../../domain/shipping/areas.ts";
 
 export interface ApiGovernorate { id: number; name: string; name_ar: string; cities: { id: number; name: string; name_ar: string }[] }
 export interface ApiOrderItem { id: number; product: number; variant: number | null; sku_snapshot: string; name_snapshot: string; quantity: number; unit_price: string; line_total: string; is_wholesale?: boolean; variant_name_snapshot?: string | null; variant_name?: string | null }
@@ -28,6 +29,9 @@ export interface ApiOrder {
   // guest's own order, and whether the server could confirm the
   // shipping fee for the chosen governorate.
   guest_lookup_token?: string; shipping_fee_known?: boolean;
+  // Delivery-area snapshot (Al-Dahshan areas): name copied by the
+  // server at checkout; fee is shipping_fee above.
+  delivery_area?: number | null; delivery_area_name?: string;
 }
 
 const minor = (d: string | number): number => minorFromDecimal(d) ?? 0;
@@ -35,6 +39,28 @@ const minor = (d: string | number): number => minorFromDecimal(d) ?? 0;
 // Auth (getMe/login/register/logout, ApiUser) lives in ./authApi.ts (Phase 6B).
 
 export const getGovernorates = (): Promise<ApiGovernorate[]> => apiFetch<ApiGovernorate[]>("/shipping/governorates/");
+
+/** Active delivery areas for a governorate (Al-Dahshan areas for
+ *  Dakahlia). Empty list = no per-area pricing there; the governorate
+ *  rate (or honest unknown) applies instead. Fee is for preview —
+ *  the server recomputes from the area id at checkout. */
+export async function getDeliveryAreas(governorateId: number): Promise<DeliveryAreaOption[]> {
+  const raw = await apiFetch<unknown>(`/shipping/areas/?governorate=${encodeURIComponent(String(governorateId))}`);
+  const list = Array.isArray(raw) ? raw : (raw as { results?: unknown[] })?.results;
+  if (!Array.isArray(list)) return [];
+  const areas: DeliveryAreaOption[] = [];
+  for (const r of list) {
+    const o = (r ?? {}) as Record<string, unknown>;
+    const id = typeof o.id === "number" ? o.id : Number(o.id);
+    const nameAr = typeof o.name_ar === "string" ? o.name_ar : "";
+    const feeMinor = typeof o.fee === "string" || typeof o.fee === "number"
+      ? minorFromDecimal(o.fee) : null;
+    if (!Number.isInteger(id) || !nameAr || feeMinor == null) continue;
+    areas.push({ id, nameAr, feeMinor,
+      ...(typeof o.note === "string" && o.note ? { note: o.note } : {}) });
+  }
+  return areas;
+}
 
 /** Delivery address: governorate + detailed street ONLY — the city
  *  field was removed from checkout (2026-12-12); the backend accepts
@@ -93,6 +119,9 @@ export async function syncServerCart(lines: { apiId: number; qty: number; varian
 export interface GuestCheckoutInput {
   idempotencyKey: string; recipientName: string; phone: string;
   governorateId: number; address: string; notes: string;
+  // Delivery area id ONLY — never a fee; the server reads the fee
+  // from the area row (tampered client fees cannot exist).
+  deliveryAreaId?: number | null;
   items: { productId: number; variantId?: number | null; quantity: number }[];
 }
 export function guestCheckoutPayload(input: GuestCheckoutInput): Record<string, unknown> {
@@ -101,6 +130,8 @@ export function guestCheckoutPayload(input: GuestCheckoutInput): Record<string, 
     recipient_name: input.recipientName,
     phone: input.phone,
     governorate_id: input.governorateId,
+    ...(input.deliveryAreaId != null
+      ? { delivery_area_id: input.deliveryAreaId } : {}),
     address: input.address,
     notes: input.notes,
     items: input.items.map((i) => ({
@@ -117,10 +148,11 @@ export const guestCheckoutApi = (input: GuestCheckoutInput): Promise<ApiOrder> =
   });
 
 export type ApiPaymentMethod = "COD" | "WHATSAPP_DEPOSIT";
-export const checkoutApi = (input: { idempotencyKey: string; addressId: number; notes: string; paymentMethod: ApiPaymentMethod }): Promise<ApiOrder> =>
+export const checkoutApi = (input: { idempotencyKey: string; addressId: number; notes: string; paymentMethod: ApiPaymentMethod; deliveryAreaId?: number | null }): Promise<ApiOrder> =>
   apiFetch<ApiOrder>("/checkout/", {
     method: "POST",
-    body: JSON.stringify({ idempotency_key: input.idempotencyKey, delivery_method: "DELIVERY", address: input.addressId, customer_notes: input.notes, payment_method: input.paymentMethod }),
+    body: JSON.stringify({ idempotency_key: input.idempotencyKey, delivery_method: "DELIVERY", address: input.addressId, customer_notes: input.notes, payment_method: input.paymentMethod,
+      ...(input.deliveryAreaId != null ? { delivery_area_id: input.deliveryAreaId } : {}) }),
   });
 
 /** Shipping rates for the pre-submit estimate (CT-06). Defensive shape:
@@ -180,7 +212,8 @@ export function storeOrderFromApi(o: ApiOrder, method: "cod" | "whatsapp"): Stor
     createdAt: o.created_at,
     method,
     status: method === "whatsapp" ? "awaiting_deposit_verification" : "placed",
-    customer: { name: o.recipient_name, phone: o.phone, governorate: o.governorate_name, address: o.city_name ? `${o.city_name} — ${o.street}` : o.street, notes: o.customer_notes },
+    customer: { name: o.recipient_name, phone: o.phone, governorate: o.governorate_name, address: o.city_name ? `${o.city_name} — ${o.street}` : o.street, notes: o.customer_notes,
+      ...(o.delivery_area_name ? { deliveryArea: o.delivery_area_name } : {}) },
     lines: o.items.map((i) => ({
       slug: i.sku_snapshot.toLowerCase(), sku: i.sku_snapshot, name: { ar: i.name_snapshot, en: i.name_snapshot },
       mode: (i.is_wholesale ?? o.is_wholesale) ? "wholesale" : "retail", qty: i.quantity,

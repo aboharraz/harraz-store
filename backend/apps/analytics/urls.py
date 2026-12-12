@@ -6,6 +6,7 @@ from .admin_views import (
     AdminOrderCompletionDecisionView, AdminOrderCompletionListView,
     AdminOrderListView, AdminOrderTransitionView, AdminProductExportView,
     AdminProductListView, AdminProductStatusView,
+    AdminDeliveryAreaListView, AdminDeliveryAreaUpdateView,
     AdminShippingFeeListView, AdminShippingFeeUpdateView,
 )
 from .event_views import StoreEventIngestView
@@ -39,6 +40,8 @@ urlpatterns = [
     path("admin/catalog-meta/", AdminCatalogMetaView.as_view(), name="admin-catalog-meta"),
     path("admin/shipping-fees/", AdminShippingFeeListView.as_view(), name="admin-shipping-fees"),
     path("admin/shipping-fees/<int:governorate_id>/", AdminShippingFeeUpdateView.as_view(), name="admin-shipping-fee-update"),
+    path("admin/delivery-areas/", AdminDeliveryAreaListView.as_view(), name="admin-delivery-areas"),
+    path("admin/delivery-areas/<int:pk>/", AdminDeliveryAreaUpdateView.as_view(), name="admin-delivery-area-update"),
     path("admin/audit-log/", AdminAuditLogView.as_view(), name="admin-audit-log"),
     path("admin/insights/", AdminInsightsView.as_view(), name="admin-insights"),
 ]

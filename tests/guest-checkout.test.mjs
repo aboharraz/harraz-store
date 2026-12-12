@@ -66,7 +66,7 @@ test("guest order: server totals, lookup token, unknown shipping = TBD not zero"
   const msg = buildWhatsAppMessage(order, "ar");
   assert.ok(msg.includes("HS-GUEST-1"));
   assert.ok(msg.includes("أسود"), "variant name in WhatsApp message");
-  assert.ok(msg.includes("يُؤكَّد مع الطلب"), "shipping TBD in WhatsApp message");
+  assert.ok(msg.includes("رسوم الشحن تُؤكد على واتساب"), "shipping TBD in WhatsApp message");
   assert.ok(!msg.includes("lookup-token-abc"), "lookup token never sent to WhatsApp");
 });
 

@@ -24,7 +24,7 @@ from apps.catalog.models import Product, ProductStatus, ProductVariant
 from apps.catalog.pricing import product_quantities, resolve_unit_price
 from apps.customers.models import normalize_egyptian_phone
 from apps.inventory import services as stock
-from apps.shipping.models import Governorate, ShippingRate
+from apps.shipping.models import DeliveryArea, Governorate, ShippingRate
 
 from .models import (
     Cart, CartItem, CompletionDecision, DeliveryMethod, DepositStatus,
@@ -51,6 +51,44 @@ def deposit_split_for(total: Decimal) -> tuple[Decimal, Decimal]:
     deposit = (total * Decimal("0.5")).quantize(
         Decimal("0.01"), rounding=ROUND_CEILING)
     return deposit, total - deposit
+
+
+def resolve_shipping_fee(governorate, delivery_area_id=None):
+    """Server-side shipping fee: (fee, fee_known, area_or_None).
+
+    Precedence (Al-Dahshan areas, 2026-12-13):
+    1. A chosen delivery area — validated to belong to the governorate
+       and be active; the fee is the area row's fee, NEVER a
+       client-supplied amount (no fee field is even accepted).
+    2. Governorate with active areas but no area chosen and no
+       governorate rate: refused — the customer must pick their area
+       so the real fee is known before confirming. (A configured
+       governorate rate stays a legacy fallback for API clients that
+       predate areas; the storefront always asks for the area.)
+    3. The owner-configured governorate ShippingRate, if active.
+    4. Otherwise unknown: fee 0 + fee_known=False — «رسوم الشحن
+       تُؤكد على واتساب», total/deposit are on the known amount only.
+       A fee is never invented.
+    """
+    if delivery_area_id is not None:
+        area = DeliveryArea.objects.filter(
+            pk=delivery_area_id, governorate=governorate,
+            is_active=True).first()
+        if area is None:
+            raise ValidationError(
+                "delivery_area_id: Unknown delivery area for this "
+                "governorate.")
+        return area.fee, True, area
+    rate = ShippingRate.objects.filter(
+        governorate=governorate, is_active=True).first()
+    if rate is not None:
+        return rate.fee, True, None
+    if DeliveryArea.objects.filter(
+            governorate=governorate, is_active=True).exists():
+        raise ValidationError(
+            "delivery_area_id: Choose your delivery area so the "
+            "shipping fee is known before confirming.")
+    return Decimal("0"), False, None
 
 
 def get_or_create_cart(user) -> Cart:
@@ -80,14 +118,16 @@ def add_to_cart(*, user, product, variant=None, quantity: int) -> CartItem:
 
 
 def checkout(*, user, idempotency_key: str, delivery_method: str,
-             address=None, customer_notes: str = "") -> tuple[Order, bool]:
+             address=None, customer_notes: str = "",
+             delivery_area_id=None) -> tuple[Order, bool]:
     """Idempotent checkout; a concurrent duplicate that loses the
     unique-constraint race returns the winner's order, not a 500."""
     try:
         return _checkout_atomic(
             user=user, idempotency_key=idempotency_key,
             delivery_method=delivery_method, address=address,
-            customer_notes=customer_notes)
+            customer_notes=customer_notes,
+            delivery_area_id=delivery_area_id)
     except IntegrityError:
         existing = Order.objects.filter(
             user=user, idempotency_key=idempotency_key).first()
@@ -98,7 +138,8 @@ def checkout(*, user, idempotency_key: str, delivery_method: str,
 
 @transaction.atomic
 def _checkout_atomic(*, user, idempotency_key: str, delivery_method: str,
-             address=None, customer_notes: str = "") -> tuple[Order, bool]:
+             address=None, customer_notes: str = "",
+             delivery_area_id=None) -> tuple[Order, bool]:
     """Returns (order, created). Duplicate keys return the original."""
     existing = Order.objects.filter(user=user,
                                     idempotency_key=idempotency_key).first()
@@ -115,17 +156,15 @@ def _checkout_atomic(*, user, idempotency_key: str, delivery_method: str,
             raise ValidationError("A shipping address is required for delivery.")
         if address.user_id != user.pk:
             raise PermissionDenied("Address does not belong to this customer.")
-        rate = ShippingRate.objects.filter(
-            governorate_id=address.governorate_id, is_active=True
-        ).first()
-        if rate is None:
-            raise ValidationError(
-                "Delivery is not configured for this governorate yet. "
-                "Choose pickup or contact the store."
-            )
-        shipping_fee = rate.fee
+        # Area fee / governorate rate / honest unknown — see
+        # resolve_shipping_fee. Unknown no longer refuses checkout:
+        # the fee is confirmed on WhatsApp (shipping_fee_known=False),
+        # exactly like guest checkout.
+        shipping_fee, shipping_fee_known, delivery_area = \
+            resolve_shipping_fee(address.governorate, delivery_area_id)
     else:
-        shipping_fee = Decimal("0")
+        shipping_fee, shipping_fee_known, delivery_area = \
+            Decimal("0"), True, None
 
     # Wholesale thresholds are per PRODUCT: aggregate the quantity of
     # every item of the same product (its variants are separate items)
@@ -156,6 +195,9 @@ def _checkout_atomic(*, user, idempotency_key: str, delivery_method: str,
         governorate_name=address.governorate.name if address else "",
         city_name=(address.city.name
                    if address and address.city_id else ""),
+        delivery_area=delivery_area,
+        delivery_area_name=delivery_area.name_ar if delivery_area else "",
+        shipping_fee_known=shipping_fee_known,
         street=address.street if address else "",
         building=address.building if address else "",
         apartment=address.apartment if address else "",
@@ -258,7 +300,8 @@ def _token_hash(token: str) -> str:
 
 def guest_checkout(*, idempotency_key: str, recipient_name: str, phone: str,
                    governorate_id: int, address: str, notes: str = "",
-                   items: list[dict]) -> tuple[Order, bool, str]:
+                   items: list[dict],
+                   delivery_area_id=None) -> tuple[Order, bool, str]:
     """Returns (order, created, guest_lookup_token)."""
     normalized = normalize_egyptian_phone(phone)
     if normalized is None:
@@ -268,7 +311,8 @@ def guest_checkout(*, idempotency_key: str, recipient_name: str, phone: str,
         order, created = _guest_checkout_atomic(
             idempotency_key=idempotency_key, recipient_name=recipient_name,
             phone=normalized, governorate_id=governorate_id,
-            address=address, notes=notes, items=items)
+            address=address, notes=notes, items=items,
+            delivery_area_id=delivery_area_id)
     except IntegrityError:
         existing = Order.objects.filter(
             user__isnull=True, phone=normalized,
@@ -281,7 +325,8 @@ def guest_checkout(*, idempotency_key: str, recipient_name: str, phone: str,
 
 @transaction.atomic
 def _guest_checkout_atomic(*, idempotency_key, recipient_name, phone,
-                           governorate_id, address, notes, items):
+                           governorate_id, address, notes, items,
+                           delivery_area_id=None):
     existing = Order.objects.filter(
         user__isnull=True, phone=phone,
         idempotency_key=idempotency_key).first()
@@ -321,16 +366,16 @@ def _guest_checkout_atomic(*, idempotency_key, recipient_name, phone,
         line_total = unit_price * quantity
         subtotal += line_total
         priced.append((product, variant, quantity, unit_price, line_total))
-    rate = ShippingRate.objects.filter(
-        governorate=governorate, is_active=True).first()
-    shipping_fee_known = rate is not None
-    shipping_fee = rate.fee if rate else Decimal("0")
+    shipping_fee, shipping_fee_known, delivery_area = \
+        resolve_shipping_fee(governorate, delivery_area_id)
     total = subtotal + shipping_fee
     deposit_amount, remaining_amount = deposit_split_for(total)
     order = Order.objects.create(
         user=None, delivery_method=DeliveryMethod.DELIVERY,
         recipient_name=recipient_name.strip(), phone=phone,
         governorate_name=governorate.name, street=address.strip(),
+        delivery_area=delivery_area,
+        delivery_area_name=delivery_area.name_ar if delivery_area else "",
         subtotal=subtotal, shipping_fee=shipping_fee, total=total,
         shipping_fee_known=shipping_fee_known,
         deposit_amount=deposit_amount, remaining_amount=remaining_amount,

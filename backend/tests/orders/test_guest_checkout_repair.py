@@ -28,20 +28,38 @@ def _clear_throttles():
 
 
 def _guest(api_client, product, governorate, key="g-1", qty=2,
-           phone="+20 101 234 5678", variant_id=None):
+           phone="+20 101 234 5678", variant_id=None, use_area=True):
     item = {"product_id": product.pk, "quantity": qty}
     if variant_id:
         item["variant_id"] = variant_id
-    return api_client.post("/api/v1/orders/guest-checkout/", {
+    payload = {
         "idempotency_key": key, "recipient_name": "Guest Buyer",
         "phone": phone, "governorate_id": governorate.pk,
         "address": "12 Nile St", "notes": "call first", "items": [item],
-    }, format="json")
+    }
+    if use_area:
+        # Dakahlia checkout requires a delivery area (Al-Dahshan
+        # areas, 2026-12-13): pick the seeded جديلة (30 EGP).
+        from apps.shipping.models import DeliveryArea
+
+        area = DeliveryArea.objects.filter(
+            governorate=governorate, name_ar="جديلة").first()
+        if area is not None:
+            payload["delivery_area_id"] = area.pk
+    return api_client.post("/api/v1/orders/guest-checkout/", payload,
+                           format="json")
 
 
 def test_guest_checkout_untracked_no_shipping_rate(api_client, product,
                                                    governorate):
-    resp = _guest(api_client, product, governorate, qty=30)  # >= MOQ
+    # Unknown-fee path is for governorates WITHOUT delivery areas and
+    # without a rate (Dakahlia now has areas and requires picking
+    # one), so this uses Cairo.
+    from apps.shipping.models import Governorate
+
+    cairo, _ = Governorate.objects.get_or_create(
+        name="Cairo", defaults={"name_ar": "القاهرة"})
+    resp = _guest(api_client, product, cairo, qty=30)  # >= MOQ
     assert resp.status_code == 201, resp.data
     # Retail always for guests (200, never wholesale 150), fee unknown.
     assert Decimal(resp.data["subtotal"]) == Decimal("6000.00")
@@ -64,12 +82,14 @@ def test_guest_checkout_untracked_no_shipping_rate(api_client, product,
 
 def test_guest_checkout_with_rate_and_idempotent_retry(
         api_client, product, governorate, shipping_rate):
-    first = _guest(api_client, product, governorate, qty=1)
+    first = _guest(api_client, product, governorate, qty=1,
+                   use_area=False)
     assert first.status_code == 201
     assert first.data["shipping_fee_known"] is True
     assert Decimal(first.data["total"]) == Decimal("250.00")
     second = _guest(api_client, product, governorate, qty=1,
-                    phone="01012345678")  # same normalized phone + key
+                    phone="01012345678",
+                    use_area=False)  # same normalized phone + key
     assert second.status_code == 200
     assert second.data["number"] == first.data["number"]
     assert second.data["guest_lookup_token"] == first.data["guest_lookup_token"]

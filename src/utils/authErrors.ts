@@ -55,7 +55,7 @@ const COMMON = new Set([
 
 export interface PasswordRule { key: string; ok: boolean }
 
-/** Live checklist mirroring backend validators: min 10, not entirely
+/** Live checklist mirroring backend validators: min 12, not entirely
  *  numeric, not common, not similar to email/name. */
 export function passwordRules(password: string, email = "", name = ""): PasswordRule[] {
   const pw = password || "";
@@ -63,7 +63,7 @@ export function passwordRules(password: string, email = "", name = ""): Password
   const parts = [email.split("@")[0], ...name.toLowerCase().split(/\s+/)].filter((p) => p && p.length >= 3);
   const similar = parts.some((p) => lower.includes(p.toLowerCase()));
   return [
-    { key: "auth.ruleLength", ok: pw.length >= 10 },
+    { key: "auth.ruleLength", ok: pw.length >= 12 },
     { key: "auth.ruleNotNumeric", ok: pw.length > 0 && !/^\d+$/.test(pw) },
     { key: "auth.ruleNotCommon", ok: pw.length > 0 && !COMMON.has(lower) },
     { key: "auth.ruleNotSimilar", ok: pw.length > 0 && !similar },

@@ -2,35 +2,35 @@
   /* Colour — HARRAZ STORE OFFICIAL palette (owner master prompt 2026-12-11):
        60% Obsidian Black #0F1114 backgrounds / large surfaces
        30% Graphite #2A2F36 cards, nav, panels, inputs
-       10% Electric Teal #00D1B2 active / highlights ONLY
+       10% Silver #C7CDD6 active / highlights ONLY (owner 2026-12-12: all green/teal -> silver)
        Buttons/CTA: Dark Brown #4A2C1A (owner 2026-12-12, supersedes
-       teal for buttons only; teal stays for accents/focus/active)
+       teal for buttons; silver now covers accents/focus/active)
        Soft White #F5F7FA  headings/body
      All colour values live ONLY in this file. Legacy names remain
      aliases so components keep working. */
   --color-black-60: #0F1114; /* Obsidian 60% */
   --color-silver-30: #C9CED6;
-  --color-green-10: #00D1B2; /* Electric Teal 10% */
-  --color-green-hover: #1FE0C2;
+  --color-green-10: #C7CDD6; /* Silver 10% (legacy name) */
+  --color-green-hover: #E2E7EE;
   --color-soft-white: #F5F7FA;
   --color-silver-surface: #2A2F36; /* Graphite 30% */
   --color-silver-raised: #343B44;
   --color-silver-deep: #171A1F;
   --color-obsidian-60: var(--color-black-60);
   --color-graphite-30: var(--color-silver-surface);
-  --color-teal-10: #00D1B2;
+  --color-teal-10: #C7CDD6;
   --color-navy-60: var(--color-black-60);
   --color-slate-30: var(--color-silver-surface);
-  --color-cyan-10: #00D1B2;
+  --color-cyan-10: #C7CDD6;
   --color-cyan-hover: #E2E7EE;
   --color-slate-raised: var(--color-silver-raised);
   --color-navy-deep-tile: var(--color-silver-deep);
   --color-discount: var(--color-silver-30);
   --color-on-discount: #0F1114;
   --color-success-green: var(--color-silver-30);
-  --color-glow: rgba(0, 209, 178, 0.10);
-  --color-glow-soft: rgba(0, 209, 178, 0.08);
-  --color-glow-strong: rgba(0, 209, 178, 0.18);
+  --color-glow: rgba(199, 205, 214, 0.10);
+  --color-glow-soft: rgba(199, 205, 214, 0.08);
+  --color-glow-strong: rgba(199, 205, 214, 0.18);
   --color-glow-end: rgba(201, 206, 214, 0);
   --color-sheen: rgba(245, 247, 250, 0.35);
   --color-black-bg: var(--color-black-60);
@@ -81,7 +81,7 @@
   --color-border-soft: rgba(201, 206, 214, 0.22);
   --color-text: #F5F7FA;
   --color-text-muted: #A8AEB8;
-  /* primary = teal accent (links/active/focus). Buttons/CTA are
+  /* primary = silver accent (links/active/focus). Buttons/CTA are
      DARK BROWN site-wide (owner 2026-12-12): one token set here —
      --color-cta / -hover / -active / -border / --color-on-cta.
      Soft-white text on #4A2C1A = 11.74:1; border #A97A56 (5.05:1 vs Obsidian, 3.60:1 vs Graphite) keeps the
@@ -93,7 +93,7 @@
   --color-cta-active: #6B4429;
   --color-cta-border: #A97A56;
   --color-on-cta: #F5F7FA;
-  --color-primary: #00D1B2;
+  --color-primary: #C7CDD6;
   --color-primary-cta: var(--color-cta);
   --color-primary-hover: var(--color-cta-hover);
   --color-primary-soft: var(--color-glow-soft);
@@ -115,8 +115,8 @@
   --color-ribbon-card-alt: var(--color-silver-surface);
   --color-ribbon-card-feature: var(--color-silver-raised);
   --color-ribbon-card-blue: var(--color-ribbon-card-feature);
-  --color-ribbon-icon: #00D1B2;
-  --color-ribbon-accent: #00D1B2;
+  --color-ribbon-icon: #C7CDD6;
+  --color-ribbon-accent: #C7CDD6;
   --color-ribbon-glow: rgba(201, 206, 214, 0.20);
   --color-ribbon-glow-feature: rgba(201, 206, 214, 0.34);
   --color-ribbon-glow-end: rgba(201, 206, 214, 0);

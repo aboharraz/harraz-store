@@ -42,7 +42,7 @@ function showUpdateToast(): void {
   try { ar = window.localStorage.getItem("harraz.locale") !== "en"; } catch { /* default ar */ }
   const bar = document.createElement("div");
   bar.setAttribute("role", "status");
-  bar.style.cssText = "position:fixed;inset-inline:16px;bottom:96px;z-index:9999;display:flex;gap:12px;align-items:center;justify-content:space-between;padding:12px 16px;border-radius:14px;background:#2A2F36;color:#F5F7FA;border:1px solid #00D1B2;font:600 14px Alexandria,system-ui,sans-serif";
+  bar.style.cssText = "position:fixed;inset-inline:16px;bottom:96px;z-index:9999;display:flex;gap:12px;align-items:center;justify-content:space-between;padding:12px 16px;border-radius:14px;background:#2A2F36;color:#F5F7FA;border:1px solid #C7CDD6;font:600 14px Alexandria,system-ui,sans-serif";
   const text = document.createElement("span");
   text.textContent = ar ? "يتوفر تحديث للمتجر." : "A store update is available.";
   const refresh = document.createElement("button");

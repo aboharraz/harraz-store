@@ -93,3 +93,15 @@
 @media (max-width: 480px) {
   .product-card-add { white-space: normal; line-height: 1.3; min-height: 48px; }
 }
+
+/* Centered card text, explicit full width (Ahmed 2026-12-12 live QA:
+   flex children shrink-wrapped to content read as right-aligned in RTL).
+   Every text row spans the card and centers inside clear margins. */
+.product-card-brand, .product-card-name, .product-card-price,
+.product-card-stock, .product-card-wholesale {
+  width: 100%; margin-inline: auto; text-align: center;
+  padding-inline: var(--space-2); box-sizing: border-box;
+}
+.product-card-price, .product-card-stock { justify-content: center; }
+.product-card-actions { width: 100%; }
+.product-card-add { width: 100%; text-align: center; justify-content: center; }

@@ -13,15 +13,20 @@ import { useCatalogState } from "../../context/CatalogContext.tsx";
    arrived; these built-in names are the always-available fallback.
    Once products ARE loaded, the orbit shows ONLY non-empty categories
    (2026-12-12): a hero card never links to an empty category. */
+/* Preferred orbit categories — REAL live slugs, each verified stocked
+   (active products, 2026-12-12): screens 360, speakers 57, cables 30,
+   chargers 26, holders 17, headphones 15, earbuds 11, watch straps 8.
+   The old placeholder slugs (cases-covers/cables/audio/...) matched
+   nothing once empty-category filtering landed, leaving only 2 cards. */
 const HERO_CATEGORIES = [
-  { slug: "cases-covers", name: { ar: "جرابات وأغطية", en: "Cases & Covers" } },
-  { slug: "screen-protectors", name: { ar: "سكرينات حماية", en: "Screen Protectors" } },
+  { slug: "screen-protectors", name: { ar: "اسكرينات حماية شاشة", en: "Screen Protectors" } },
+  { slug: "speakers", name: { ar: "سبيكر", en: "Speakers" } },
+  { slug: "charging-cables", name: { ar: "كابلات شحن", en: "Charging Cables" } },
   { slug: "chargers", name: { ar: "شواحن", en: "Chargers" } },
-  { slug: "cables", name: { ar: "كابلات", en: "Cables" } },
-  { slug: "power-banks", name: { ar: "باور بانك", en: "Power Banks" } },
-  { slug: "audio", name: { ar: "سماعات", en: "Audio" } },
-  { slug: "smartwatch", name: { ar: "إكسسوارات ساعة ذكية", en: "Smartwatch Accessories" } },
-  { slug: "car-accessories", name: { ar: "إكسسوارات سيارة", en: "Car Accessories" } },
+  { slug: "holders-tripods", name: { ar: "حوامل وترايبود", en: "Holders & Tripods" } },
+  { slug: "headphones", name: { ar: "سماعات رأس", en: "Headphones" } },
+  { slug: "earbuds", name: { ar: "سماعات أذن", en: "Earbuds" } },
+  { slug: "watch-straps", name: { ar: "استراب ساعة", en: "Watch Straps" } },
 ];
 import { CATEGORY_COLORS, CATEGORY_ICONS } from "../brand/categoryIcons.ts";
 import "./VideoRibbonHero.css";
@@ -61,12 +66,28 @@ export function VideoRibbonHero() {
   useCatalogState(); // re-render when the live catalog arrives (names)
   const stocked = PRODUCTS.length > 0
     ? new Set(PRODUCTS.map((p) => p.category)) : null;
-  const cards = HERO_CATEGORIES
+  /* Always 8 orbiting cards: preferred stocked categories first, then
+     fill from the most-stocked live categories so a category emptying
+     out can never shrink the orbit again (Ahmed 2026-12-12). */
+  const counts = new Map<string, number>();
+  for (const prod of PRODUCTS) counts.set(prod.category, (counts.get(prod.category) ?? 0) + 1);
+  const picked = HERO_CATEGORIES
     .filter((hc) => stocked === null || stocked.has(hc.slug))
     .map((hc) => {
       const live = CATEGORIES.find((c) => c.slug === hc.slug);
       return { slug: hc.slug, name: live ? live.name : hc.name };
     });
+  if (stocked !== null && picked.length < 8) {
+    const have = new Set(picked.map((c) => c.slug));
+    const fillers = CATEGORIES
+      .filter((c) => stocked.has(c.slug) && !have.has(c.slug))
+      .sort((a, b) => (counts.get(b.slug) ?? 0) - (counts.get(a.slug) ?? 0));
+    for (const c of fillers) {
+      if (picked.length >= 8) break;
+      picked.push({ slug: c.slug, name: c.name });
+    }
+  }
+  const cards = picked.slice(0, 8);
   const cardsKey = cards.map((c) => c.slug).join(",");
 
   const shopNow = () => {

@@ -94,3 +94,13 @@
   .category-card-icon svg { width: var(--icon-xl); height: var(--icon-xl); }
   .trust-list li { padding-inline: var(--pad-card-inline); text-align: center; justify-content: center; }
 }
+
+/* Centered tile/offer text, explicit full width (Ahmed 2026-12-12). */
+.category-card > span, .category-card-name {
+  width: 100%; margin-inline: auto; text-align: center;
+  padding-inline: var(--space-2); box-sizing: border-box;
+}
+.category-card > span.category-card-icon { width: var(--icon-circle); padding-inline: 0; }
+.offer-group { align-items: center; text-align: center; }
+.offer-group-title { width: 100%; margin-inline: auto; text-align: center; }
+.offer-group .product-card { width: 100%; }

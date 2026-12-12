@@ -26,3 +26,17 @@
 .btn { text-align: center; line-height: 1.35; white-space: normal;
   padding-inline: clamp(18px, 4vw, 26px); max-width: 100%; }
 .btn-sm { padding-inline: 16px; }
+
+/* Exact-center labels (Ahmed 2026-12-12): the icon must never push the
+   label off-center. Icon sits absolute at the inline-end edge; label
+   centers in the FULL button width; symmetric padding keeps clear
+   margins both sides. Applies to every .btn site-wide (hero CTAs,
+   add-to-cart, checkout, wholesale, account...). */
+.btn { position: relative; justify-content: center; text-align: center;
+  padding-inline: 46px; }
+.btn > svg { position: absolute; inset-inline-end: 16px; top: 50%;
+  transform: translateY(-50%); flex: none; pointer-events: none; }
+.btn-sm { padding-inline: 38px; }
+.btn-sm > svg { inset-inline-end: 12px; }
+.btn-spinner { position: absolute; inset-inline-end: 16px; top: 50%;
+  margin-top: -8px; }

@@ -97,6 +97,12 @@ export const decideOrderCompletion = (id: string | number, completed: boolean) =
     method: "POST", body: JSON.stringify({ completed }),
   });
 
+/** «المحصّل فعليًا»: POST /admin/orders/<id>/collected/ {collected_amount}. */
+export const setOrderCollected = (id: string | number, collectedAmount: string) =>
+  apiFetch<Record<string, unknown>>(`/admin/orders/${encodeURIComponent(String(id))}/collected/`, {
+    method: "POST", body: JSON.stringify({ collected_amount: collectedAmount }),
+  });
+
 /** Status transition (allowed-transition matrix + stock effects
  *  server-side): POST /admin/orders/<id>/transition/ {status}. */
 export const patchAdminOrderStatus = (id: string | number, status: string) =>

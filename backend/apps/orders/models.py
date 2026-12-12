@@ -136,6 +136,15 @@ class Order(TimeStampedModel):
     deposit_status = models.CharField(
         max_length=24, choices=DepositStatus.choices,
         default=DepositStatus.PENDING)
+    # «المحصّل فعليًا» (Ahmed 2026-12-13): actual EGP collected for
+    # THIS order, entered by the owner in admin Orders. Dashboard
+    # collected = SUM of these real entries (never assumed).
+    collected_amount = models.DecimalField(
+        max_digits=12, decimal_places=2, default=Decimal("0"))
+    collected_updated_at = models.DateTimeField(null=True, blank=True)
+    collected_updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="collected_updates")
     completion_decision = models.CharField(
         max_length=16, choices=CompletionDecision.choices, blank=True,
         default="")

@@ -51,7 +51,9 @@ def _advance_deposit_status_when_fully_paid(order) -> None:
         return
     if order.total > 0 and confirmed_paid_total(order) >= order.total:
         order.deposit_status = DepositStatus.FULLY_PAID
-        order.save(update_fields=["deposit_status", "updated_at"])
+        order.collected_amount = order.total
+        order.save(update_fields=["deposit_status", "collected_amount",
+                                  "updated_at"])
 
 
 @transaction.atomic
@@ -249,7 +251,12 @@ def verify_deposit(*, actor, verification: DepositVerification,
             order.deposit_status = (
                 DepositStatus.FULLY_PAID if order.remaining_amount == 0
                 else DepositStatus.VERIFIED)
-            order.save(update_fields=["deposit_status", "updated_at"])
+            order.collected_amount = max(
+                order.collected_amount,
+                order.total if order.remaining_amount == 0
+                else order.deposit_amount)
+            order.save(update_fields=["deposit_status", "collected_amount",
+                                      "updated_at"])
         record_audit(actor=actor, action="DEPOSIT_VERIFIED",
                      target_type="DepositVerification", target_id=record.pk,
                      metadata={"order": order.number,
@@ -405,7 +412,9 @@ def collect_remaining_balance(*, actor, order):
             "Deposit must be verified before collecting the remainder.")
     if order.remaining_amount <= 0:
         order.deposit_status = DepositStatus.FULLY_PAID
-        order.save(update_fields=["deposit_status", "updated_at"])
+        order.collected_amount = order.total
+        order.save(update_fields=["deposit_status", "collected_amount",
+                                  "updated_at"])
         return existing
     attempt, _ = PaymentAttempt.objects.get_or_create(
         idempotency_key=f"remaining-balance-{order.pk}",
@@ -426,5 +435,7 @@ def collect_remaining_balance(*, actor, order):
                      target_type="PaymentAttempt", target_id=attempt.pk,
                      metadata={"order": order.number})
     order.deposit_status = DepositStatus.FULLY_PAID
-    order.save(update_fields=["deposit_status", "updated_at"])
+    order.collected_amount = order.total
+    order.save(update_fields=["deposit_status", "collected_amount",
+                              "updated_at"])
     return attempt

@@ -1,7 +1,9 @@
+import { useEffect, useState } from "react";
 import { useLocale } from "../../context/LocaleContext.tsx";
 import { formatEGP, formatNumber } from "../../i18n/formatters.js";
 import { orderStatusLabelKey, depositStatusLabelKey } from "../../domain/orders/statusLabels.ts";
-import { numOrNull } from "../../services/api/adminApi.ts";
+import { numOrNull, setOrderCollected } from "../../services/api/adminApi.ts";
+import { errorMessageKey } from "../../services/api/client.ts";
 import { dash } from "./adminHelpers.ts";
 
 // Shared admin building blocks (2026-12-12 rebuild). Defensive by
@@ -103,5 +105,51 @@ export function Section({ title, children }) {
       <h2 className="admin-card-title">{title}</h2>
       {children}
     </section>
+  );
+}
+
+/** «المحصّل فعليًا» editable cell: owner types actual EGP collected
+ * for this order, saves, remaining + payment state update from the
+ * server response. Warns (and server rejects) above the total. */
+export function CollectedCell({ order, onSaved }) {
+  const { t } = useLocale();
+  const [value, setValue] = useState(String(order.collected_amount ?? "0"));
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  useEffect(() => { setValue(String(order.collected_amount ?? "0")); },
+    [order.collected_amount]);
+  const total = numOrNull(order.total) ?? 0;
+  const num = Number(String(value).replace(",", "."));
+  const over = Number.isFinite(num) && num > total;
+  const save = async () => {
+    if (busy || order.id == null || !Number.isFinite(num) || num < 0) return;
+    if (over && !window.confirm(t("admin.collectedOverTotal"))) return;
+    setBusy(true); setMsg(null);
+    try {
+      const updated = await setOrderCollected(order.id, String(num));
+      setMsg(t("admin.saved"));
+      onSaved?.(updated);
+    } catch (e) { setMsg(t(errorMessageKey(e))); }
+    finally { setBusy(false); }
+  };
+  const stateKey = { FULLY_PAID: "admin.paymentFullyPaid",
+    PARTIAL: "admin.paymentPartial", UNPAID: "admin.paymentUnpaid" }[order.payment_state];
+  return (
+    <span className="admin-collected-cell">
+      <span className="admin-collected-row">
+        <input type="number" min="0" step="0.01" inputMode="decimal"
+          aria-label={t("admin.colCollected")} value={value}
+          disabled={busy || order.id == null}
+          onChange={(e) => setValue(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter") save(); }} />
+        <button type="button" className="btn btn-primary btn-sm"
+          disabled={busy || order.id == null} onClick={save}>
+          {t("admin.save")}</button>
+      </span>
+      <br /><span className="admin-badge">{stateKey ? t(stateKey) : "—"}</span>
+      <br /><span>{t("admin.collectedRemaining")}: <Money value={order.collected_remaining} /></span>
+      {over && <><br /><span role="alert" className="admin-alert-inline">{t("admin.collectedOverTotal")}</span></>}
+      {msg && <><br /><span role="status">{msg}</span></>}
+    </span>
   );
 }

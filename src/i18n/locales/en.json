@@ -330,7 +330,13 @@
     "deactivate": "Deactivate",
     "activate": "Activate",
     "colNote": "Note",
-    "areasCount": "areas"
+    "areasCount": "areas",
+    "colCollected": "Actually collected",
+    "collectedRemaining": "Remaining after collection",
+    "paymentFullyPaid": "Fully paid",
+    "paymentPartial": "Partially paid",
+    "paymentUnpaid": "Unpaid",
+    "collectedOverTotal": "Amount exceeds the order total"
   },
   "a11y": {
     "skipToContent": "Skip to content",

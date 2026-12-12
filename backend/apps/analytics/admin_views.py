@@ -152,9 +152,12 @@ class AdminDashboardView(_StaffView):
                 # Gross = SUM(total) excluding CANCELLED (same
                 # definition as the owner analytics overview).
                 "gross": _money(live_orders.aggregate(s=Sum("total"))["s"]),
-                # Collected = confirmed charges minus refunds.
-                "collected": _money(
-                    (charges or Decimal("0")) - (refunds or Decimal("0"))),
+                # «المحصّل فعليًا» = SUM of per-order collected_amount
+                # entries the owner recorded in Orders (Ahmed
+                # 2026-12-13); verified deposit/full flows update the
+                # same field, so nothing is double-counted.
+                "collected": _money(live_orders.aggregate(
+                    s=Sum("collected_amount"))["s"]),
                 "deposit_pending": _money(deposit_pending),
                 "deposit_collected": _money(deposit_collected),
             },
@@ -465,6 +468,17 @@ def _order_row(order, *, detail=False) -> dict:
         "total": _money(order.total),
         "deposit_amount": _money(order.deposit_amount),
         "remaining_amount": _money(order.remaining_amount),
+        "collected_amount": _money(order.collected_amount),
+        "collected_remaining": _money(
+            max(order.total - order.collected_amount, Decimal("0"))),
+        "payment_state": (
+            "FULLY_PAID" if order.total > 0
+            and order.collected_amount >= order.total else
+            "PARTIAL" if order.collected_amount > 0 else "UNPAID"),
+        "collected_updated_at": _iso(order.collected_updated_at),
+        "collected_updated_by": (
+            order.collected_updated_by.email
+            if order.collected_updated_by_id else None),
         "deposit_status": order.deposit_status,
         "status": order.status,
         "is_wholesale": order.is_wholesale,
@@ -544,6 +558,55 @@ class AdminOrderTransitionView(_StaffView):
             actor=request.user, action="ORDER_TRANSITION",
             target_type="Order", target_id=result.pk,
             metadata={"to": result.status, "number": result.number})
+        annotated = _admin_orders_queryset().get(pk=pk)
+        return Response(_order_row(annotated, detail=True))
+
+
+class AdminOrderCollectedView(_StaffView):
+    """POST /api/v1/admin/orders/<id>/collected/
+    {"collected_amount": "123.45"} — owner records actual EGP
+    collected for this order («المحصّل فعليًا»). Validated
+    0..total; audit-logged old/new; deposit_status derived."""
+
+    def post(self, request, pk):
+        _reject_unknown(request.data, {"collected_amount"})
+        raw = request.data.get("collected_amount")
+        try:
+            amount = Decimal(str(raw)).quantize(Decimal("0.01"))
+        except (InvalidOperation, ValueError, TypeError):
+            raise ValidationError(
+                {"collected_amount": "Enter a valid amount in EGP."})
+        order = get_object_or_404(Order, pk=pk)
+        if amount < 0:
+            raise ValidationError(
+                {"collected_amount": "Collected amount cannot be negative."})
+        if amount > order.total:
+            raise ValidationError(
+                {"collected_amount":
+                 f"Collected amount exceeds the order total "
+                 f"({_money(order.total)} EGP)."})
+        old = order.collected_amount
+        order.collected_amount = amount
+        order.collected_updated_at = timezone.now()
+        order.collected_updated_by = request.user
+        if order.total > 0 and amount >= order.total:
+            order.deposit_status = DepositStatus.FULLY_PAID
+        elif amount >= order.deposit_amount and amount > 0:
+            if order.deposit_status in (
+                    DepositStatus.PENDING, DepositStatus.REJECTED,
+                    DepositStatus.EVIDENCE_SUBMITTED,
+                    DepositStatus.FULLY_PAID):
+                order.deposit_status = DepositStatus.VERIFIED
+        elif order.deposit_status == DepositStatus.FULLY_PAID:
+            order.deposit_status = DepositStatus.PENDING
+        order.save(update_fields=[
+            "collected_amount", "collected_updated_at",
+            "collected_updated_by", "deposit_status", "updated_at"])
+        record_audit(
+            actor=request.user, action="ORDER_COLLECTED_UPDATED",
+            target_type="Order", target_id=order.pk,
+            metadata={"number": order.number, "old": _money(old),
+                      "new": _money(amount)})
         annotated = _admin_orders_queryset().get(pk=pk)
         return Response(_order_row(annotated, detail=True))
 

@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { useLocale } from "../../context/LocaleContext.tsx";
 import { errorMessageKey } from "../../services/api/client.ts";
 import { decideOrderCompletion, listOrderCompletion, pick } from "../../services/api/adminApi.ts";
-import { AdminTitle, AdminState, Money, Num, DateTime, Pagination, TableWrap } from "./adminShared.jsx";
+import { AdminTitle, AdminState, Money, Num, DateTime, Pagination, TableWrap, CollectedCell } from "./adminShared.jsx";
 import { dash, waLink } from "./adminHelpers.ts";
 
 // إتمام الطلبات (Ahmed 2026-12-13): every incoming order (saved on the
@@ -75,7 +75,7 @@ export function AdminOrderCompletionPage() {
               <th>{t("admin.colOrder")}</th><th>{t("admin.colDateTime")}</th><th>{t("admin.colCustomer")}</th>
               <th>{t("admin.colPhone")}</th><th>{t("admin.colGovernorate")}</th><th>{t("admin.colItems")}</th>
               <th>{t("admin.colShippingFee")}</th>
-              <th>{t("admin.colTotal")}</th><th>{t("admin.colDeposit")}</th><th>{t("admin.colRemaining")}</th>
+              <th>{t("admin.colTotal")}</th><th>{t("admin.colDeposit")}</th><th>{t("admin.colRemaining")}</th><th>{t("admin.colCollected")}</th>
               {tab === "pending"
                 ? <th>{t("admin.actions")}</th>
                 : <><th>{t("admin.completionResult")}</th><th>{t("admin.completionDecidedAt")}</th><th>{t("admin.completionDecidedBy")}</th></>}
@@ -111,6 +111,7 @@ export function AdminOrderCompletionPage() {
                   <td><Money value={o.total} /></td>
                   <td><Money value={o.deposit_amount} /></td>
                   <td><Money value={o.remaining_amount} /></td>
+                  <td><CollectedCell order={o} onSaved={(u) => setData((d) => d && ({ ...d, results: d.results.map((r) => (r.id === o.id ? { ...r, ...u } : r)) }))} /></td>
                   {tab === "pending" ? (
                     <td>
                       <span className="admin-decide-actions">

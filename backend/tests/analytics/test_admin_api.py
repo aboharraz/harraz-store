@@ -31,6 +31,9 @@ def _order(*, user=None, phone="01012345678", name="Buyer",
         subtotal=total, shipping_fee=Decimal("0"), total=total,
         deposit_amount=deposit, remaining_amount=total - deposit,
         deposit_status=deposit_status, status=status,
+        collected_amount=(total if deposit_status == DepositStatus.FULLY_PAID
+                          else deposit if deposit_status == DepositStatus.VERIFIED
+                          else Decimal("0")),
         is_wholesale=is_wholesale,
         idempotency_key=key or f"key-{Order.objects.count() + 1}")
 
@@ -127,9 +130,10 @@ def test_dashboard_kpis(api_client, owner, customer, make_user, product):
     assert data["orders"]["pending"] == 1
     assert data["orders"]["by_status"]["CANCELLED"] == 1
     assert data["orders"]["by_status"]["DELIVERED"] == 0
-    # Gross excludes cancelled; collected = charges - refunds.
+    # Gross excludes cancelled; collected = SUM(per-order
+    # «المحصّل فعليًا» entries) = verified deposit 125.
     assert data["revenue"] == {
-        "gross": "350.00", "collected": "100.00",
+        "gross": "350.00", "collected": "125.00",
         "deposit_pending": "50.00", "deposit_collected": "125.00"}
     assert data["products"] == {
         "total": 2, "active": 1, "draft": 1, "archived": 0}

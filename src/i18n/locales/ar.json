@@ -330,7 +330,13 @@
     "deactivate": "تعطيل",
     "activate": "تفعيل",
     "colNote": "ملحوظة",
-    "areasCount": "منطقة"
+    "areasCount": "منطقة",
+    "colCollected": "المحصّل فعليًا",
+    "collectedRemaining": "المتبقي بعد التحصيل",
+    "paymentFullyPaid": "مدفوع بالكامل",
+    "paymentPartial": "مدفوع جزئيًا",
+    "paymentUnpaid": "غير مدفوع",
+    "collectedOverTotal": "المبلغ أكبر من إجمالي الطلب"
   },
   "a11y": {
     "skipToContent": "تخطَّ إلى المحتوى",

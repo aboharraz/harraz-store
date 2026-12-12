@@ -4,7 +4,7 @@ import { useLocale } from "../../context/LocaleContext.tsx";
 import { errorMessageKey } from "../../services/api/client.ts";
 import { listAdminOrders, patchAdminOrderStatus, pick } from "../../services/api/adminApi.ts";
 import { orderStatusLabelKey } from "../../domain/orders/statusLabels.ts";
-import { AdminTitle, AdminState, Money, Num, DateTime, DepositStatus, Pagination, TableWrap } from "./adminShared.jsx";
+import { AdminTitle, AdminState, Money, Num, DateTime, DepositStatus, Pagination, TableWrap, CollectedCell } from "./adminShared.jsx";
 import { dash, waLink } from "./adminHelpers.ts";
 
 // الطلبات — GET /admin/orders/ with status / wholesale / search
@@ -77,7 +77,7 @@ export function AdminOrdersPage() {
               <th>{t("admin.colOrder")}</th><th>{t("admin.colDateTime")}</th><th>{t("admin.colCustomer")}</th>
               <th>{t("admin.colPhone")}</th><th>{t("admin.colGovernorate")}</th><th>{t("admin.colItems")}</th>
               <th>{t("admin.colSubtotal")}</th><th>{t("admin.colShippingFee")}</th><th>{t("admin.colTotal")}</th>
-              <th>{t("admin.colDeposit")}</th><th>{t("admin.colRemaining")}</th><th>{t("admin.colDepositStatus")}</th>
+              <th>{t("admin.colDeposit")}</th><th>{t("admin.colRemaining")}</th><th>{t("admin.colCollected")}</th><th>{t("admin.colDepositStatus")}</th>
               <th>{t("admin.colType")}</th><th>{t("admin.colStatus")}</th>
             </tr></thead>
             <tbody>{rows.map((o, i) => {
@@ -109,6 +109,7 @@ export function AdminOrdersPage() {
                   <td><Money value={o.total} /></td>
                   <td><Money value={o.deposit_amount} /></td>
                   <td><Money value={o.remaining_amount} /></td>
+                  <td><CollectedCell order={o} onSaved={(u) => setData((d) => d && ({ ...d, results: d.results.map((r) => (r.id === o.id ? { ...r, ...u } : r)) }))} /></td>
                   <td><DepositStatus code={o.deposit_status} /></td>
                   <td>{o.is_wholesale == null ? "—" : <span className={`admin-badge${o.is_wholesale ? " admin-badge-silver" : ""}`}>{o.is_wholesale ? t("admin.wholesale") : t("admin.retail")}</span>}</td>
                   <td>

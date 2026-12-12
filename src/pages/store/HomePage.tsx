@@ -7,13 +7,13 @@ import { PRODUCTS, getProduct, loc, visibleCategories } from "../../data/catalog
 import { VideoRibbonHero } from "../../components/commerce/VideoRibbonHero.tsx";
 import { ProductCard } from "../../components/commerce/ProductCard.tsx";
 import { CATEGORY_COLORS, CATEGORY_ICONS } from "../../components/brand/categoryIcons.ts";
-import { Check } from "lucide-react";
 import { topOfferPerCategory } from "../../domain/pricing/pricing.ts";
 import "./HomePage.css";
 // Complete homepage: announcement (in Header) → VideoRibbonHero (scroll
 // ribbon of the 8 categories landing in a grid; replaces the old Gateway3D
 // section + hero, 2026-12-10) → categories → featured → offers (data-driven,
-// hides when empty) → retail & wholesale → trust → recently viewed.
+// hides when empty) → recently viewed. Retail/wholesale/why-us copy
+// lives on the compact /about side page (Ahmed 2026-12-12), not home.
 export function HomePage() {
   const { t, locale } = useLocale();
   const { recentlyViewed } = useShop();
@@ -130,23 +130,7 @@ export function HomePage() {
         </section>
       )}
 
-      <section className="container home-section rw-grid reveal" aria-label={t("shop.retailTitle")}>
-        <article className="rw-card">
-          <h2>{t("shop.retailTitle")}</h2><p className="text-muted">{t("shop.retailBody")}</p>
-          <Link to="/shop" className="btn btn-primary btn-md">{t("shop.heroPrimary")}</Link>
-        </article>
-        <article className="rw-card">
-          <h2>{t("shop.wholesaleTitle")}</h2><p className="text-muted">{t("shop.wholesaleBody")}</p>
-          <Link to="/wholesale" className="btn btn-secondary btn-md">{t("shop.wholesaleCta")}</Link>
-        </article>
-      </section>
 
-      <section className="container home-section reveal" aria-labelledby="trust-title">
-        <h2 id="trust-title">{t("shop.trustTitle")}</h2>
-        <ul className="trust-list">
-          {[t("shop.trust1"), t("shop.trust2"), t("shop.trust3"), t("shop.trust4")].map((x) => <li key={x}><span className="trust-check" aria-hidden="true"><Check size={14} strokeWidth={3} /></span> {x}</li>)}
-        </ul>
-      </section>
 
       {recent.length > 0 && (
         <section className="container home-section reveal" aria-labelledby="recent-title">

@@ -1,5 +1,5 @@
-import { useLocation } from "react-router-dom";
-import { Phone } from "lucide-react";
+import { Link, useLocation } from "react-router-dom";
+import { Check, Phone } from "lucide-react";
 import { useLocale } from "../../context/LocaleContext.tsx";
 import { useCatalogState } from "../../context/CatalogContext.tsx";
 import { whatsappLink } from "../../utils/whatsappLink.js";
@@ -103,6 +103,30 @@ export function StaticPage() {
         {paragraphs.length
           ? paragraphs.map((p, i) => <p key={i} style={{ marginTop: i ? 14 : 0 }}>{p}</p>)
           : <p>{t("shop.staticFallback")}</p>}
+
+        {pathname === "/about" && (
+          <div style={{ marginTop: 26, display: "grid", gap: 14, textAlign: "center" }}>
+            <article style={{ padding: "18px 16px", borderRadius: 16, background: "var(--surface, rgba(255,255,255,0.04))" }}>
+              <h2 style={{ margin: "0 0 8px", fontSize: "1.15rem" }}>{t("shop.retailTitle")}</h2>
+              <p className="text-muted" style={{ margin: 0 }}>{t("shop.retailBody")}</p>
+            </article>
+            <article style={{ padding: "18px 16px", borderRadius: 16, background: "var(--surface, rgba(255,255,255,0.04))" }}>
+              <h2 style={{ margin: "0 0 8px", fontSize: "1.15rem" }}>{t("shop.wholesaleTitle")}</h2>
+              <p className="text-muted" style={{ margin: "0 0 14px" }}>{t("shop.wholesaleBody")}</p>
+              <Link to="/wholesale" className="btn btn-secondary btn-md">{t("shop.wholesaleCta")}</Link>
+            </article>
+            <article style={{ padding: "18px 16px", borderRadius: 16, background: "var(--surface, rgba(255,255,255,0.04))" }}>
+              <h2 style={{ margin: "0 0 12px", fontSize: "1.15rem" }}>{t("shop.trustTitle")}</h2>
+              <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 10 }}>
+                {[t("shop.trust1"), t("shop.trust2"), t("shop.trust3"), t("shop.trust4")].map((x) => (
+                  <li key={x} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
+                    <Check size={15} strokeWidth={3} aria-hidden="true" /> {x}
+                  </li>
+                ))}
+              </ul>
+            </article>
+          </div>
+        )}
         {pathname === "/contact" && (
           <>
             <p style={{ marginTop: 22 }}>

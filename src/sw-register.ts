@@ -23,7 +23,7 @@ export function registerServiceWorker(): void {
     showUpdateToast();
   });
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/sw.js?v=19-pwa-motion").then((reg) => {
+    navigator.serviceWorker.register("/sw.js?v=27-phone-fix").then((reg) => {
       reg.update();
       // Owner fix 2026-12-11: check for a new worker on tab return + every
       // minute so an open page never stays stuck on an old build.

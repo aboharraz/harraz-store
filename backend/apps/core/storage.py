@@ -55,10 +55,11 @@ class DatabaseStorage(Storage):
         data = content.read()
         if isinstance(data, str):
             data = data.encode()
+        # Derive from the stored name's extension only; a
+        # client-supplied content_type is never trusted (spoofed
+        # text/html would otherwise be served from the API origin).
         content_type = (
-            getattr(content, "content_type", None)
-            or mimetypes.guess_type(name)[0]
-            or "application/octet-stream"
+            mimetypes.guess_type(name)[0] or "application/octet-stream"
         )
         self._model().objects.update_or_create(
             name=name,

@@ -89,6 +89,30 @@ class ProductSerializer(_WholesaleGatedSerializer):
 
 
 class ProductWriteSerializer(serializers.ModelSerializer):
+    def validate(self, attrs):
+        def pick(field):
+            if field in attrs:
+                return attrs[field]
+            return getattr(self.instance, field, None)
+
+        base, wholesale = pick("base_price"), pick("wholesale_price")
+        if base is not None and base <= Decimal("0"):
+            raise serializers.ValidationError(
+                {"base_price": "Must be greater than zero."})
+        if wholesale is not None:
+            if wholesale <= Decimal("0"):
+                raise serializers.ValidationError(
+                    {"wholesale_price": "Must be greater than zero."})
+            if base is not None and wholesale >= base:
+                raise serializers.ValidationError(
+                    {"wholesale_price":
+                     "Wholesale price must be below the retail price."})
+        cost = pick("cost_price")
+        if cost is not None and cost < Decimal("0"):
+            raise serializers.ValidationError(
+                {"cost_price": "Cost price cannot be negative."})
+        return attrs
+
     class Meta:
         model = Product
         fields = [
@@ -119,6 +143,11 @@ class ProductImageWriteSerializer(serializers.ModelSerializer):
                 "image/jpeg", "image/png", "image/webp"):
             raise serializers.ValidationError(
                 "Only JPEG, PNG or WebP images are allowed.")
+        pil = getattr(image, "image", None)  # set by DRF/Pillow verify
+        if pil is not None and (pil.size[0] > 8000 or pil.size[1] > 8000
+                                or pil.size[0] * pil.size[1] > 40_000_000):
+            raise serializers.ValidationError(
+                "Image dimensions are too large.")
         ext = os.path.splitext(getattr(image, "name", ""))[1].lower()
         if ext and ext not in (".jpg", ".jpeg", ".png", ".webp"):
             raise serializers.ValidationError(
@@ -147,6 +176,11 @@ class ProductVariantWriteSerializer(serializers.ModelSerializer):
         if cost is not None and cost < Decimal("0"):
             raise serializers.ValidationError(
                 {"cost_price": "Cost price cannot be negative."})
+        price, wholesale = attrs.get("price"), attrs.get("wholesale_price")
+        if price is not None and wholesale is not None and wholesale >= price:
+            raise serializers.ValidationError(
+                {"wholesale_price":
+                 "Wholesale price must be below the retail price."})
         return attrs
 
 

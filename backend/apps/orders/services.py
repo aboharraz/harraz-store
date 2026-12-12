@@ -50,8 +50,8 @@ def get_or_create_cart(user) -> Cart:
 
 @transaction.atomic
 def add_to_cart(*, user, product, variant=None, quantity: int) -> CartItem:
-    if quantity <= 0:
-        raise ValidationError("Quantity must be positive.")
+    if quantity <= 0 or quantity > 1000:
+        raise ValidationError("Quantity must be between 1 and 1000.")
     if product.status != ProductStatus.ACTIVE:
         raise ValidationError("Product is not available for purchase.")
     if variant is not None and variant.product_id != product.pk:
@@ -62,6 +62,8 @@ def add_to_cart(*, user, product, variant=None, quantity: int) -> CartItem:
         defaults={"quantity": quantity},
     )
     if not created:
+        if item.quantity + quantity > 1000:
+            raise ValidationError("Quantity must be between 1 and 1000.")
         item.quantity += quantity
         item.save(update_fields=["quantity", "updated_at"])
     return item

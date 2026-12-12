@@ -16,7 +16,7 @@ from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from rest_framework import status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
-from rest_framework.throttling import ScopedRateThrottle
+from apps.core.throttling import AuthScopedRateThrottle
 from rest_framework.views import APIView
 
 from apps.audit.services import record_audit
@@ -59,7 +59,7 @@ def _invalidate_other_sessions(user, current_session_key):
 class RegisterView(APIView):
     serializer_class = RegisterSerializer
     permission_classes = [AllowAny]
-    throttle_classes = [ScopedRateThrottle]
+    throttle_classes = [AuthScopedRateThrottle]
     throttle_scope = "register"
 
     def post(self, request):
@@ -76,7 +76,7 @@ class RegisterView(APIView):
 class LoginView(APIView):
     serializer_class = LoginSerializer
     permission_classes = [AllowAny]
-    throttle_classes = [ScopedRateThrottle]
+    throttle_classes = [AuthScopedRateThrottle]
     throttle_scope = "login"
 
     def post(self, request):
@@ -112,7 +112,7 @@ class WholesaleRegisterView(APIView):
 
     serializer_class = WholesaleRegisterSerializer
     permission_classes = [AllowAny]
-    throttle_classes = [ScopedRateThrottle]
+    throttle_classes = [AuthScopedRateThrottle]
     throttle_scope = "wholesale_register"
 
     def post(self, request):
@@ -136,7 +136,7 @@ class WholesaleLoginView(APIView):
 
     serializer_class = LoginSerializer
     permission_classes = [AllowAny]
-    throttle_classes = [ScopedRateThrottle]
+    throttle_classes = [AuthScopedRateThrottle]
     throttle_scope = "wholesale_login"
 
     def post(self, request):
@@ -215,7 +215,7 @@ class ChangePasswordView(APIView):
 class PasswordResetRequestView(APIView):
     serializer_class = PasswordResetRequestSerializer
     permission_classes = [AllowAny]
-    throttle_classes = [ScopedRateThrottle]
+    throttle_classes = [AuthScopedRateThrottle]
     throttle_scope = "password_reset"
 
     def post(self, request):
@@ -241,7 +241,7 @@ class PasswordResetRequestView(APIView):
 class PasswordResetConfirmView(APIView):
     serializer_class = PasswordResetConfirmSerializer
     permission_classes = [AllowAny]
-    throttle_classes = [ScopedRateThrottle]
+    throttle_classes = [AuthScopedRateThrottle]
     throttle_scope = "password_reset"
 
     def post(self, request):
@@ -280,6 +280,8 @@ class EmailVerificationRequestView(APIView):
 class EmailVerificationConfirmView(APIView):
     serializer_class = EmailTokenConfirmSerializer
     permission_classes = [AllowAny]
+    throttle_classes = [AuthScopedRateThrottle]
+    throttle_scope = "email_verify"
 
     def post(self, request):
         serializer = EmailTokenConfirmSerializer(data=request.data)

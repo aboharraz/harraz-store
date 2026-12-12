@@ -211,9 +211,10 @@ CORS_ALLOWED_ORIGINS = env.list(
     "DJANGO_CORS_ALLOWED_ORIGINS",
     default=["https://harraz-store.vercel.app"],
 )
-CORS_ALLOWED_ORIGIN_REGEXES = [
-    r"^https://harraz-store-[a-z0-9-]+\.vercel\.app$",
-]
+# No CORS origin regex: a harraz-store-*.vercel.app pattern would
+# credential-allow any registerable Vercel project matching it.
+# Preview origins must be pinned exactly via DJANGO_CORS_ALLOWED_ORIGINS.
+CORS_ALLOWED_ORIGIN_REGEXES = []
 CORS_ALLOW_CREDENTIALS = True
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
@@ -239,6 +240,7 @@ REST_FRAMEWORK = {
         "wholesale_register": "5/hour",
         "wholesale_login": "5/min",
         "password_reset": "5/hour",
+        "email_verify": "5/hour",
         "checkout": "30/hour",
         # Staff catalog attach endpoints (images/variants/specs):
         # a full catalog import attaches thousands of images, far
@@ -246,6 +248,9 @@ REST_FRAMEWORK = {
         # endpoints, still bounded.
         "catalog_upload": "20000/day",
     },
+    # Trusted XFF hops (Render/Cloudflare edge appends client+edge);
+    # without this DRF keys throttles on the whole forgeable XFF string.
+    "NUM_PROXIES": 2,
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "EXCEPTION_HANDLER": "apps.core.exceptions.standard_exception_handler",
     # Versioning strategy: a fixed /api/v1/ URL prefix in config.urls.

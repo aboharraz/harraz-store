@@ -16,11 +16,20 @@ WINDOW_SECONDS = 15 * 60
 
 
 def _client_ip(request) -> str:
-    # Behind Render's proxy the real client is the first
-    # X-Forwarded-For entry; fall back to REMOTE_ADDR.
+    # The first XFF entry is client-forgeable. Render's edge appends
+    # (client, cloudflare-edge), so the second-from-right entry is
+    # the address the edge actually saw; CF-Connecting-IP (set by
+    # Cloudflare, rejected if client-supplied) is preferred when
+    # present. Admin is reached directly, not via the Vercel rewrite.
+    cf = request.META.get("HTTP_CF_CONNECTING_IP", "").strip()
+    if cf:
+        return cf
     forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
+    addrs = [a.strip() for a in forwarded.split(",") if a.strip()]
+    if len(addrs) >= 2:
+        return addrs[-2]
+    if addrs:
+        return addrs[-1]
     return request.META.get("REMOTE_ADDR", "unknown")
 
 

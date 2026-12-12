@@ -11,6 +11,9 @@ from .serializers import (
 
 
 class GovernorateViewSet(viewsets.ReadOnlyModelViewSet):
+    def get_throttles(self):
+        return []  # public reference data; see catalog note
+
     queryset = Governorate.objects.prefetch_related("cities").filter(is_active=True)
     serializer_class = GovernorateSerializer
     permission_classes = [AllowAny]
@@ -18,6 +21,9 @@ class GovernorateViewSet(viewsets.ReadOnlyModelViewSet):
 
 
 class CityViewSet(viewsets.ReadOnlyModelViewSet):
+    def get_throttles(self):
+        return []  # public reference data; see catalog note
+
     serializer_class = CitySerializer
     permission_classes = [AllowAny]
     pagination_class = None
@@ -30,8 +36,19 @@ class CityViewSet(viewsets.ReadOnlyModelViewSet):
 
 
 class ShippingRateViewSet(viewsets.ModelViewSet):
-    queryset = ShippingRate.objects.select_related("governorate").all()
     serializer_class = ShippingRateSerializer
+
+    def get_queryset(self):
+        qs = ShippingRate.objects.select_related("governorate").all()
+        user = self.request.user
+        staff = user.is_authenticated and getattr(user, "role", None) in (
+            "STAFF", "ADMINISTRATOR", "OWNER")
+        return qs if staff else qs.filter(is_active=True)
+
+    def get_throttles(self):
+        if self.request.method in ("GET", "HEAD", "OPTIONS"):
+            return []
+        return super().get_throttles()
 
     def get_permissions(self):
         if self.action in ("list", "retrieve"):

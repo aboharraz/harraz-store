@@ -41,7 +41,7 @@ SESSION_COOKIE_SAMESITE = "None"
 CSRF_COOKIE_SAMESITE = "None"
 SECURE_HSTS_SECONDS = 60 * 60 * 24 * 30  # 30 days; raise after confirming HTTPS.
 SECURE_HSTS_INCLUDE_SUBDOMAINS = True
-SECURE_HSTS_PRELOAD = True
+SECURE_HSTS_PRELOAD = False  # preload needs >=1y; enable with the raise
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 # Stronger passwords in production (owner account included).
@@ -52,3 +52,10 @@ AUTH_PASSWORD_VALIDATORS = [  # noqa: F405
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
+
+# Email fail-closed: the base default is the console backend, which
+# writes password-reset/verification tokens to the platform logs and
+# delivers nothing. Until real SMTP is configured via EMAIL_BACKEND
+# env, discard mail instead of logging live tokens.
+if EMAIL_BACKEND.endswith("console.EmailBackend"):  # noqa: F405
+    EMAIL_BACKEND = "django.core.mail.backends.dummy.EmailBackend"

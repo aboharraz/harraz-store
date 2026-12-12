@@ -26,8 +26,15 @@ def serve_media(request, path):
     if request.headers.get("If-None-Match") == etag:
         response = HttpResponse(status=304)
     else:
-        response = HttpResponse(bytes(row.content),
-                                content_type=row.content_type)
+        # Never serve a stored client-supplied type verbatim: only
+        # raster image types inline; anything else is an inert
+        # attachment (blocks stored-HTML via admin upload spoofing).
+        safe_type = row.content_type if row.content_type in (
+            "image/jpeg", "image/png", "image/webp", "image/gif",
+            "image/avif") else "application/octet-stream"
+        response = HttpResponse(bytes(row.content), content_type=safe_type)
+        if safe_type == "application/octet-stream":
+            response["Content-Disposition"] = "attachment"
     # Bytes for a given name can be replaced by a re-upload, so cache
     # briefly and always allow ETag revalidation instead of immutable.
     response["Cache-Control"] = "public, max-age=3600"

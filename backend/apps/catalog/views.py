@@ -33,21 +33,39 @@ class StaffWriteOrPublicRead(IsAuthenticated):
         return IsStaffRole().has_permission(request, view)
 
 
-class CategoryViewSet(viewsets.ModelViewSet):
-    queryset = Category.objects.all()
+class _PublicReadUnthrottled:
+    """Public catalog GETs skip the anon throttle: with NUM_PROXIES=2
+    rewritten visitors share the Vercel egress ident, so 100/hour
+    would 429 the whole storefront. Data is public + paginated;
+    writes keep default throttles."""
+
+    def get_throttles(self):
+        if self.request.method in ("GET", "HEAD", "OPTIONS"):
+            return []
+        return super().get_throttles()
+
+
+class CategoryViewSet(_PublicReadUnthrottled, viewsets.ModelViewSet):
     serializer_class = CategorySerializer
     permission_classes = [StaffWriteOrPublicRead]
     lookup_field = "slug"
 
+    def get_queryset(self):
+        qs = Category.objects.all()
+        user = self.request.user
+        staff = user.is_authenticated and user.role in (
+            "STAFF", "ADMINISTRATOR", "OWNER")
+        return qs if staff else qs.filter(is_active=True)
 
-class BrandViewSet(viewsets.ModelViewSet):
+
+class BrandViewSet(_PublicReadUnthrottled, viewsets.ModelViewSet):
     queryset = Brand.objects.all()
     serializer_class = BrandSerializer
     permission_classes = [StaffWriteOrPublicRead]
     lookup_field = "slug"
 
 
-class ProductViewSet(viewsets.ModelViewSet):
+class ProductViewSet(_PublicReadUnthrottled, viewsets.ModelViewSet):
     permission_classes = [StaffWriteOrPublicRead]
     # Used only by ScopedRateThrottle on the attach actions below.
     throttle_scope = "catalog_upload"
@@ -99,6 +117,13 @@ class ProductViewSet(viewsets.ModelViewSet):
     def _attach_images(self, request, sku=None):
         product = self._attach_product(sku)
         files = request.FILES.getlist("image")
+        # Bound one request's blast radius into Neon storage.
+        if len(files) > 10:
+            raise ValidationError(
+                {"image": "At most 10 images per request."})
+        if sum(getattr(f, "size", 0) or 0 for f in files) > 25 * 1024 * 1024:
+            raise ValidationError(
+                {"image": "Total upload exceeds 25MB per request."})
         if not files:
             raise ValidationError(
                 {"image": "At least one image file is required."})
@@ -222,7 +247,7 @@ class ProductViewSet(viewsets.ModelViewSet):
         return self._attach_specification(request, sku=sku)
 
 
-class UsedIPhoneViewSet(viewsets.ModelViewSet):
+class UsedIPhoneViewSet(_PublicReadUnthrottled, viewsets.ModelViewSet):
     permission_classes = [StaffWriteOrPublicRead]
 
     def get_queryset(self):

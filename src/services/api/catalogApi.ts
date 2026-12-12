@@ -115,7 +115,11 @@ function validSnapshot(raw: string): { products: Product[]; categories: Category
       return typeof c.slug === "string" && typeof c.name === "object" && c.name !== null;
     };
     if (!snap.products.every(okProduct) || !snap.categories.every(okCategory)) return null;
-    return { products: snap.products as Product[], categories: snap.categories as Category[] };
+    // Snapshots are public data only: a wholesale number here can
+    // only be tampered in, so strip it rather than trust it.
+    const products = (snap.products as Product[]).map(
+      (p) => ({ ...p, wholesalePriceMinor: null }));
+    return { products, categories: snap.categories as Category[] };
   } catch { return null; }
 }
 

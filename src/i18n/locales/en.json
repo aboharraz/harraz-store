@@ -15,7 +15,8 @@
     "notifications": "Notifications",
     "search": "Search accessories, brands, or a phone model…",
     "categoriesPage": "Categories",
-    "account": "My Account"
+    "account": "My Account",
+    "admin": "Admin"
   },
   "announcement": "Cash on Delivery available — shipping to all governorates",
   "shell": {
@@ -536,7 +537,8 @@
     "wholesaleStatusNone": "No wholesale request",
     "wholesaleStatusPending": "Wholesale request under review",
     "wholesaleStatusApproved": "Approved — wholesale prices active",
-    "wholesaleStatusRejected": "Request rejected — you can apply again"
+    "wholesaleStatusRejected": "Request rejected — you can apply again",
+    "admin": "Admin dashboard"
   },
   "auth": {
     "loginTitle": "Log in",
@@ -579,6 +581,22 @@
     "codeTooMany": "Too many attempts. Wait a little, then request a new code.",
     "emailNotVerified": "Your email is not verified yet. Enter the code we sent you, or request a new one.",
     "backToLogin": "Back to log in",
-    "signedInAs": "You are already signed in as"
+    "signedInAs": "You are already signed in as",
+    "emailTaken": "This email is already registered — log in instead of creating an account",
+    "phoneTaken": "This mobile number is already registered — log in instead of creating an account",
+    "nameRequired": "Enter your full name",
+    "businessRequired": "Enter your shop name",
+    "fieldTooLong": "This text is too long — shorten it a little",
+    "passwordTooShort": "Password is too short — at least 10 characters",
+    "passwordCommon": "This password is too common and easy to guess — choose a harder one",
+    "passwordNumeric": "Password cannot be numbers only — add letters",
+    "passwordSimilar": "Password is too similar to your name or email — choose a different one",
+    "passwordWeak": "Password is weak — check the rules under the field",
+    "passwordRulesTitle": "Password rules:",
+    "ruleLength": "At least 10 characters",
+    "ruleNotNumeric": "Not numbers only",
+    "ruleNotCommon": "Not a common, easy-to-guess password",
+    "ruleNotSimilar": "Not similar to your name or email",
+    "loginInstead": "Log in instead of creating an account"
   }
 }

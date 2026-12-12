@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Bell, Heart, LogIn, LogOut, PackageSearch, Store, User, UserPlus } from "lucide-react";
+import { Bell, Heart, LogIn, LogOut, PackageSearch, ShieldCheck, Store, User, UserPlus } from "lucide-react";
 import { useLocale } from "../../context/LocaleContext.tsx";
 import { useAuth } from "../../context/AuthContext.tsx";
 import { Breadcrumb } from "../../components/ui/Breadcrumb.jsx";
@@ -21,7 +21,7 @@ import "./AccountPage.css";
 // — ordering without an account on WhatsApp stays available.
 export function AccountPage() {
   const { t, locale } = useLocale();
-  const { user, status, isWholesale, wholesaleStatus, logout } = useAuth();
+  const { user, status, isStaff, isWholesale, wholesaleStatus, logout } = useAuth();
   const [orders, setOrders] = useState<ApiOrder[] | null>(null);
   const [ordersError, setOrdersError] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
@@ -106,6 +106,9 @@ export function AccountPage() {
             </div>
             <WholesaleApply idPrefix="ws-account-apply" />
             <ul className="account-links">
+              {isStaff && (
+                <li><Link to="/store-ops"><ShieldCheck size={20} aria-hidden="true" />{t("account.admin")}</Link></li>
+              )}
               <li><Link to="/notifications"><Bell size={20} aria-hidden="true" />{t("account.notifications")}</Link></li>
               <li><Link to="/wishlist"><Heart size={20} aria-hidden="true" />{t("account.wishlist")}</Link></li>
               <li><Link to="/track-order"><PackageSearch size={20} aria-hidden="true" />{t("account.trackOrder")}</Link></li>

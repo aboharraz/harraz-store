@@ -1,6 +1,6 @@
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useEffect, useRef, useState } from "react";
-import { Bell, Heart, ShoppingCart, Store, User } from "lucide-react";
+import { Bell, Heart, ShieldCheck, ShoppingCart, Store, User } from "lucide-react";
 import { useLocale } from "../../context/LocaleContext.tsx";
 import { Logo } from "../brand/Logo.tsx";
 import { ICON } from "../brand/iconSizes.ts";
@@ -16,7 +16,7 @@ import "./Header.css";
 export function Header() {
   const { t, locale } = useLocale();
   const { cartCount, wishlist } = useShop();
-  const { user, status } = useAuth();
+  const { user, status, isStaff } = useAuth();
   useCatalogState(); // re-render when catalog arrives (search facets)
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
@@ -74,6 +74,9 @@ export function Header() {
           <NavLink to="/notifications" className="header-action"><Bell size={ICON.header} aria-hidden="true" /><span>{t("nav.notifications")}</span></NavLink>
           <NavLink to="/wishlist" className="header-action"><Heart size={ICON.header} aria-hidden="true" /><span>{t("nav.wishlist")}</span>{wishlist.length > 0 && <span className="header-badge ltr-isolate">{wishlist.length}</span>}</NavLink>
           <NavLink to="/cart" className="header-action" data-cart-target><ShoppingCart size={ICON.header} aria-hidden="true" /><span>{t("nav.cart")}</span>{cartCount > 0 && <span className="header-badge ltr-isolate" data-cart-badge>{cartCount}</span>}</NavLink>
+          {isStaff && (
+            <NavLink to="/store-ops" className="header-action"><ShieldCheck size={ICON.header} aria-hidden="true" /><span>{t("nav.admin")}</span></NavLink>
+          )}
           <NavLink to="/account" className="header-action"><User size={ICON.header} aria-hidden="true" /><span>{user || status === "checking" || status === "offline" ? t("nav.account") : t("auth.login")}</span></NavLink>
           <LanguageToggle />
         </nav>

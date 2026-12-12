@@ -11,8 +11,10 @@ import { EmailCodeStep } from "./EmailCodeStep.tsx";
 import { AuthHelp } from "./AuthHelp.tsx";
 import { WholesaleApply } from "./WholesaleApply.tsx";
 import {
-  errorMessageKey, fieldErrors, httpStatus, isEmailNotVerified,
+  errorMessageKey, fieldErrorLists, httpStatus, isEmailNotVerified,
 } from "../../services/api/client.ts";
+import { mapAuthErrors } from "../../utils/authErrors.ts";
+import { PasswordChecklist } from "./PasswordChecklist.tsx";
 import { isVerificationRequired } from "../../services/api/authApi.ts";
 import { normalizeEgyptianPhone } from "../../utils/phone.ts";
 import "./WholesaleAuthPage.css";
@@ -39,6 +41,7 @@ function WholesaleAuthForm({ mode }: { mode: "register" | "login" }) {
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
+  const [emailTaken, setEmailTaken] = useState(false);
   const [busy, setBusy] = useState(false);
   const [verify, setVerify] = useState<{ email: string; cooldown: number } | null>(null);
   const [pendingDone, setPendingDone] = useState(false);
@@ -57,6 +60,7 @@ function WholesaleAuthForm({ mode }: { mode: "register" | "login" }) {
     if (!form.password) errs.password = t("shop.required");
     setErrors(errs);
     setFormError(null);
+    setEmailTaken(false);
     if (Object.keys(errs).length > 0) return;
     setBusy(true);
     try {
@@ -87,22 +91,20 @@ function WholesaleAuthForm({ mode }: { mode: "register" | "login" }) {
         setVerify({ email: form.email.trim(), cooldown: 0 });
         return;
       }
-      // Localized field errors only — raw server text is never shown.
-      const fields = fieldErrors(err);
-      const mapped: Record<string, string> = {};
-      if (fields.business_name) mapped.business = t("auth.fieldInvalid");
-      if (fields.first_name || fields.last_name) mapped.name = t("auth.fieldInvalid");
-      if (fields.email) mapped.email = t("auth.fieldInvalid");
-      if (fields.phone) mapped.phone = t("shop.phoneError");
-      if (fields.password) mapped.password = t("auth.fieldInvalid");
+      // Specific localized message per server field error.
+      const { mapped, emailTaken: taken } = mapAuthErrors(fieldErrorLists(err), {
+        business_name: "business", first_name: "name", last_name: "name",
+        email: "email", phone: "phone", password: "password",
+      }, t);
       setErrors(mapped);
+      setEmailTaken(taken);
       const status = httpStatus(err);
       if (!isRegister && status !== null && status >= 400 && status < 500 && status !== 429) {
         // Generic + guiding: wrong credentials OR not an approved
         // wholesale account (e.g. the OWNER account) — links below
         // cover register/apply either way.
         setFormError(t("shop.wholesaleLoginError"));
-      } else {
+      } else if (Object.keys(mapped).length === 0) {
         setFormError(t(errorMessageKey(err)) === t("shop.orderErrorGeneric")
           ? t("shop.wholesaleAuthError") : t(errorMessageKey(err)));
       }
@@ -201,6 +203,17 @@ function WholesaleAuthForm({ mode }: { mode: "register" | "login" }) {
                 autoComplete={isRegister ? "new-password" : "current-password"}
                 value={form.password} onChange={set("password")}
                 error={errors.password} />
+              {isRegister && (
+                <PasswordChecklist password={form.password}
+                  email={form.email} name={form.name} />
+              )}
+              {emailTaken && (
+                <p className="auth-email-taken">
+                  <Link to="/login?next=%2Fwholesale" className="btn btn-secondary btn-lg">
+                    {t("auth.loginInstead")}
+                  </Link>
+                </p>
+              )}
               {formError && <p role="alert" className="wholesale-auth-error">{formError}</p>}
               <Button type="submit" size="lg" loading={busy}>
                 {isRegister ? <UserPlus size={16} aria-hidden="true" /> : <LogIn size={16} aria-hidden="true" />}

@@ -52,3 +52,11 @@
 .ws-status-rejected { border-color: var(--color-error); }
 .ws-apply-form { display: flex; flex-direction: column; gap: var(--space-4, 16px); width: 100%; }
 .ws-apply-error { color: var(--color-error); text-align: center; }
+
+/* Password rules checklist (Ahmed 2026-12-12) */
+.password-rules { text-align: center; }
+.password-rules-title { margin: 0 0 6px; font-weight: 700; }
+.password-rules ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; justify-items: center; }
+.password-rules li { display: inline-flex; align-items: center; gap: 6px; color: var(--color-text-muted, #9aa3ad); font-size: 0.9em; }
+.password-rules li.is-ok { color: var(--color-success, #7fb069); }
+.auth-email-taken { text-align: center; margin: 0; }

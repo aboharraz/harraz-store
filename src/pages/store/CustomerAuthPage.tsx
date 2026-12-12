@@ -10,8 +10,10 @@ import { Breadcrumb } from "../../components/ui/Breadcrumb.jsx";
 import { EmailCodeStep } from "./EmailCodeStep.tsx";
 import { AuthHelp } from "./AuthHelp.tsx";
 import {
-  errorMessageKey, fieldErrors, httpStatus, isEmailNotVerified,
+  errorMessageKey, fieldErrorLists, httpStatus, isEmailNotVerified,
 } from "../../services/api/client.ts";
+import { mapAuthErrors } from "../../utils/authErrors.ts";
+import { PasswordChecklist } from "./PasswordChecklist.tsx";
 import { isVerificationRequired } from "../../services/api/authApi.ts";
 import { normalizeEgyptianPhone } from "../../utils/phone.ts";
 import { validateCustomerNextPath } from "../../routes/authRedirect.ts";
@@ -38,6 +40,7 @@ function CustomerAuthForm({ mode }: { mode: "login" | "register" }) {
   const [form, setForm] = useState({ name: "", email: "", phone: "", password: "" });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
+  const [emailTaken, setEmailTaken] = useState(false);
   const [busy, setBusy] = useState(false);
   // Email awaiting its verification code (register OTP or login
   // email_not_verified); initialCooldown 60 when a code was just sent.
@@ -56,6 +59,7 @@ function CustomerAuthForm({ mode }: { mode: "login" | "register" }) {
     if (!form.password) errs.password = t("shop.required");
     setErrors(errs);
     setFormError(null);
+    setEmailTaken(false);
     if (Object.keys(errs).length > 0) return;
     setBusy(true);
     try {
@@ -82,21 +86,20 @@ function CustomerAuthForm({ mode }: { mode: "login" | "register" }) {
         setVerify({ email: form.email.trim(), cooldown: 0 });
         return;
       }
-      // Server field errors are mapped to localized copy — raw server
-      // text is never shown to customers.
-      const fields = fieldErrors(err);
-      const mapped: Record<string, string> = {};
-      if (fields.first_name || fields.last_name) mapped.name = t("auth.fieldInvalid");
-      if (fields.email) mapped.email = t("auth.fieldInvalid");
-      if (fields.phone) mapped.phone = t("shop.phoneError");
-      if (fields.password) mapped.password = t("auth.fieldInvalid");
+      // Specific localized message per server field error (duplicate
+      // email, weak password rule, …) — raw server text never shown.
+      const { mapped, emailTaken: taken } = mapAuthErrors(fieldErrorLists(err), {
+        first_name: "name", last_name: "name", email: "email",
+        phone: "phone", password: "password",
+      }, t);
       setErrors(mapped);
+      setEmailTaken(taken);
       const status = httpStatus(err);
       if (!isRegister && status !== null && status >= 400 && status < 500 && status !== 429) {
         // Generic credential error: never reveal whether the email or
         // the password was the wrong part.
         setFormError(t("auth.loginError"));
-      } else {
+      } else if (Object.keys(mapped).length === 0) {
         setFormError(t(errorMessageKey(err)) === t("shop.orderErrorGeneric")
           ? t(isRegister ? "auth.registerError" : "auth.loginError")
           : t(errorMessageKey(err)));
@@ -156,6 +159,17 @@ function CustomerAuthForm({ mode }: { mode: "login" | "register" }) {
                 autoComplete={isRegister ? "new-password" : "current-password"}
                 value={form.password} onChange={set("password")}
                 error={errors.password} />
+              {isRegister && (
+                <PasswordChecklist password={form.password}
+                  email={form.email} name={form.name} />
+              )}
+              {emailTaken && (
+                <p className="auth-email-taken">
+                  <Link to={`/login${nextQuery}`} className="btn btn-secondary btn-lg">
+                    {t("auth.loginInstead")}
+                  </Link>
+                </p>
+              )}
               {formError && <p role="alert" className="auth-error">{formError}</p>}
               <Button type="submit" size="lg" loading={busy}>
                 {isRegister ? <UserPlus size={16} aria-hidden="true" /> : <LogIn size={16} aria-hidden="true" />}

@@ -65,6 +65,20 @@ export function fieldErrors(err: unknown): Record<string, string> {
   return out;
 }
 
+/** All messages per field (password validators can return several). */
+export function fieldErrorLists(err: unknown): Record<string, string[]> {
+  if (!(err instanceof ApiError) || !err.body || typeof err.body !== "object") return {};
+  const b = err.body as Record<string, unknown>;
+  const details = (b.error as Record<string, unknown> | undefined)?.details ?? b.details ?? b;
+  if (!details || typeof details !== "object") return {};
+  const out: Record<string, string[]> = {};
+  for (const [k, v] of Object.entries(details as Record<string, unknown>)) {
+    if (Array.isArray(v)) out[k] = v.filter((x): x is string => typeof x === "string");
+    else if (typeof v === "string") out[k] = [v];
+  }
+  return out;
+}
+
 /** Machine-readable error code from a backend error body, wherever the
  *  backend nests it ({code}, {error:{code}}, {detail:{code}}…). Only a
  *  short snake_case string is accepted; raw server text is never shown. */

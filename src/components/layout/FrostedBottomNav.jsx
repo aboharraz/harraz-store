@@ -1,8 +1,9 @@
 import { NavLink } from "react-router-dom";
-import { Heart, Home, LayoutGrid, ShoppingCart, User } from "lucide-react";
+import { Heart, Home, LayoutGrid, ShieldCheck, ShoppingCart, User } from "lucide-react";
 import { ICON } from "../brand/iconSizes.ts";
 import { useLocale } from "../../context/LocaleContext.tsx";
 import { useShop } from "../../context/ShopContext.tsx";
+import { useAuth } from "../../context/AuthContext.tsx";
 import "./FrostedBottomNav.css";
 /* Floating bottom nav (owner reference "Floating Button", identity v4):
    dark pill detached from the edges, icon + small label items, and a
@@ -13,9 +14,12 @@ import "./FrostedBottomNav.css";
 export function FrostedBottomNav() {
   const { t } = useLocale();
   const { cartCount, wishlist } = useShop();
+  const { isStaff } = useAuth();
   const items = [
     { to: "/", label: t("nav.home"), Icon: Home, end: true },
-    { to: "/wishlist", label: t("nav.wishlist"), Icon: Heart, badge: wishlist.length },
+    isStaff
+      ? { to: "/store-ops", label: t("nav.admin"), Icon: ShieldCheck }
+      : { to: "/wishlist", label: t("nav.wishlist"), Icon: Heart, badge: wishlist.length },
     { to: "/cart", label: t("nav.cart"), Icon: ShoppingCart, badge: cartCount, centre: true },
     { to: "/categories", label: t("nav.categoriesPage"), Icon: LayoutGrid },
     { to: "/account", label: t("nav.account"), Icon: User },

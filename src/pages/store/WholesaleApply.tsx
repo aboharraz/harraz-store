@@ -5,7 +5,8 @@ import { useLocale } from "../../context/LocaleContext.tsx";
 import { useAuth } from "../../context/AuthContext.tsx";
 import { Input } from "../../components/ui/Input.tsx";
 import { Button } from "../../components/ui/Button.jsx";
-import { errorMessageKey, fieldErrors } from "../../services/api/client.ts";
+import { errorMessageKey, fieldErrorLists } from "../../services/api/client.ts";
+import { mapAuthErrors } from "../../utils/authErrors.ts";
 import { normalizeEgyptianPhone } from "../../utils/phone.ts";
 import "./AuthSteps.css";
 
@@ -70,13 +71,14 @@ export function WholesaleApply({ idPrefix = "ws-apply" }: { idPrefix?: string })
       else await applyWholesale(input);
       setSubmitted(true);
     } catch (err) {
-      const fields = fieldErrors(err);
-      const mapped: Record<string, string> = {};
-      if (fields.business_name) mapped.business = t("auth.fieldInvalid");
-      if (fields.phone) mapped.phone = t("shop.phoneError");
+      const { mapped } = mapAuthErrors(fieldErrorLists(err), {
+        business_name: "business", phone: "phone",
+      }, t);
       setErrors(mapped);
-      setFormError(t(errorMessageKey(err)) === t("shop.orderErrorGeneric")
-        ? t("shop.wholesaleApplyError") : t(errorMessageKey(err)));
+      if (Object.keys(mapped).length === 0) {
+        setFormError(t(errorMessageKey(err)) === t("shop.orderErrorGeneric")
+          ? t("shop.wholesaleApplyError") : t(errorMessageKey(err)));
+      }
     } finally {
       setBusy(false);
     }

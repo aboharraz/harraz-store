@@ -3,3 +3,5 @@
 .breadcrumb-item a { color: var(--color-primary); }
 .breadcrumb-item [aria-current] { color: var(--color-text-muted); }
 .breadcrumb-sep { color: var(--color-text-muted); }
+
+.breadcrumb ol { justify-content: center; padding-inline: var(--space-2); text-align: center; }

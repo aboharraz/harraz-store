@@ -52,7 +52,7 @@ export function CheckoutPage() {
   useCatalogState(); // re-render when the async catalog (API/demo fixture) arrives
   const shop = useShop();
   const navigate = useNavigate();
-  const [form, setForm] = useState({ name: "", phone: "", gov: "", city: "", address: "", notes: "" });
+  const [form, setForm] = useState({ name: "", phone: "", gov: "", address: "", notes: "" });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [method] = useState<Method>("whatsapp"); // ALL orders via WhatsApp (Ahmed 2026-12-12), no login required
   const [submitting, setSubmitting] = useState(false);
@@ -112,13 +112,12 @@ export function CheckoutPage() {
       <EmptyState title={t("shop.cartEmpty")} body={t("shop.cartEmptyBody")} actionLabel={t("shop.continueShopping")} onAction={() => navigate("/shop")} /></section>);
 
   const selectedGov = apiEnabled ? (apiGovs ?? []).find((g) => String(g.id) === form.gov) : undefined;
-  const selectedCity = selectedGov?.cities.find((c) => String(c.id) === form.city);
   const shippingEstimate = apiEnabled && selectedGov
     ? rates.find((r) => r.governorateId === selectedGov.id)?.feeMinor ?? null
     : null;
   const preview = depositPreview(totals.subtotalMinor, shippingEstimate);
   const set = (k: string) => (e: { target: { value: string } }) =>
-    setForm((f) => (k === "gov" ? { ...f, gov: e.target.value, city: "" } : { ...f, [k]: e.target.value }));
+    setForm((f) => ({ ...f, [k]: e.target.value }));
 
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -129,7 +128,6 @@ export function CheckoutPage() {
     if (!phone) errs.phone = t("shop.phoneError");
     if (!form.gov) errs.gov = t("shop.required");
     if (apiEnabled && form.gov && !selectedGov) errs.gov = t("shop.govLoadError");
-    if (apiEnabled && selectedGov && !selectedCity) errs.city = t("shop.required");
     if (!form.address.trim()) errs.address = t("shop.required");
     if (unavailable.length) errs.cart = t("shop.unavailableLines");
     setErrors(errs);
@@ -138,21 +136,20 @@ export function CheckoutPage() {
     setSubmitting(true);
     setOrderError(null);
     const govName = apiEnabled ? (selectedGov?.name ?? "") : form.gov;
-    const cityName = apiEnabled ? (selectedCity?.name ?? "") : "";
     const { record: attempt } = resolveAttempt(loadAttempt(), {
       lines: shop.cart, method, name: form.name, phone,
-      governorate: govName, city: cityName, address: form.address, notes: form.notes,
+      governorate: govName, address: form.address, notes: form.notes,
     });
     storeAttempt(attempt);
     try {
       let order: StoreOrder;
       if (apiEnabled && apiUser) {
-        if (!selectedGov || !selectedCity) throw new Error("governorate");
+        if (!selectedGov) throw new Error("governorate");
         const apiLines = lines.map((l) => {
           if (!l.product.apiId) throw new Error(`no-api-id:${l.slug}`);
           return { apiId: l.product.apiId, qty: l.qty };
         });
-        const address = await createAddress({ recipientName: form.name.trim(), phone, governorateId: selectedGov.id, cityId: selectedCity.id, street: form.address.trim() });
+        const address = await createAddress({ recipientName: form.name.trim(), phone, governorateId: selectedGov.id, street: form.address.trim() });
         await syncServerCart(apiLines);
         const apiOrder = await checkoutApi({
           idempotencyKey: attempt.key, addressId: address.id, notes: form.notes.trim(),
@@ -164,7 +161,7 @@ export function CheckoutPage() {
       } else {
         const result = createOrderIdempotent({
           lines: shop.cart,
-          customer: { name: form.name, phone, governorate: [govName, cityName].filter(Boolean).join(" — ") || form.gov, address: form.address, notes: form.notes },
+          customer: { name: form.name, phone, governorate: govName || form.gov, address: form.address, notes: form.notes },
           method, attemptKey: attempt.key, isWholesaleAccount: isWholesale,
         });
         if (!result.ok) {
@@ -214,10 +211,6 @@ export function CheckoutPage() {
                   {(apiGovs ?? []).map((g) => <option key={g.id} value={String(g.id)}>{locale === "ar" ? g.name_ar || g.name : g.name}</option>)}
                 </Select>
                 {govError && <p className="moq-note" role="alert">! {t("shop.govLoadError")}</p>}
-                <Select id="co-city" label={t("shop.city")} required value={form.city} onChange={set("city")} error={errors.city} disabled={!selectedGov}>
-                  <option value="" disabled>{t("shop.chooseCity")}</option>
-                  {(selectedGov?.cities ?? []).map((c) => <option key={c.id} value={String(c.id)}>{locale === "ar" ? c.name_ar || c.name : c.name}</option>)}
-                </Select>
               </>
             ) : (
               <Select id="co-gov" label={t("shop.gov")} required value={form.gov} onChange={set("gov")} error={errors.gov}>

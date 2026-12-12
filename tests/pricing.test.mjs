@@ -7,7 +7,7 @@
 // no promotions engine on either side — see PHASE1C report).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { priceLine, cartTotals, discountPercent } from "../src/domain/pricing/pricing.ts";
+import { priceLine, cartTotals, discountPercent, topOfferPerCategory } from "../src/domain/pricing/pricing.ts";
 import { buildOrder } from "../src/domain/orders/orders.ts";
 import { PRODUCTS, getProduct, setCatalogData } from "../src/data/catalog.ts";
 import { DEMO_PRODUCTS, DEMO_CATEGORIES } from "../src/data/fixtures/demoCatalog.ts";
@@ -112,4 +112,42 @@ test("a wholesale-intent line below its product MOQ is flagged, priced retail", 
   assert.equal(t.lines[0].ok, false);
   assert.equal(t.lines[0].appliedMode, "retail");
   assert.equal(t.lines[0].unitMinor, p.priceMinor);
+});
+
+test("topOfferPerCategory: highest discount per category, grouped + ordered", () => {
+  const mk = (slug, category, priceMinor, compareAtMinor) => ({
+    slug, category, brand: "B", priceMinor, compareAtMinor,
+    wholesalePriceMinor: null, moq: 30, stockStatus: "in_stock", stockCap: null,
+    featured: false, isNew: false, images: [], name: { ar: slug, en: slug },
+    description: { ar: "", en: "" }, specs: [],
+  });
+  const products = [
+    mk("chg-10", "chargers", 9000, 10000),    // 10%
+    mk("chg-40", "chargers", 6000, 10000),    // 40% <- chargers top
+    mk("chg-35", "chargers", 6500, 10000),    // 35% (crowded out in flat top-N)
+    mk("cab-20", "cables", 8000, 10000),      // 20% <- cables top
+    mk("cab-none", "cables", 5000, null),     // no discount
+    mk("aud-50", "audio", 5000, 10000),       // 50% <- audio top
+    mk("case-none", "cases-covers", 5000, 5000), // category with no offer
+  ];
+  const groups = topOfferPerCategory(products);
+  assert.deepEqual(groups.map((g) => [g.categorySlug, g.product.slug, g.discountPercent]), [
+    ["audio", "aud-50", 50],
+    ["chargers", "chg-40", 40],
+    ["cables", "cab-20", 20],
+  ]);
+  // Restricted to the given (non-empty/visible) categories only.
+  assert.deepEqual(
+    topOfferPerCategory(products, ["cables", "cases-covers"]).map((g) => g.categorySlug),
+    ["cables"],
+  );
+  assert.deepEqual(topOfferPerCategory([]), []);
+  // Live demo catalog: at most one offer per category, all real discounts.
+  const live = topOfferPerCategory(PRODUCTS);
+  assert.equal(new Set(live.map((g) => g.categorySlug)).size, live.length);
+  for (const g of live) {
+    assert.ok(g.discountPercent > 0);
+    const bestInCat = Math.max(...PRODUCTS.filter((p) => p.category === g.categorySlug).map(discountPercent));
+    assert.equal(g.discountPercent, bestInCat, g.categorySlug);
+  }
 });

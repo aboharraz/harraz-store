@@ -167,6 +167,15 @@ EMAIL_BACKEND = env(
     "EMAIL_BACKEND", default="django.core.mail.backends.console.EmailBackend"
 )
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="no-reply@harraz-store.local")
+# Email OTP verification (retail + wholesale registration).
+# EMAIL_OTP_REQUIRED=false (default): registration behaves exactly
+# as before (active account + session) — safe while SMTP is not
+# configured yet. Set EMAIL_OTP_REQUIRED=true ONLY together with
+# working SMTP (production: EMAIL_HOST/EMAIL_PORT/EMAIL_USE_TLS/
+# EMAIL_HOST_USER/EMAIL_HOST_PASSWORD/FROM_EMAIL, see
+# production.py); new accounts then stay inactive until the emailed
+# 6-digit code is verified via POST /auth/verify-email-code/.
+EMAIL_OTP_REQUIRED = env.bool("EMAIL_OTP_REQUIRED", default=False)
 
 # Payments: the mock provider's webhook signing secret (test only).
 # Real provider secrets are read the same way, per provider, and are
@@ -241,6 +250,8 @@ REST_FRAMEWORK = {
         "wholesale_login": "5/min",
         "password_reset": "5/hour",
         "email_verify": "5/hour",
+        "email_otp_verify": "10/hour",
+        "email_otp_resend": "5/hour",
         "checkout": "30/hour",
         # Staff catalog attach endpoints (images/variants/specs):
         # a full catalog import attaches thousands of images, far

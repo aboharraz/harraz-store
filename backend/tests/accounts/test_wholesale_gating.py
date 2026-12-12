@@ -1,9 +1,9 @@
-"""Wholesale-login gating (Ahmed, 2026-12-12 01:42 EET).
+"""Wholesale gating (Ahmed, 2026-12-12 08:20 EET).
 
-Supersedes quantity-alone wholesale eligibility: wholesale prices are
-visible ONLY to registered wholesale accounts (open registration, no
-admin approval), and wholesale pricing applies only to a wholesale
-account at/above the product MOQ (30 for the current intake).
+Wholesale registration/application is PENDING until owner/admin
+approval: wholesale prices are visible/applied ONLY to APPROVED
+wholesale accounts (status+flag, any role), at/above the product
+MOQ (30 for the current intake). Pending accounts price as retail.
 """
 from decimal import Decimal
 
@@ -148,7 +148,7 @@ def test_checkout_variants_aggregate_for_wholesale_only(
     assert resp.data["is_wholesale"] is False
 
 
-# --- Open wholesale registration + dedicated login --------------------------
+# --- Pending wholesale registration + dedicated login -----------------------
 
 def _register_payload(**over):
     data = {"email": "Trader@Example.com", "password": STRONG,
@@ -158,21 +158,26 @@ def _register_payload(**over):
     return data
 
 
-def test_open_wholesale_registration(api_client):
+def test_wholesale_registration_is_pending(api_client):
     resp = api_client.post("/api/v1/auth/wholesale/register/",
                            _register_payload(), format="json")
     assert resp.status_code == 201, resp.data
-    assert resp.data["is_wholesale"] is True
+    # Pending: no wholesale access until approved.
+    assert resp.data["is_wholesale"] is False
+    assert resp.data["wholesale_status"] == "pending"
     assert resp.data["role"] == "WHOLESALE_CUSTOMER"
     user = User.objects.get(email="trader@example.com")
-    assert user.is_wholesale and user.phone == "01012345678"
+    assert not user.is_wholesale
+    assert user.wholesale_status == "pending"
+    assert user.is_wholesale_approved is False
+    assert user.phone == "01012345678"
     assert user.business_name == "Trader Shop"
     assert AuditLog.objects.filter(
         action="WHOLESALE_ACCOUNT_REGISTERED", actor=user).exists()
-    assert AuditLog.objects.filter(
-        action="WHOLESALE_LOGIN", actor=user).exists()
-    # Session started by registration.
-    assert api_client.get("/api/v1/auth/me/").status_code == 200
+    # Session started by registration (OTP off by default).
+    me = api_client.get("/api/v1/auth/me/")
+    assert me.status_code == 200
+    assert me.data["wholesale_status"] == "pending"
 
 
 def test_wholesale_registration_validation(api_client, customer):
@@ -191,12 +196,17 @@ def test_wholesale_registration_validation(api_client, customer):
     resp = api_client.post(url, _register_payload(phone="123"),
                            format="json")
     assert resp.status_code == 400
-    # missing phone / name
-    for missing in ("phone", "first_name", "email", "password"):
+    # missing phone / owner name / shop name / email / password
+    for missing in ("phone", "first_name", "business_name",
+                    "email", "password"):
         data = _register_payload()
         del data[missing]
         cache.clear()
         assert api_client.post(url, data, format="json").status_code == 400
+    cache.clear()
+    resp = api_client.post(url, _register_payload(business_name="  "),
+                           format="json")
+    assert resp.status_code == 400
     # mass assignment cannot mint staff/owner via wholesale register
     cache.clear()
     resp = api_client.post(url, _register_payload(
@@ -205,6 +215,8 @@ def test_wholesale_registration_validation(api_client, customer):
     assert resp.status_code == 201
     sneaky = User.objects.get(email="sneaky@example.com")
     assert sneaky.role == "WHOLESALE_CUSTOMER"
+    assert sneaky.wholesale_status == "pending"
+    assert not sneaky.is_wholesale
     assert not sneaky.is_staff and not sneaky.is_superuser
 
 

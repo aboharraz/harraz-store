@@ -29,6 +29,40 @@ def test_address_city_governorate_mismatch_rejected(api_client, customer, govern
     assert resp.status_code == 400
 
 
+def test_address_without_city(api_client, customer, governorate):
+    """Checkout city removal: omitted or explicit-null city is fine,
+    and model clean/__str__ are null-safe."""
+    api_client.force_authenticate(customer)
+    resp = api_client.post("/api/v1/customers/addresses/", {
+        "recipient_name": "No City", "phone": "01012345678",
+        "governorate": governorate.pk, "street": "Somewhere",
+    }, format="json")
+    assert resp.status_code == 201, resp.data
+    assert resp.data["city"] is None
+    addr = Address.objects.get(pk=resp.data["id"])
+    assert addr.city_id is None
+    addr.full_clean()  # clean() must not dereference a missing city
+    assert "Dakahlia" in str(addr)
+
+    resp = api_client.post("/api/v1/customers/addresses/", {
+        "recipient_name": "Null City", "phone": "01012345678",
+        "governorate": governorate.pk, "city": None,
+        "street": "Elsewhere",
+    }, format="json")
+    assert resp.status_code == 201, resp.data
+    assert resp.data["city"] is None
+
+
+def test_address_city_can_be_cleared(api_client, customer, address):
+    api_client.force_authenticate(customer)
+    resp = api_client.patch(
+        f"/api/v1/customers/addresses/{address.pk}/",
+        {"city": None}, format="json")
+    assert resp.status_code == 200, resp.data
+    address.refresh_from_db()
+    assert address.city_id is None
+
+
 def test_address_idor_other_users_address_hidden(api_client, customer, address, make_user):
     other = make_user()
     api_client.force_authenticate(other)

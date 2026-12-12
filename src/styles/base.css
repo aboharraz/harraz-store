@@ -68,3 +68,29 @@ a:hover { text-decoration: underline; }
 @media (prefers-reduced-motion: reduce) {
   .reveal { opacity: 1; transform: none; transition: none; will-change: auto; }
 }
+
+/* ── Centered text + safe margins (Ahmed 2026-12-12) ──────────────────
+   «كل الكلام يكون في النص بزوايا واضحة وفي المركز» — headings,
+   labels, buttons and card text are centered site-wide, with generous
+   padding so no word touches a container/card edge. Exceptions that
+   stay readable: form INPUT text (start-aligned in its direction),
+   the WhatsApp message preview (pre-wrap), and data tables' cells
+   keep their component rules. */
+body { text-align: center; }
+h1, h2, h3, h4, p, li, legend, label, figcaption, summary {
+  text-align: center; overflow-wrap: break-word;
+}
+h1, h2, h3 { margin-inline: auto; max-width: 100%; }
+input, textarea, select { text-align: start; }
+button, .btn { text-align: center; }
+.page-shell > h1, .page-shell > h2, .page-shell > p {
+  margin-inline: auto; padding-inline: var(--space-2);
+}
+
+/* Mobile QA 320/390 (2026-12-12): nothing may force horizontal scroll;
+   long words/emails wrap centered instead of clipping. */
+img, svg, video, table { max-width: 100%; }
+.container, .page-shell, main, section, article { min-width: 0; }
+@media (max-width: 480px) {
+  h1, h2, h3, p, li, a, button, label { overflow-wrap: anywhere; }
+}

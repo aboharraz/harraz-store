@@ -7,3 +7,6 @@
 .steps-current { color: var(--color-text); font-weight: var(--font-weight-semibold); }
 .steps-current .steps-dot, .steps-done .steps-dot { background: var(--color-primary); border-color: var(--color-primary); color: var(--color-on-primary); }
 .steps-done { color: var(--color-text); }
+
+.steps { justify-content: center; flex-wrap: wrap; padding-inline: var(--space-3); text-align: center; }
+.steps-item { text-align: center; }

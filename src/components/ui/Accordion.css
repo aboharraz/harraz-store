@@ -4,3 +4,7 @@
 .accordion-chevron { transition: transform var(--transition); color: var(--color-text-muted); }
 .accordion-chevron.open { transform: rotate(180deg); }
 .accordion-panel { padding: 0 var(--space-4) var(--space-4); }
+
+.accordion-btn { text-align: center; padding-inline: var(--pad-card-inline); }
+.accordion-btn > :first-child { flex: 1; text-align: center; }
+.accordion-panel { padding-inline: var(--pad-card-inline); text-align: center; }

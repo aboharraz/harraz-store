@@ -1,2 +1,5 @@
 .page-shell { padding-block: var(--space-8); }
 .page-shell-note { margin-top: var(--space-2); }
+
+.page-shell { text-align: center; }
+.page-shell > h1, .page-shell > h2 { text-align: center; }

@@ -25,7 +25,7 @@ export function SearchBar({ value, onChange, onSubmit, suggestions = [], placeho
     <div className="searchbar">
       <div className="searchbar-row">
         <label className="visually-hidden" htmlFor={`${listId}-input`}>{searchLabel}</label>
-        <Search className="searchbar-icon" size={19} aria-hidden="true" />
+        <Search className="searchbar-icon" size={17} aria-hidden="true" />
         <input ref={inputRef} id={`${listId}-input`} type="search" role="combobox" aria-expanded={open && suggestions.length > 0} aria-controls={`${listId}-list`} aria-activedescendant={highlight >= 0 ? `${listId}-opt-${highlight}` : undefined} autoComplete="off"
           value={value} placeholder={placeholder}
           onChange={(e) => { onChange(e.target.value); setOpen(true); }}
@@ -33,7 +33,7 @@ export function SearchBar({ value, onChange, onSubmit, suggestions = [], placeho
         {value && (
           <button type="button" className="searchbar-clear" aria-label={searchLabel}
             onClick={() => { onChange(""); inputRef.current?.focus(); }}>
-            <X size={16} aria-hidden="true" />
+            <X size={14} aria-hidden="true" />
           </button>
         )}
       </div>

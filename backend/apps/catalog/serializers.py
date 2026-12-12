@@ -37,11 +37,13 @@ _STAFF_ROLES = ("STAFF", "ADMINISTRATOR", "OWNER")
 
 
 def can_see_wholesale_price(context) -> bool:
-    """Wholesale prices are never public (2026-12-12): only an
-    authenticated wholesale account receives them on read
-    serializers. Staff roles are the sole exception — they manage
-    the catalog through staff-gated endpoints. Anonymous and retail
-    users get the field REMOVED from the JSON, not nulled."""
+    """Wholesale prices are never public (2026-12-12 08:20): only an
+    APPROVED wholesale account (is_wholesale: status+flag) receives
+    them on read serializers — pending/rejected applicants do not.
+    Staff roles are the sole exception — they manage the catalog
+    through staff-gated endpoints (visibility for catalog work;
+    pricing applied to them stays retail until approved).
+    Anonymous and retail users get the field REMOVED, not nulled."""
     request = (context or {}).get("request")
     user = getattr(request, "user", None)
     if not user or not getattr(user, "is_authenticated", False):

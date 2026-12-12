@@ -1,7 +1,7 @@
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); border-radius: var(--radius-pill); font-weight: 700; font-family: inherit; border: 1px solid transparent; transition: background var(--transition), border-color var(--transition), color var(--transition); padding-inline: var(--space-5); }
 .btn-md { min-height: var(--touch-min); font-size: var(--text-body); }
 .btn-lg { min-height: 52px; font-size: var(--text-body); padding-inline: var(--space-6); }
-.btn-sm { min-height: 36px; font-size: var(--text-small); padding-inline: var(--space-4); }
+.btn-sm { min-height: 40px; font-size: var(--text-small); padding-inline: var(--space-4); }
 .btn-primary { position: relative; overflow: hidden; background: linear-gradient(135deg, var(--color-cta-hover), var(--color-cta) 55%); color: var(--color-on-cta); border-color: var(--color-cta-border); }
 .btn-primary::after { content: ""; position: absolute; inset: 0; pointer-events: none;
   background: linear-gradient(115deg, transparent 30%, var(--color-sheen) 50%, transparent 70%);
@@ -16,7 +16,13 @@
 .btn-ghost { background: transparent; color: var(--color-primary); }
 .btn-ghost:hover:not(:disabled) { background: var(--color-primary-soft); }
 .btn:disabled { opacity: 0.55; cursor: not-allowed; }
-.btn-spinner { width: 18px; height: 18px; border-radius: 50%; border: 2px solid currentColor; border-top-color: transparent; animation: btn-spin 700ms linear infinite; flex: none; }
+.btn-spinner { width: 16px; height: 16px; border-radius: 50%; border: 2px solid currentColor; border-top-color: transparent; animation: btn-spin 700ms linear infinite; flex: none; }
 .btn-label-loading { opacity: 0.85; }
 @keyframes btn-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .btn-spinner { animation-duration: 1600ms; } }
+
+/* Centered labels + safe padding (2026-12-12): long labels wrap
+   centered instead of touching the button edge. */
+.btn { text-align: center; line-height: 1.35; white-space: normal;
+  padding-inline: clamp(18px, 4vw, 26px); max-width: 100%; }
+.btn-sm { padding-inline: 16px; }

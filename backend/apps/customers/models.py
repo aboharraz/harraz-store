@@ -44,7 +44,7 @@ class CustomerProfile(TimeStampedModel):
     @property
     def segment(self) -> str:
         """Coarse segmentation derived from the authoritative role."""
-        if self.user.role == "WHOLESALE_CUSTOMER" and self.user.is_wholesale_approved:
+        if self.user.is_wholesale:  # approved status+flag, any role
             return "wholesale"
         return "retail"
 
@@ -60,7 +60,10 @@ class Address(TimeStampedModel):
     phone = models.CharField(max_length=20, validators=[validate_egyptian_phone])
     governorate = models.ForeignKey(Governorate, on_delete=models.PROTECT,
                                     related_name="addresses")
-    city = models.ForeignKey(City, on_delete=models.PROTECT,
+    # Optional since checkout city removal: governorate + street are
+    # enough to deliver; city stays for legacy addresses that have one.
+    city = models.ForeignKey(City, null=True, blank=True,
+                             on_delete=models.PROTECT,
                              related_name="addresses")
     street = models.CharField(max_length=200)
     building = models.CharField(max_length=60, blank=True)
@@ -73,12 +76,19 @@ class Address(TimeStampedModel):
 
     def clean(self):
         super().clean()
+        # Null-safe: city is optional; only cross-check when present.
         if self.city_id and self.governorate_id:
             if self.city.governorate_id != self.governorate_id:
                 raise ValidationError("City does not belong to the governorate.")
 
     def __str__(self):
-        return f"{self.label} — {self.city}, {self.governorate}"
+        location = ", ".join(
+            str(part) for part in (
+                self.city if self.city_id else None,
+                self.governorate if self.governorate_id else None,
+            ) if part is not None
+        )
+        return f"{self.label} — {location}" if location else self.label
 
 
 class WholesaleApplicationStatus(models.TextChoices):

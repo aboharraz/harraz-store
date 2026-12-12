@@ -2,5 +2,5 @@
 .chip-main { min-height: var(--touch-min); padding-inline: var(--space-4); font-size: var(--text-small); }
 .chip-selected { border-color: var(--color-primary-cta); background: var(--color-primary-soft); }
 .chip-selected .chip-main { color: var(--color-primary); font-weight: 700; }
-.chip-remove { width: 36px; font-size: 1.1rem; color: var(--color-text-muted); }
+.chip-remove { width: 40px; min-height: 40px; font-size: 1.1rem; color: var(--color-text-muted); }
 .chip-remove:hover { color: var(--color-error); }

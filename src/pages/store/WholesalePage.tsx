@@ -12,16 +12,18 @@ import { normalizeEgyptianPhone } from "../../utils/phone.ts";
 import { PRODUCTS, loc } from "../../data/catalog.ts";
 import { formatEGP } from "../../i18n/formatters.js";
 import { Breadcrumb } from "../../components/ui/Breadcrumb.jsx";
+import { WholesaleApply } from "./WholesaleApply.tsx";
 import "./ProductDetailsPage.css";
-// Wholesale experience: explains the REAL implemented mechanism (automatic
-// wholesale unit price in the cart once a product's aggregated quantity reaches
-// its MOQ) and an inquiry form that is honest about having no backend: it does
-// NOT pretend to submit — it hands the inquiry to WhatsApp (link-based, the only
-// configured channel) with the message prefilled.
+// Wholesale experience (Ahmed, 2026-12-12): wholesale prices unlock only
+// for accounts APPROVED by the store administration. Signed-in users
+// (incl. the OWNER) apply/reapply here on the same account and see
+// their pending/rejected/approved status; anonymous visitors get
+// register/login entry points. The inquiry form below is honest about
+// having no backend: it hands the inquiry to WhatsApp prefilled.
 export function WholesalePage() {
   const { t, locale } = useLocale();
   useCatalogState(); // re-render when the async catalog (API/demo fixture) arrives
-  const { isWholesale } = useAuth();
+  const { isWholesale, user } = useAuth();
   const [form, setForm] = useState({ business: "", name: "", phone: "", notes: "" });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [prepared, setPrepared] = useState(false);
@@ -41,8 +43,12 @@ export function WholesalePage() {
       <h1>{t("pages.wholesale")}</h1>
       <h2>{t("shop.wholesaleHow")}</h2>
       <p className="text-muted">{t("shop.wholesaleHowBody")}</p>
-      {!isWholesale && (
-        <p style={{ display: "flex", gap: "12px", flexWrap: "wrap", marginBlock: "16px" }}>
+      {user ? (
+        <div style={{ maxWidth: 560, marginInline: "auto" }}>
+          <WholesaleApply idPrefix="ws-page-apply" />
+        </div>
+      ) : (
+        <p style={{ display: "flex", gap: "12px", flexWrap: "wrap", justifyContent: "center", marginBlock: "16px" }}>
           <Link to="/wholesale/register" className="btn btn-primary btn-lg">{t("shop.wholesaleRegisterInvite")}</Link>
           <Link to="/wholesale/login" className="btn btn-secondary btn-lg">{t("shop.wholesaleLoginTitle")}</Link>
         </p>
@@ -54,7 +60,7 @@ export function WholesalePage() {
         </table>
       </div>
       <h2>{t("shop.wholesaleInquiry")}</h2>
-      <form onSubmit={submit} noValidate style={{ display: "flex", flexDirection: "column", gap: "12px", maxWidth: 560 }}>
+      <form onSubmit={submit} noValidate style={{ display: "flex", flexDirection: "column", gap: "12px", maxWidth: 560, marginInline: "auto" }}>
         <Input id="ws-business" label={t("shop.businessName")} required value={form.business} onChange={set("business")} error={errors.business} />
         <Input id="ws-name" label={t("shop.name")} required value={form.name} onChange={set("name")} error={errors.name} />
         <Input id="ws-phone" label={t("shop.phone")} required inputMode="tel" dir="ltr" value={form.phone} onChange={set("phone")} error={errors.phone} placeholder="01xxxxxxxxx" />

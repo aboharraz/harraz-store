@@ -19,6 +19,9 @@ class UserSerializer(serializers.ModelSerializer):
             "last_name",
             "role",
             "is_wholesale_approved",
+            "wholesale_status",
+            "phone",
+            "business_name",
             "is_active",
             "date_joined",
         ]

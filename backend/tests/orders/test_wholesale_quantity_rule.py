@@ -80,10 +80,12 @@ def test_different_products_never_combine_and_thresholds_are_per_product(
     # Product B (MOQ 3): qty 3 — at its own threshold.
     # Combined 7 pieces must NOT unlock A; B unlocks on its own data.
     p2 = _second_product(None, category)
-    # Buyer is a wholesale account (2026-12-12 gate); address stays theirs.
+    # Buyer is an APPROVED wholesale account (2026-12-12 08:20 gate:
+    # status + flag); address stays theirs.
     from apps.accounts.models import Role, User
     User.objects.filter(pk=customer.pk).update(
-        role=Role.WHOLESALE_CUSTOMER, is_wholesale_approved=True)
+        role=Role.WHOLESALE_CUSTOMER, is_wholesale_approved=True,
+        wholesale_status="approved")
     customer.refresh_from_db()
     api_client.force_authenticate(customer)
     _add(api_client, stocked_product, qty=4)

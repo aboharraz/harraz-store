@@ -1,4 +1,5 @@
 from django.db import transaction
+from django.db.models import Exists, OuterRef
 from django.shortcuts import get_object_or_404
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -68,7 +69,19 @@ class CategoryViewSet(_PublicReadUnthrottled, viewsets.ModelViewSet):
         user = self.request.user
         staff = user.is_authenticated and user.role in (
             "STAFF", "ADMINISTRATOR", "OWNER")
-        return qs if staff else qs.filter(is_active=True)
+        if staff:
+            # Staff/admin keep full visibility (empty + inactive too).
+            return qs
+        # Public (anonymous + retail/wholesale): only active
+        # categories that contain at least one ACTIVE product, so
+        # empty categories never render as dead storefront sections.
+        has_active_product = Product.objects.filter(
+            category=OuterRef("pk"), status=ProductStatus.ACTIVE)
+        return (
+            qs.filter(is_active=True)
+            .annotate(has_active_product=Exists(has_active_product))
+            .filter(has_active_product=True)
+        )
 
 
 class BrandViewSet(_PublicReadUnthrottled, viewsets.ModelViewSet):

@@ -30,10 +30,65 @@ from .auth_serializers import (
     PasswordResetRequestSerializer,
     ProfileSerializer,
     RegisterSerializer,
+    ResendEmailCodeSerializer,
+    VerifyEmailCodeSerializer,
+    WholesaleApplySerializer,
     WholesaleRegisterSerializer,
 )
-from .models import User
+from .email_otp import issue_email_code, otp_required, verify_email_code
+from .models import User, WholesaleStatus
+from .services import apply_for_wholesale
 from .tokens import email_verification_token
+
+
+def _error(code, message, status_code=status.HTTP_400_BAD_REQUEST):
+    return Response(
+        {"error": {"code": code, "message": message, "details": {}}},
+        status=status_code,
+    )
+
+
+def _unverified_user(email, password):
+    """Inactive, email-unverified user whose password MATCHES.
+
+    Login reveals email_not_verified only in this case (correct
+    password), so the response cannot enumerate accounts; a wrong
+    password stays generic invalid_credentials.
+    """
+    user = User.objects.filter(email__iexact=email).first()
+    if (user is not None and not user.is_active
+            and not user.email_verified
+            and user.check_password(password)):
+        return user
+    return None
+
+
+def _verification_required_response(user):
+    return Response(
+        {"verification_required": True, "email": user.email,
+         "wholesale_status": user.wholesale_status},
+        status=status.HTTP_201_CREATED,
+    )
+
+
+def _start_otp_or_session(request, user, *, registered_action):
+    """OTP on: deactivate + email a code, NO session. OTP off:
+    exactly the previous behaviour (active + session)."""
+    if otp_required():
+        user.is_active = False
+        user.save(update_fields=["is_active", "updated_at"])
+        issue_email_code(user)
+        record_audit(actor=user, action="EMAIL_VERIFICATION_CODE_SENT",
+                     target_type="User", target_id=user.pk)
+        return _verification_required_response(user)
+    login(request, user)  # rotates the session key
+    record_audit(actor=user, action="LOGIN",
+                 target_type="User", target_id=user.pk)
+    if user.is_wholesale:
+        record_audit(actor=user, action="WHOLESALE_LOGIN",
+                     target_type="User", target_id=user.pk)
+    return Response(
+        ProfileSerializer(user).data, status=status.HTTP_201_CREATED)
 
 
 def _uid(user) -> str:
@@ -68,9 +123,10 @@ class RegisterView(APIView):
         user = serializer.save()
         record_audit(actor=user, action="ACCOUNT_REGISTERED",
                      target_type="User", target_id=user.pk)
-        return Response(
-            RegisterSerializer(user).data, status=status.HTTP_201_CREATED
-        )
+        # OTP off: session immediately (unchanged). OTP on: inactive
+        # until the emailed code is verified, no session.
+        return _start_otp_or_session(
+            request, user, registered_action="ACCOUNT_REGISTERED")
 
 
 class LoginView(APIView):
@@ -88,6 +144,12 @@ class LoginView(APIView):
             password=serializer.validated_data["password"],
         )
         if user is None or not user.is_active:
+            if _unverified_user(
+                    email, serializer.validated_data["password"]):
+                return _error(
+                    "email_not_verified",
+                    "يجب تأكيد البريد الإلكتروني أولاً. "
+                    "Please verify your email first.")
             record_audit(action="LOGIN_FAILED", target_type="User",
                          metadata={"email_domain": email.partition("@")[2]})
             return Response(
@@ -104,10 +166,12 @@ class LoginView(APIView):
 
 
 class WholesaleRegisterView(APIView):
-    """Open wholesale registration (2026-12-12, no admin approval).
+    """Wholesale registration (2026-12-12 08:20, approval required).
 
-    Creates the wholesale account, starts a session (key rotated by
-    login()), and audit-logs both events. Throttled by scope.
+    Requires shop name + owner name + email + phone. The account is
+    created PENDING (no wholesale prices until approved). OTP off:
+    session starts immediately with wholesale_status=pending in the
+    profile. OTP on: inactive until the emailed code verifies.
     """
 
     serializer_class = WholesaleRegisterSerializer
@@ -120,19 +184,19 @@ class WholesaleRegisterView(APIView):
         serializer.is_valid(raise_exception=True)
         user = serializer.save()
         record_audit(actor=user, action="WHOLESALE_ACCOUNT_REGISTERED",
-                     target_type="User", target_id=user.pk)
-        login(request, user)  # rotates the session key
-        record_audit(actor=user, action="WHOLESALE_LOGIN",
-                     target_type="User", target_id=user.pk)
-        return Response(
-            ProfileSerializer(user).data, status=status.HTTP_201_CREATED
-        )
+                     target_type="User", target_id=user.pk,
+                     metadata={"wholesale_status": user.wholesale_status})
+        return _start_otp_or_session(
+            request, user,
+            registered_action="WHOLESALE_ACCOUNT_REGISTERED")
 
 
 class WholesaleLoginView(APIView):
-    """Dedicated wholesale login. Valid retail credentials get the
-    same generic error as bad credentials — the response never
-    reveals an account's type."""
+    """Dedicated wholesale login. Wholesale applicants (pending /
+    rejected / approved) may log in and see wholesale_status in
+    their profile; pricing stays retail until approved. Valid
+    retail-only credentials (never applied) get the same generic
+    error as bad credentials — no account-type leak."""
 
     serializer_class = LoginSerializer
     permission_classes = [AllowAny]
@@ -147,7 +211,19 @@ class WholesaleLoginView(APIView):
             request, username=email,
             password=serializer.validated_data["password"],
         )
-        if user is None or not user.is_active or not user.is_wholesale:
+        is_applicant = bool(
+            user is not None and (
+                user.wholesale_status != WholesaleStatus.NONE
+                or user.is_wholesale))
+        if user is None or not user.is_active or not is_applicant:
+            unverified = _unverified_user(
+                email, serializer.validated_data["password"])
+            if unverified is not None and (
+                    unverified.wholesale_status != WholesaleStatus.NONE):
+                return _error(
+                    "email_not_verified",
+                    "يجب تأكيد البريد الإلكتروني أولاً. "
+                    "Please verify your email first.")
             record_audit(action="WHOLESALE_LOGIN_FAILED",
                          target_type="User",
                          metadata={"email_domain": email.partition("@")[2]})
@@ -329,3 +405,116 @@ class DeactivateAccountView(APIView):
                      target_type="User", target_id=user.pk)
         logout(request)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class VerifyEmailCodeView(APIView):
+    """POST /auth/verify-email-code/ {email, code}.
+
+    On success: activates the account, marks the email verified,
+    consumes the code, starts a session and returns the Profile
+    (wholesale applicants land in wholesale_status=pending).
+    """
+
+    serializer_class = VerifyEmailCodeSerializer
+    permission_classes = [AllowAny]
+    throttle_classes = [AuthScopedRateThrottle]
+    throttle_scope = "email_otp_verify"
+
+    _MESSAGES = {
+        "invalid_code": "رمز التحقق غير صحيح. Invalid verification code.",
+        "expired_code": "انتهت صلاحية رمز التحقق، اطلب رمزاً جديداً. "
+                        "Verification code expired; request a new one.",
+        "too_many_attempts": "محاولات كثيرة، اطلب رمزاً جديداً. "
+                             "Too many attempts; request a new code.",
+    }
+
+    def post(self, request):
+        serializer = VerifyEmailCodeSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        email = serializer.validated_data["email"].strip().lower()
+        code = serializer.validated_data["code"].strip()
+        user = User.objects.filter(email__iexact=email).first()
+        if user is None or user.email_verified:
+            return _error("invalid_code", self._MESSAGES["invalid_code"])
+        ok, error_code = verify_email_code(user, code)
+        if not ok:
+            record_audit(actor=user, action="EMAIL_VERIFICATION_FAILED",
+                         target_type="User", target_id=user.pk,
+                         metadata={"reason": error_code})
+            return _error(error_code, self._MESSAGES[error_code])
+        record_audit(actor=user, action="EMAIL_VERIFIED",
+                     target_type="User", target_id=user.pk)
+        login(request, user)  # rotates the session key
+        record_audit(actor=user, action="LOGIN",
+                     target_type="User", target_id=user.pk)
+        if user.is_wholesale:
+            record_audit(actor=user, action="WHOLESALE_LOGIN",
+                         target_type="User", target_id=user.pk)
+        return Response(ProfileSerializer(user).data)
+
+
+class ResendEmailCodeView(APIView):
+    """POST /auth/resend-email-code/ {email}.
+
+    Always a generic 200 (no account enumeration). A fresh code is
+    sent — invalidating previous ones — only when an inactive,
+    unverified account exists and OTP is required.
+    """
+
+    serializer_class = ResendEmailCodeSerializer
+    permission_classes = [AllowAny]
+    throttle_classes = [AuthScopedRateThrottle]
+    throttle_scope = "email_otp_resend"
+
+    def post(self, request):
+        email = str(request.data.get("email", "") or "").strip().lower()
+        if email and otp_required():
+            user = User.objects.filter(
+                email__iexact=email, is_active=False,
+                email_verified=False).first()
+            if user is not None:
+                issue_email_code(user)
+                record_audit(
+                    actor=user, action="EMAIL_VERIFICATION_CODE_SENT",
+                    target_type="User", target_id=user.pk,
+                    metadata={"resend": True})
+        return Response({
+            "detail": "إذا كان الحساب موجوداً وغير مؤكد، سيصلك رمز جديد. "
+                      "If the account exists and is unverified, "
+                      "a new code has been sent."})
+
+
+class WholesaleApplyView(APIView):
+    """POST /auth/wholesale/apply/ (alias .../reapply/).
+
+    Authenticated existing account (retail or OWNER) applies for
+    wholesale with shop name + phone. Role is kept; status becomes
+    pending and pricing stays retail until owner/admin approval.
+    """
+
+    serializer_class = WholesaleApplySerializer
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        serializer = WholesaleApplySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            user = apply_for_wholesale(
+                user=request.user,
+                business_name=serializer.validated_data["business_name"],
+                phone=serializer.validated_data["phone"],
+            )
+        except ValueError as exc:
+            code = str(exc)
+            messages = {
+                "wholesale_pending": "طلب الجملة قيد المراجعة بالفعل. "
+                                     "Wholesale request already pending.",
+                "wholesale_already_approved":
+                    "حساب الجملة معتمد بالفعل. "
+                    "Wholesale account already approved.",
+            }
+            return _error(code, messages.get(code, code))
+        record_audit(actor=user, action="WHOLESALE_APPLICATION_SUBMITTED",
+                     target_type="User", target_id=user.pk,
+                     metadata={"business_name": user.business_name})
+        return Response(ProfileSerializer(user).data)

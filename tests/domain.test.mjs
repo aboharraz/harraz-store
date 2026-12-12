@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { priceLine, cartTotals, discountPercent, wholesaleEligible } from "../src/domain/pricing/pricing.ts";
 import { searchProducts, normalize } from "../src/domain/search/search.ts";
-import { PRODUCTS, CATEGORIES, getProduct, setCatalogData } from "../src/data/catalog.ts";
+import { PRODUCTS, CATEGORIES, getProduct, setCatalogData, visibleCategories } from "../src/data/catalog.ts";
 import { DEMO_PRODUCTS, DEMO_CATEGORIES } from "../src/data/fixtures/demoCatalog.ts";
 // Phase 6B: the runtime catalog starts empty (production = real API);
 // tests seed it explicitly from the labelled demo fixture.
@@ -92,4 +92,20 @@ test("search matches Arabic, English, synonyms and typos", () => {
 test("every category has at least one product; every product is in a real category", () => {
   for (const c of CATEGORIES) assert.ok(PRODUCTS.some((p) => p.category === c.slug), c.slug);
   for (const p of PRODUCTS) assert.ok(CATEGORIES.some((c) => c.slug === p.category), p.slug);
+});
+
+test("visibleCategories hides empty categories (frontend-defensive)", () => {
+  const cats = [
+    { slug: "chargers", name: { ar: "شواحن", en: "Chargers" }, image: "", blurb: { ar: "", en: "" } },
+    { slug: "empty-cat", name: { ar: "فاضي", en: "Empty" }, image: "", blurb: { ar: "", en: "" } },
+    { slug: "cables", name: { ar: "كابلات", en: "Cables" }, image: "", blurb: { ar: "", en: "" } },
+  ];
+  const prods = [{ category: "cables" }, { category: "chargers" }, { category: "chargers" }];
+  assert.deepEqual(visibleCategories(cats, prods).map((c) => c.slug), ["chargers", "cables"]);
+  assert.deepEqual(visibleCategories(cats, []), []); // nothing loaded -> nothing rendered
+  assert.deepEqual(visibleCategories([], prods), []);
+  // Live catalog: every rendered category has at least one product.
+  for (const c of visibleCategories()) {
+    assert.ok(PRODUCTS.some((p) => p.category === c.slug), c.slug);
+  }
 });

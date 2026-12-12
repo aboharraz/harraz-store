@@ -8,7 +8,7 @@
 // rate exists — that error is surfaced, never papered over), and
 // returns the authoritative order (number, totals). Duplicate submits
 // with the same idempotency key return the original order (200).
-import { apiFetch } from "./client.ts";
+import { apiFetch, fetchAllPages } from "./client.ts";
 import type { StoreOrder } from "../../domain/orders/orders.ts";
 import { depositSplit } from "../../config/checkout.config.ts";
 import { minorFromDecimal } from "./catalogApi.ts";
@@ -18,7 +18,7 @@ export interface ApiOrderItem { id: number; product: number; variant: number | n
 export interface ApiOrder {
   id: number; number: string; status: string; stock_state: string; is_wholesale: boolean;
   items: ApiOrderItem[]; delivery_method: string; recipient_name: string; phone: string;
-  governorate_name: string; city_name: string; street: string;
+  governorate_name: string; city_name?: string; street: string;
   subtotal: string; shipping_fee: string; total: string; customer_notes: string; created_at: string;
   // Server-stored deposit snapshot (deposit persistence phase): the
   // server computes and stores these at checkout — the frontend must
@@ -32,12 +32,26 @@ const minor = (d: string | number): number => minorFromDecimal(d) ?? 0;
 
 export const getGovernorates = (): Promise<ApiGovernorate[]> => apiFetch<ApiGovernorate[]>("/shipping/governorates/");
 
-export async function createAddress(input: { recipientName: string; phone: string; governorateId: number; cityId: number; street: string }): Promise<{ id: number }> {
+/** Delivery address: governorate + detailed street ONLY — the city
+ *  field was removed from checkout (2026-12-12); the backend accepts
+ *  addresses without a city. cityId stays optional for legacy callers
+ *  and is OMITTED from the payload when not provided. */
+export async function createAddress(input: { recipientName: string; phone: string; governorateId: number; cityId?: number | null; street: string }): Promise<{ id: number }> {
   return apiFetch<{ id: number }>("/customers/addresses/", {
     method: "POST",
-    body: JSON.stringify({ recipient_name: input.recipientName, phone: input.phone, governorate: input.governorateId, city: input.cityId, street: input.street, label: "Home" }),
+    body: JSON.stringify({
+      recipient_name: input.recipientName, phone: input.phone,
+      governorate: input.governorateId,
+      ...(input.cityId != null ? { city: input.cityId } : {}),
+      street: input.street, label: "Home",
+    }),
   });
 }
+
+/** The signed-in customer's own orders (GET /orders/, all pages).
+ *  Anonymous sessions get 401/403 from the backend — callers surface
+ *  the login/register entry points, never fabricated orders. */
+export const getMyOrders = (): Promise<ApiOrder[]> => fetchAllPages<ApiOrder>("/orders/");
 
 interface ServerCartItem { id: number }
 export async function syncServerCart(lines: { apiId: number; qty: number }[]): Promise<void> {
@@ -118,7 +132,7 @@ export function storeOrderFromApi(o: ApiOrder, method: "cod" | "whatsapp"): Stor
     createdAt: o.created_at,
     method,
     status: method === "whatsapp" ? "awaiting_deposit_verification" : "placed",
-    customer: { name: o.recipient_name, phone: o.phone, governorate: o.governorate_name, address: [o.city_name, o.street].filter(Boolean).join(" — "), notes: o.customer_notes },
+    customer: { name: o.recipient_name, phone: o.phone, governorate: o.governorate_name, address: o.city_name ? `${o.city_name} — ${o.street}` : o.street, notes: o.customer_notes },
     lines: o.items.map((i) => ({
       slug: i.sku_snapshot.toLowerCase(), sku: i.sku_snapshot, name: { ar: i.name_snapshot, en: i.name_snapshot },
       mode: (i.is_wholesale ?? o.is_wholesale) ? "wholesale" : "retail", qty: i.quantity,

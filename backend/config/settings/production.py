@@ -53,9 +53,28 @@ AUTH_PASSWORD_VALIDATORS = [  # noqa: F405
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
 
-# Email fail-closed: the base default is the console backend, which
-# writes password-reset/verification tokens to the platform logs and
-# delivers nothing. Until real SMTP is configured via EMAIL_BACKEND
-# env, discard mail instead of logging live tokens.
-if EMAIL_BACKEND.endswith("console.EmailBackend"):  # noqa: F405
+# Email / SMTP — Brevo-ready (env-only; never commit credentials):
+#   EMAIL_HOST (default smtp-relay.brevo.com), EMAIL_PORT (587),
+#   EMAIL_USE_TLS (true = STARTTLS), EMAIL_HOST_USER (Brevo login),
+#   EMAIL_HOST_PASSWORD (Brevo SMTP key), DEFAULT_FROM_EMAIL
+#   (verified Brevo sender; FROM_EMAIL overrides it when set).
+# SMTP activates when EMAIL_HOST_USER + EMAIL_HOST_PASSWORD are
+# present (or EMAIL_HOST is set explicitly). EMAIL_OTP_REQUIRED
+# stays an explicit opt-in: set it true together with the Brevo
+# vars once a test mail delivers — never auto-enabled.
+# Fail-closed otherwise: the base default is the console backend,
+# which writes password-reset/OTP codes to the platform logs and
+# delivers nothing — discard mail (dummy) instead of logging live
+# codes, unless a non-console EMAIL_BACKEND was set explicitly.
+EMAIL_HOST_USER = env("EMAIL_HOST_USER", default="")  # noqa: F405
+EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")  # noqa: F405
+EMAIL_HOST = env("EMAIL_HOST", default="smtp-relay.brevo.com")  # noqa: F405
+if (EMAIL_HOST_USER and EMAIL_HOST_PASSWORD) or env(  # noqa: F405
+        "EMAIL_HOST", default=""):
+    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+    EMAIL_PORT = env.int("EMAIL_PORT", default=587)  # noqa: F405
+    EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)  # noqa: F405
+    DEFAULT_FROM_EMAIL = env(  # noqa: F405
+        "FROM_EMAIL", default=DEFAULT_FROM_EMAIL)  # noqa: F405
+elif EMAIL_BACKEND.endswith("console.EmailBackend"):  # noqa: F405
     EMAIL_BACKEND = "django.core.mail.backends.dummy.EmailBackend"

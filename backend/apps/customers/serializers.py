@@ -1,5 +1,7 @@
 from rest_framework import serializers
 
+from apps.shipping.models import City
+
 from .models import Address, CustomerProfile, WholesaleApplication
 
 
@@ -14,6 +16,11 @@ class CustomerProfileSerializer(serializers.ModelSerializer):
 
 
 class AddressSerializer(serializers.ModelSerializer):
+    # City is optional at checkout: omitted or explicit null both OK.
+    city = serializers.PrimaryKeyRelatedField(
+        queryset=City.objects.all(), required=False, allow_null=True,
+        default=None)
+
     class Meta:
         model = Address
         fields = [
@@ -22,10 +29,15 @@ class AddressSerializer(serializers.ModelSerializer):
         ]
 
     def validate(self, attrs):
-        governorate = attrs.get("governorate") or (
+        # "in attrs" (not truthiness): an explicit city=null must clear
+        # the city instead of falling back to the instance's old one.
+        governorate = attrs["governorate"] if "governorate" in attrs else (
             self.instance.governorate if self.instance else None
         )
-        city = attrs.get("city") or (self.instance.city if self.instance else None)
+        city = attrs["city"] if "city" in attrs else (
+            self.instance.city if self.instance and self.instance.city_id
+            else None
+        )
         if governorate and city and city.governorate_id != governorate.id:
             raise serializers.ValidationError(
                 "City does not belong to the governorate."

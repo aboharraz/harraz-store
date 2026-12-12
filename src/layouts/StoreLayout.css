@@ -1,2 +1,2 @@
-.store-main { padding-bottom: calc(var(--frosted-nav-height) + var(--space-8)); }
+.store-main { padding-bottom: calc(var(--frosted-nav-height) + 48px + env(safe-area-inset-bottom, 0px)); }
 @media (min-width: 1024px) { .store-main { padding-bottom: 0; } }

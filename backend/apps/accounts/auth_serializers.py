@@ -16,27 +16,71 @@ from .services import register_wholesale_customer
 
 
 class RegisterSerializer(serializers.ModelSerializer):
+    """Retail registration input.
+
+    Explicit email/phone fields (instead of the model-mapped ones)
+    so case-insensitive email uniqueness and Egyptian phone
+    validation/normalisation are enforced here with clear errors,
+    exactly like WholesaleRegisterSerializer. No role/approval
+    fields are accepted — create_user() forces CUSTOMER.
+    """
+
+    # Declared explicitly: drops the model field's case-sensitive
+    # UniqueValidator so validate_email() owns uniqueness.
+    email = serializers.EmailField()
     password = serializers.CharField(write_only=True, trim_whitespace=False)
+    phone = serializers.CharField(
+        max_length=20, required=False, allow_blank=True, default="")
 
     class Meta:
         model = User
-        fields = ["id", "email", "first_name", "last_name", "password"]
+        fields = ["id", "email", "first_name", "last_name", "phone",
+                  "password"]
         read_only_fields = ["id"]
 
-    def validate_password(self, value):
-        validate_password(value)
-        return value
+    def validate_email(self, value):
+        email = value.strip().lower()
+        if User.objects.filter(email__iexact=email).exists():
+            raise serializers.ValidationError(
+                "An account with this email already exists.")
+        return email
+
+    def validate_phone(self, value):
+        if not value:
+            return ""
+        try:
+            validate_egyptian_phone(value)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.messages) from None
+        return normalize_egyptian_phone(value)
+
+    def validate(self, attrs):
+        # Password validators run against a candidate user so the
+        # similarity validator can compare with email/name.
+        candidate = User(
+            email=attrs["email"],
+            first_name=attrs.get("first_name", ""),
+            last_name=attrs.get("last_name", ""),
+        )
+        try:
+            validate_password(attrs["password"], user=candidate)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(
+                {"password": exc.messages}) from None
+        return attrs
 
     def create(self, validated_data):
         return User.objects.create_user(**validated_data)
 
 
 class WholesaleRegisterSerializer(serializers.Serializer):
-    """Open wholesale registration input (2026-12-12).
+    """Wholesale registration input (2026-12-12 08:20 EET).
 
-    No role/approval fields are accepted from the client — wholesale
-    status is established server-side by
-    services.register_wholesale_customer(). Existing password
+    Shop/store name (business_name, اسم المتجر), owner name
+    (first_name), email and phone are all REQUIRED. No role/approval
+    fields are accepted from the client — the account is created
+    PENDING server-side by services.register_wholesale_customer()
+    and sees no wholesale prices until approved. Existing password
     validators and case-insensitive email uniqueness are enforced.
     """
 
@@ -46,8 +90,21 @@ class WholesaleRegisterSerializer(serializers.Serializer):
     last_name = serializers.CharField(
         max_length=150, required=False, allow_blank=True, default="")
     phone = serializers.CharField(max_length=20)
-    business_name = serializers.CharField(
-        max_length=200, required=False, allow_blank=True, default="")
+    # Shop/store name — required, non-blank (اسم المتجر).
+    business_name = serializers.CharField(max_length=200)
+
+    def validate_business_name(self, value):
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError(
+                "Shop/store name (اسم المتجر) is required.")
+        return value
+
+    def validate_first_name(self, value):
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError("Owner name is required.")
+        return value
 
     def validate_email(self, value):
         email = value.strip().lower()
@@ -71,6 +128,36 @@ class WholesaleRegisterSerializer(serializers.Serializer):
 
     def create(self, validated_data):
         return register_wholesale_customer(**validated_data)
+
+
+class WholesaleApplySerializer(serializers.Serializer):
+    """Apply/reapply for wholesale from an existing account."""
+
+    business_name = serializers.CharField(max_length=200)
+    phone = serializers.CharField(max_length=20)
+
+    def validate_business_name(self, value):
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError(
+                "Shop/store name (اسم المتجر) is required.")
+        return value
+
+    def validate_phone(self, value):
+        try:
+            validate_egyptian_phone(value)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.messages) from None
+        return normalize_egyptian_phone(value)
+
+
+class VerifyEmailCodeSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    code = serializers.CharField(max_length=12, trim_whitespace=True)
+
+
+class ResendEmailCodeSerializer(serializers.Serializer):
+    email = serializers.EmailField()
 
 
 class LoginSerializer(serializers.Serializer):
@@ -117,10 +204,11 @@ class ProfileSerializer(serializers.ModelSerializer):
         model = User
         fields = [
             "id", "email", "first_name", "last_name", "role",
-            "is_wholesale", "is_wholesale_approved", "phone",
-            "business_name", "email_verified", "date_joined",
+            "is_wholesale", "is_wholesale_approved", "wholesale_status",
+            "phone", "business_name", "email_verified", "date_joined",
         ]
         read_only_fields = [
             "id", "email", "role", "is_wholesale",
-            "is_wholesale_approved", "email_verified", "date_joined",
+            "is_wholesale_approved", "wholesale_status",
+            "email_verified", "date_joined",
         ]

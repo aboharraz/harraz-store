@@ -2,15 +2,17 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowDown } from "lucide-react";
 import { useLocale } from "../../context/LocaleContext.tsx";
-import { CATEGORIES, loc } from "../../data/catalog.ts";
+import { CATEGORIES, PRODUCTS, loc } from "../../data/catalog.ts";
 import { useCatalogState } from "../../context/CatalogContext.tsx";
 
 /* Hero categories are store STRUCTURE, not catalog data: the hero must
-   animate even while the API catalog is loading, empty, or unreachable
-   (root cause of the empty hero on the owner's device, 2026-12-11 —
-   cards were read from the API-fed CATEGORIES array, which is [] until
-   the backend answers). Live category names win when the catalog has
-   arrived; these built-in names are the always-available fallback. */
+   animate even while the API catalog is loading or unreachable (root
+   cause of the empty hero on the owner's device, 2026-12-11 — cards
+   were read from the API-fed CATEGORIES array, which is [] until the
+   backend answers). Live category names win when the catalog has
+   arrived; these built-in names are the always-available fallback.
+   Once products ARE loaded, the orbit shows ONLY non-empty categories
+   (2026-12-12): a hero card never links to an empty category. */
 const HERO_CATEGORIES = [
   { slug: "cases-covers", name: { ar: "جرابات وأغطية", en: "Cases & Covers" } },
   { slug: "screen-protectors", name: { ar: "سكرينات حماية", en: "Screen Protectors" } },
@@ -57,10 +59,15 @@ export function VideoRibbonHero() {
   const stageRef = useRef<HTMLDivElement>(null);
   const cardRefs = useRef<(HTMLAnchorElement | null)[]>([]);
   useCatalogState(); // re-render when the live catalog arrives (names)
-  const cards = HERO_CATEGORIES.map((hc) => {
-    const live = CATEGORIES.find((c) => c.slug === hc.slug);
-    return { slug: hc.slug, name: live ? live.name : hc.name };
-  });
+  const stocked = PRODUCTS.length > 0
+    ? new Set(PRODUCTS.map((p) => p.category)) : null;
+  const cards = HERO_CATEGORIES
+    .filter((hc) => stocked === null || stocked.has(hc.slug))
+    .map((hc) => {
+      const live = CATEGORIES.find((c) => c.slug === hc.slug);
+      return { slug: hc.slug, name: live ? live.name : hc.name };
+    });
+  const cardsKey = cards.map((c) => c.slug).join(",");
 
   const shopNow = () => {
     const el = document.getElementById("home-products") || document.getElementById("home-store");
@@ -81,8 +88,8 @@ export function VideoRibbonHero() {
     const onPointer = (e: PointerEvent) => {
       const r = stage.getBoundingClientRect();
       if (!r.width || !r.height) return;
-      tx = clamp((e.clientX - r.left) / r.width - 0.5, -0.5, 0.5) * 28;
-      ty = clamp((e.clientY - r.top) / r.height - 0.5, -0.5, 0.5) * 18;
+      tx = clamp((e.clientX - r.left) / r.width - 0.5, -0.5, 0.5) * 14;
+      ty = clamp((e.clientY - r.top) / r.height - 0.5, -0.5, 0.5) * 9;
     };
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
@@ -92,21 +99,32 @@ export function VideoRibbonHero() {
       px += (tx - px) * 0.045;
       py += (ty - py) * 0.045;
       const base = ((now - start) % LOOP_MS) / LOOP_MS * Math.PI * 2;
-      const rx = Math.min(W * 0.40, 560);
-      const ry = Math.min(H * 0.34, 190);
+      // Radius derived from the REAL card size so a card (and its
+      // centered label) never crosses the stage edge: the whole card
+      // stays inside with a safe margin at every orbit angle.
+      const first = cardRefs.current.find(Boolean);
+      const halfW = (first?.offsetWidth ?? 120) / 2;
+      const halfH = (first?.offsetHeight ?? 110) / 2;
+      const rx = clamp(W / 2 - halfW - 10, 0, 560);
+      const ry = clamp(H / 2 - halfH - 10, 0, 200);
       cards.forEach((_, i) => {
         const el = cardRefs.current[i];
         if (!el) return;
         const a = base + (i / cards.length) * Math.PI * 2;
         const depth = (Math.sin(a) + 1) / 2; // 0 back → 1 front
         const half = el.offsetWidth / 2 || 80;
-        const x = clamp(Math.cos(a) * rx + px * depth, -W / 2 + half + 6, W / 2 - half - 6);
-        const y = Math.sin(a) * ry + py * depth;
-        const scale = 0.74 + depth * 0.34;
+        // Slight axis easing (pow 1.15) spreads diagonal neighbours
+        // apart so centered labels overlap as little as possible.
+        const cx = Math.cos(a), cy = Math.sin(a);
+        const ex = Math.sign(cx) * Math.abs(cx) ** 1.15;
+        const ey = Math.sign(cy) * Math.abs(cy) ** 1.15;
+        const x = clamp(ex * rx + px * depth, -W / 2 + half + 8, W / 2 - half - 8);
+        const y = ey * ry + py * depth;
+        const scale = 0.86 + depth * 0.14;
         el.style.transform =
           `translate(-50%,-50%) translate(${x.toFixed(1)}px,${y.toFixed(1)}px)` +
-          ` rotate(${(Math.cos(a) * 5).toFixed(2)}deg) scale(${scale.toFixed(3)})`;
-        el.style.opacity = String(0.78 + depth * 0.22);
+          ` rotate(${(Math.cos(a) * 3).toFixed(2)}deg) scale(${scale.toFixed(3)})`;
+        el.style.opacity = String(0.92 + depth * 0.08);
         el.style.zIndex = String(10 + Math.round(depth * 20));
       });
     };
@@ -123,9 +141,10 @@ export function VideoRibbonHero() {
       stage.removeEventListener("pointermove", onPointer);
       io?.disconnect();
     };
-    // cards is a stable slice of a module constant
+    // Restart when the visible (non-empty) card set changes so the
+    // orbit spacing/z-order always matches the rendered cards.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reduced]);
+  }, [reduced, cardsKey]);
 
   return (
     <section className="hero" data-hero-version={HERO_VERSION} aria-label="HARRAZ STORE">
@@ -153,7 +172,7 @@ export function VideoRibbonHero() {
             const Icon = CATEGORY_ICONS[cat.slug];
             // Spread first-frame positions (visible before/without JS).
             const a = (i / cards.length) * Math.PI * 2;
-            const ix = Math.cos(a) * 34, iy = Math.sin(a) * 15;
+            const ix = Math.cos(a) * 27, iy = Math.sin(a) * 12;
             return (
               <Link
                 key={cat.slug}
@@ -168,7 +187,7 @@ export function VideoRibbonHero() {
               >
                 <span className="hero-card-num">0{i + 1}</span>
                 <span className="hero-card-icon">
-                  {Icon ? <Icon size={34} strokeWidth={1.7} aria-hidden="true" /> : null}
+                  {Icon ? <Icon size={26} strokeWidth={1.7} aria-hidden="true" /> : null}
                 </span>
                 <span className="hero-card-name" dir={locale === "ar" ? "rtl" : "ltr"}>
                   {cat.name[loc(locale)]}
@@ -181,7 +200,7 @@ export function VideoRibbonHero() {
 
         <div className="hero-actions">
           <button type="button" className="btn btn-primary btn-lg hero-cta" onClick={shopNow}>
-            {t("shop.ribbonSkip")} <ArrowDown size={20} aria-hidden="true" />
+            {t("shop.ribbonSkip")} <ArrowDown size={18} aria-hidden="true" />
           </button>
           <Link to="/wholesale" className="btn btn-secondary btn-lg hero-cta">
             {t("shop.ribbonWholesale")}

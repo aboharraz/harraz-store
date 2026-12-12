@@ -68,7 +68,17 @@ class WholesaleApplicationViewSet(viewsets.ModelViewSet):
         return WholesaleApplication.objects.filter(user=user)
 
     def perform_create(self, serializer):
-        serializer.save(user=self.request.user)
+        application = serializer.save(user=self.request.user)
+        # Legacy application path also moves the account to PENDING
+        # (unless already approved/pending) so Profile/pricing agree.
+        from apps.accounts.models import User as _User
+        _User.objects.filter(
+            pk=self.request.user.pk,
+            wholesale_status__in=["none", "rejected"],
+        ).update(
+            wholesale_status="pending", is_wholesale_approved=False,
+            business_name=application.business_name,
+        )
 
     @action(detail=True, methods=["post"], url_path="review",
             permission_classes=[IsOwnerOrAdministrator])

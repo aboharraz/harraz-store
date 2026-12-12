@@ -2,7 +2,7 @@ from decimal import Decimal
 
 import pytest
 
-from apps.catalog.models import Product, ProductStatus, UsedIPhone
+from apps.catalog.models import Category, Product, ProductStatus, UsedIPhone
 from apps.catalog.pricing import resolve_unit_price
 
 pytestmark = pytest.mark.django_db
@@ -17,6 +17,41 @@ def test_public_sees_only_active_products(api_client, product, category):
     names = [row["name"] for row in resp.data["results"]]
     assert "Silicone Case" in names
     assert "Draft Item" not in names
+
+
+def test_public_categories_hide_empty_and_staff_sees_all(
+        api_client, product, category, customer, staff):
+    """Public: only active categories with >=1 ACTIVE product.
+    Staff: everything, including empty/inactive (admin visibility)."""
+    Category.objects.create(name="Empty", slug="empty")
+    draft_only = Category.objects.create(name="Draft Only", slug="draft-only")
+    Product.objects.create(
+        name="Hidden Draft", slug="hidden-draft", sku="DRAFT-2",
+        category=draft_only, base_price=Decimal("10.00"),
+        status=ProductStatus.DRAFT)
+    inactive = Category.objects.create(
+        name="Inactive", slug="inactive", is_active=False)
+    Product.objects.create(
+        name="In Inactive", slug="in-inactive", sku="INACT-1",
+        category=inactive, base_price=Decimal("10.00"),
+        status=ProductStatus.ACTIVE)
+
+    resp = api_client.get("/api/v1/catalog/categories/")
+    assert resp.status_code == 200
+    slugs = [row["slug"] for row in resp.data["results"]]
+    assert slugs == [category.slug]  # only Cases has an ACTIVE product
+    assert api_client.get("/api/v1/catalog/categories/empty/").status_code == 404
+
+    # Authenticated non-staff gets the same public view.
+    api_client.force_authenticate(customer)
+    resp = api_client.get("/api/v1/catalog/categories/")
+    assert [r["slug"] for r in resp.data["results"]] == [category.slug]
+
+    api_client.force_authenticate(staff)
+    resp = api_client.get("/api/v1/catalog/categories/")
+    staff_slugs = {row["slug"] for row in resp.data["results"]}
+    assert staff_slugs == {category.slug, "empty", "draft-only", "inactive"}
+    assert api_client.get("/api/v1/catalog/categories/empty/").status_code == 200
 
 
 def test_cost_price_never_exposed(api_client, product):

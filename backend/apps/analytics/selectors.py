@@ -165,7 +165,7 @@ def inventory_summary(request) -> dict:
 def customer_stats(request) -> dict:
     total_customers = User.objects.filter(role="CUSTOMER").count()
     wholesale = User.objects.filter(
-        role="WHOLESALE_CUSTOMER", is_wholesale_approved=True
+        wholesale_status="approved", is_wholesale_approved=True
     ).count()
     repeat = (
         Order.objects.exclude(status=OrderStatus.CANCELLED)

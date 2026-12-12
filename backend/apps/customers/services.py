@@ -28,6 +28,12 @@ def review_application(*, actor, application: WholesaleApplication,
         application.status = WholesaleApplicationStatus.APPROVED
     else:
         application.status = WholesaleApplicationStatus.REJECTED
+        # Keep the account-level status in sync (pending -> rejected);
+        # approved accounts are never downgraded by a stale review.
+        from apps.accounts.models import User as _User
+        _User.objects.filter(
+            pk=application.user_id, wholesale_status="pending",
+        ).update(wholesale_status="rejected", is_wholesale_approved=False)
     application.reviewed_by = actor
     application.reviewed_at = timezone.now()
     application.review_notes = notes

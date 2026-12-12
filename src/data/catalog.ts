@@ -109,3 +109,19 @@ export const GOVERNORATES = [
 export const getProduct = (slug: string): Product | undefined => PRODUCTS.find((p) => p.slug === slug);
 export const getCategory = (slug: string): Category | undefined => CATEGORIES.find((c) => c.slug === slug);
 export const productsInCategory = (slug: string): Product[] => PRODUCTS.filter((p) => p.category === slug);
+
+/** Frontend-defensive empty-category filter (2026-12-12): a category is
+ *  only ever RENDERED (home grid, hero orbit, categories page, footer,
+ *  desktop nav, listing facets) when the loaded catalog holds at least
+ *  one product in it (product.category === category.slug). The backend
+ *  public list also excludes empties; this guards stale caches and any
+ *  list that still carries them. Pure + injectable for unit tests;
+ *  defaults read the live PRODUCTS/CATEGORIES bindings. */
+export function visibleCategories(
+  categories: Category[] = CATEGORIES,
+  products: Product[] = PRODUCTS,
+): Category[] {
+  if (products.length === 0) return [];
+  const stocked = new Set(products.map((p) => p.category));
+  return categories.filter((c) => stocked.has(c.slug));
+}

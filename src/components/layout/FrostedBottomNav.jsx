@@ -1,5 +1,6 @@
 import { NavLink } from "react-router-dom";
-import { Bell, Heart, Home, LayoutGrid, ShoppingCart } from "lucide-react";
+import { Heart, Home, LayoutGrid, ShoppingCart, User } from "lucide-react";
+import { ICON } from "../brand/iconSizes.ts";
 import { useLocale } from "../../context/LocaleContext.tsx";
 import { useShop } from "../../context/ShopContext.tsx";
 import "./FrostedBottomNav.css";
@@ -7,7 +8,8 @@ import "./FrostedBottomNav.css";
    dark pill detached from the edges, icon + small label items, and a
    raised blue circular centre button — the cart, with its real count
    badge. Real routes only: Home, Wishlist, Cart (centre), Categories,
-   Notifications. No account route exists, so none is invented. */
+   My Account (حسابي). Notifications stay reachable from the header
+   bell and from the account page. */
 export function FrostedBottomNav() {
   const { t } = useLocale();
   const { cartCount, wishlist } = useShop();
@@ -16,7 +18,7 @@ export function FrostedBottomNav() {
     { to: "/wishlist", label: t("nav.wishlist"), Icon: Heart, badge: wishlist.length },
     { to: "/cart", label: t("nav.cart"), Icon: ShoppingCart, badge: cartCount, centre: true },
     { to: "/categories", label: t("nav.categoriesPage"), Icon: LayoutGrid },
-    { to: "/notifications", label: t("nav.notifications"), Icon: Bell },
+    { to: "/account", label: t("nav.account"), Icon: User },
   ];
   return (
     <nav className="frosted-nav" aria-label={t("a11y.mobileNav")}>
@@ -25,7 +27,7 @@ export function FrostedBottomNav() {
           className={({ isActive }) => `frosted-nav-item${centre ? " is-centre" : ""}${isActive ? " active" : ""}`}
           {...(centre ? { "data-cart-target": true } : {})}>
           <span className="frosted-nav-icon" aria-hidden="true">
-            <Icon size={centre ? 24 : 21} strokeWidth={centre ? 2.2 : 1.9} />
+            <Icon size={centre ? ICON.navCentre : ICON.nav} strokeWidth={centre ? 2.1 : 1.9} />
             {badge > 0 && <span className="frosted-nav-badge ltr-isolate" {...(centre ? { "data-cart-badge": true } : {})}>{badge}</span>}
           </span>
           <span className="frosted-nav-label">{label}</span>

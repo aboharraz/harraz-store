@@ -25,7 +25,7 @@ export function AdminLayout() {
     { to: "/store-ops/inventory", key: "pages.adminInventory" },
     { to: "/store-ops/excel", key: "pages.adminExcel" },
     { to: "/store-ops/orders", key: "pages.adminOrders" },
-    { to: "/store-ops/wholesale", key: "pages.adminWholesale" },
+    { to: "/store-ops/requests", key: "pages.adminRequests" },
   ];
   return (
     <div className="admin-layout">

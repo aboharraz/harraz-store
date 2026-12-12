@@ -4,3 +4,5 @@
 .badge-success { color: var(--color-success); border-color: var(--color-success); }
 .badge-warning { color: var(--color-warning-text); }
 .badge-error { color: var(--color-error); }
+
+.badge { justify-content: center; text-align: center; padding-inline: var(--space-3); }

@@ -44,7 +44,7 @@ export function TrackOrderPage() {
     <section className="container page-shell">
       <h1>{t("pages.trackOrder")}</h1>
       <p className="text-muted">{t("shop.trackBody")}</p>
-      <form onSubmit={submit} noValidate style={{ maxWidth: 480 }}>
+      <form onSubmit={submit} noValidate style={{ maxWidth: 480, marginInline: "auto" }}>
         <Input id="track-number" label={t("shop.trackOrderNumber")} required dir="ltr" autoComplete="off"
           value={form.orderNumber} onChange={(e: { target: { value: string } }) => setForm((f) => ({ ...f, orderNumber: e.target.value }))} error={errors.orderNumber} />
         <Input id="track-phone" label={t("shop.phone")} required inputMode="tel" autoComplete="tel" dir="ltr" placeholder="01xxxxxxxxx"

@@ -6,3 +6,6 @@
 .qty-input { width: 56px; text-align: center; border: none; border-inline: 1px solid var(--color-border); font-weight: 700; }
 .qty-input:focus { outline: 2px solid var(--color-primary); outline-offset: -2px; }
 .qty-hint { font-size: var(--text-small); color: var(--color-text-muted); }
+
+.qty { align-items: center; text-align: center; }
+.qty-hint { text-align: center; }

@@ -5,6 +5,22 @@ from django.utils.translation import gettext_lazy as _
 from .managers import UserManager, normalize_email_address
 
 
+class WholesaleStatus(models.TextChoices):
+    """Wholesale application state (Ahmed, 2026-12-12 08:20 EET).
+
+    Registration/application lands in PENDING; only an owner/admin
+    approval moves it to APPROVED, and only APPROVED (together with
+    is_wholesale_approved) unlocks wholesale prices — regardless of
+    the account's role, so an OWNER/retail account that applies is
+    treated as retail until approved.
+    """
+
+    NONE = "none", _("None")
+    PENDING = "pending", _("Pending")
+    APPROVED = "approved", _("Approved")
+    REJECTED = "rejected", _("Rejected")
+
+
 class Role(models.TextChoices):
     OWNER = "OWNER", _("Owner")
     ADMINISTRATOR = "ADMINISTRATOR", _("Administrator")
@@ -39,6 +55,12 @@ class User(AbstractUser):
     # retail accounts; phone is required by the wholesale register API.
     phone = models.CharField(max_length=20, blank=True, default="")
     business_name = models.CharField(max_length=200, blank=True, default="")
+    wholesale_status = models.CharField(
+        max_length=16, choices=WholesaleStatus.choices,
+        default=WholesaleStatus.NONE, db_index=True,
+        help_text="Wholesale application state; set only through "
+                  "apps.accounts.services.",
+    )
     updated_at = models.DateTimeField(auto_now=True)
 
     USERNAME_FIELD = "email"
@@ -76,14 +98,17 @@ class User(AbstractUser):
 
     @property
     def is_wholesale(self) -> bool:
-        """Wholesale account = wholesale role AND approved flag.
+        """Approved wholesale = approved status AND approved flag.
 
-        Since 2026-12-12 open wholesale registration sets both at
-        signup (no admin approval); the pair remains the single
-        account-type signal every price gate checks.
+        Role-independent since 2026-12-12 08:20 EET: wholesale
+        registration/application is PENDING until an owner/admin
+        approves, and an existing retail/OWNER account may apply
+        without changing role. Pending/rejected/none accounts are
+        priced as retail everywhere; this property (plus
+        catalog.pricing.is_wholesale_user) is the single gate.
         """
         return (
-            self.role == Role.WHOLESALE_CUSTOMER
+            self.wholesale_status == WholesaleStatus.APPROVED
             and self.is_wholesale_approved
         )
 
@@ -93,3 +118,44 @@ class User(AbstractUser):
 
     def has_role(self, *roles: str) -> bool:
         return self.role in roles
+
+
+class EmailVerificationCode(models.Model):
+    """One emailed 6-digit verification code (OTP).
+
+    Only the Django password hash of the code is stored — the plain
+    code exists solely in the outgoing email. Codes expire after
+    10 minutes, allow at most ``max_attempts`` wrong tries, and are
+    consumed on success or when a newer code is issued.
+    """
+
+    user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="email_codes")
+    code_hash = models.CharField(max_length=256)
+    expires_at = models.DateTimeField()
+    attempts = models.PositiveSmallIntegerField(default=0)
+    max_attempts = models.PositiveSmallIntegerField(default=5)
+    created_at = models.DateTimeField(auto_now_add=True)
+    consumed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["user", "consumed_at"],
+                                name="accounts_em_user_id_otp_idx")]
+
+    def __str__(self) -> str:
+        return f"Email code for {self.user.email} ({self.created_at:%Y-%m-%d %H:%M})"
+
+
+class WholesaleRequest(User):
+    """Proxy for the Django-admin «Wholesale requests» queue.
+
+    Same table as User; the admin registration filters to pending
+    applications and exposes approve/reject actions that delegate
+    to apps.accounts.services.
+    """
+
+    class Meta:
+        proxy = True
+        verbose_name = "Wholesale request"
+        verbose_name_plural = "Wholesale requests"

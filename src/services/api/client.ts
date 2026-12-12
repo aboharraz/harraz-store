@@ -65,6 +65,40 @@ export function fieldErrors(err: unknown): Record<string, string> {
   return out;
 }
 
+/** Machine-readable error code from a backend error body, wherever the
+ *  backend nests it ({code}, {error:{code}}, {detail:{code}}…). Only a
+ *  short snake_case string is accepted; raw server text is never shown. */
+export function apiErrorCode(err: unknown): string | null {
+  if (!(err instanceof ApiError)) return null;
+  const seen = new Set<unknown>();
+  const walk = (v: unknown, depth: number): string | null => {
+    if (!v || typeof v !== "object" || depth > 4 || seen.has(v)) return null;
+    seen.add(v);
+    const rec = v as Record<string, unknown>;
+    for (const key of ["code", "error_code"]) {
+      const val = rec[key];
+      if (typeof val === "string" && /^[a-z][a-z0-9_]{2,60}$/.test(val)) return val;
+    }
+    for (const key of ["error", "detail", "details"]) {
+      const found = walk(rec[key], depth + 1);
+      if (found) return found;
+    }
+    return null;
+  };
+  return walk(err.body, 0);
+}
+
+/** HTTP status of an ApiError, or null for network/timeout failures. */
+export function httpStatus(err: unknown): number | null {
+  return err instanceof ApiError && err.code === "http" ? err.status : null;
+}
+
+/** Login rejected because the account exists but its email is not
+ *  verified yet (backend error code email_not_verified). */
+export function isEmailNotVerified(err: unknown): boolean {
+  return apiErrorCode(err) === "email_not_verified";
+}
+
 function csrfToken(): string {
   const m = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
   return m ? decodeURIComponent(m[1]) : "";

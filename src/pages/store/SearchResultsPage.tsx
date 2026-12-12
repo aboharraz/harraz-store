@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useLocale } from "../../context/LocaleContext.tsx";
 import { useCatalogState } from "../../context/CatalogContext.tsx";
-import { PRODUCTS, CATEGORIES } from "../../data/catalog.ts";
+import { PRODUCTS, visibleCategories } from "../../data/catalog.ts";
 import { searchProducts } from "../../domain/search/search.ts";
 import { ProductListing } from "../../components/commerce/ProductListing.tsx";
 import { Breadcrumb } from "../../components/ui/Breadcrumb.jsx";
@@ -21,7 +21,7 @@ export function SearchResultsPage() {
   const [draft, setDraft] = useState<{ q: string; value: string } | null>(null);
   const value = draft && draft.q === q ? draft.value : q;
   const setValue = (v: string) => setDraft({ q, value: v });
-  const results = searchProducts(PRODUCTS, CATEGORIES, q);
+  const results = searchProducts(PRODUCTS, visibleCategories(), q);
   return (
     <section className="container page-shell">
       <Breadcrumb ariaLabel={t("uikit.breadcrumb")} items={[{ label: t("nav.home"), to: "/" }, { label: t("pages.searchResults") }]} />

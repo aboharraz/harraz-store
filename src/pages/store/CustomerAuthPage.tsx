@@ -1,0 +1,193 @@
+import { useState } from "react";
+import type * as React from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { LogIn, User, UserPlus } from "lucide-react";
+import { useLocale } from "../../context/LocaleContext.tsx";
+import { useAuth } from "../../context/AuthContext.tsx";
+import { Input } from "../../components/ui/Input.tsx";
+import { Button } from "../../components/ui/Button.jsx";
+import { Breadcrumb } from "../../components/ui/Breadcrumb.jsx";
+import { EmailCodeStep } from "./EmailCodeStep.tsx";
+import { AuthHelp } from "./AuthHelp.tsx";
+import {
+  errorMessageKey, fieldErrors, httpStatus, isEmailNotVerified,
+} from "../../services/api/client.ts";
+import { isVerificationRequired } from "../../services/api/authApi.ts";
+import { normalizeEgyptianPhone } from "../../utils/phone.ts";
+import { validateCustomerNextPath } from "../../routes/authRedirect.ts";
+import "./AccountPage.css";
+
+// Customer (retail) login + registration (2026-12-12).
+// POST /auth/login/ and POST /auth/register/ via AuthContext; the
+// backend owns the HttpOnly session cookie. When email OTP is on,
+// register answers {verification_required:true,email} (no session) and
+// login of an unverified account fails with email_not_verified — both
+// land on the shared 6-digit code step. Login help is honest: register
+// link + WhatsApp password reset until store email is activated.
+// Wholesale accounts keep their separate /wholesale/login|register
+// pages — linked from here, never merged.
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function CustomerAuthForm({ mode }: { mode: "login" | "register" }) {
+  const { t } = useLocale();
+  const { login, register, user } = useAuth();
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const next = validateCustomerNextPath(params.get("next"));
+  const nextQuery = next !== "/account" ? `?next=${encodeURIComponent(next)}` : "";
+  const [form, setForm] = useState({ name: "", email: "", phone: "", password: "" });
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [formError, setFormError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  // Email awaiting its verification code (register OTP or login
+  // email_not_verified); initialCooldown 60 when a code was just sent.
+  const [verify, setVerify] = useState<{ email: string; cooldown: number } | null>(null);
+  const isRegister = mode === "register";
+  const set = (k: string) => (e: { target: { value: string } }) =>
+    setForm((f) => ({ ...f, [k]: e.target.value }));
+
+  const submit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const errs: Record<string, string> = {};
+    if (isRegister && !form.name.trim()) errs.name = t("shop.required");
+    if (!form.email.trim()) errs.email = t("shop.required");
+    else if (!EMAIL_RE.test(form.email.trim())) errs.email = t("auth.emailInvalid");
+    if (isRegister && !normalizeEgyptianPhone(form.phone)) errs.phone = t("shop.phoneError");
+    if (!form.password) errs.password = t("shop.required");
+    setErrors(errs);
+    setFormError(null);
+    if (Object.keys(errs).length > 0) return;
+    setBusy(true);
+    try {
+      if (isRegister) {
+        const parts = form.name.trim().split(/\s+/);
+        const result = await register({
+          email: form.email.trim(),
+          password: form.password,
+          first_name: parts[0],
+          last_name: parts.slice(1).join(" "),
+          phone: normalizeEgyptianPhone(form.phone) ?? form.phone.trim(),
+        });
+        if (isVerificationRequired(result)) {
+          setVerify({ email: result.email || form.email.trim(), cooldown: 60 });
+          return;
+        }
+      } else {
+        await login(form.email.trim(), form.password);
+      }
+      navigate(next, { replace: true });
+    } catch (err) {
+      if (!isRegister && isEmailNotVerified(err)) {
+        setFormError(t("auth.emailNotVerified"));
+        setVerify({ email: form.email.trim(), cooldown: 0 });
+        return;
+      }
+      // Server field errors are mapped to localized copy — raw server
+      // text is never shown to customers.
+      const fields = fieldErrors(err);
+      const mapped: Record<string, string> = {};
+      if (fields.first_name || fields.last_name) mapped.name = t("auth.fieldInvalid");
+      if (fields.email) mapped.email = t("auth.fieldInvalid");
+      if (fields.phone) mapped.phone = t("shop.phoneError");
+      if (fields.password) mapped.password = t("auth.fieldInvalid");
+      setErrors(mapped);
+      const status = httpStatus(err);
+      if (!isRegister && status !== null && status >= 400 && status < 500 && status !== 429) {
+        // Generic credential error: never reveal whether the email or
+        // the password was the wrong part.
+        setFormError(t("auth.loginError"));
+      } else {
+        setFormError(t(errorMessageKey(err)) === t("shop.orderErrorGeneric")
+          ? t(isRegister ? "auth.registerError" : "auth.loginError")
+          : t(errorMessageKey(err)));
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="container page-shell">
+      <Breadcrumb ariaLabel={t("uikit.breadcrumb")} items={[
+        { label: t("nav.home"), to: "/" },
+        { label: t("nav.account"), to: "/account" },
+        { label: isRegister ? t("auth.registerTitle") : t("auth.loginTitle") },
+      ]} />
+      <div className="auth-card">
+        <p className="auth-icon" aria-hidden="true"><User size={24} /></p>
+        <h1>{isRegister ? t("auth.registerTitle") : t("auth.loginTitle")}</h1>
+        <p className="text-muted">{isRegister ? t("auth.registerBody") : t("auth.loginBody")}</p>
+        {user && !verify ? (
+          <>
+            <p role="status">{t("auth.signedInAs")} <span className="ltr-isolate">{user.email}</span></p>
+            <p className="auth-actions">
+              <Link to="/account" className="btn btn-primary btn-lg">{t("auth.goAccount")}</Link>
+            </p>
+          </>
+        ) : verify ? (
+          <>
+            {formError && <p role="alert" className="auth-error">{formError}</p>}
+            <EmailCodeStep
+              email={verify.email}
+              initialCooldown={verify.cooldown}
+              onVerified={() => navigate(next, { replace: true })}
+              onBack={() => { setVerify(null); setFormError(null); }}
+            />
+          </>
+        ) : (
+          <>
+            <form onSubmit={submit} noValidate className="auth-form">
+              {isRegister && (
+                <Input id="auth-name" label={t("auth.name")} required
+                  autoComplete="name" value={form.name}
+                  onChange={set("name")} error={errors.name} />
+              )}
+              <Input id="auth-email" label={t("auth.email")} required
+                type="email" autoComplete="email" dir="ltr"
+                value={form.email} onChange={set("email")} error={errors.email} />
+              {isRegister && (
+                <Input id="auth-phone" label={t("auth.phone")} required
+                  inputMode="tel" autoComplete="tel" dir="ltr"
+                  placeholder="01xxxxxxxxx" value={form.phone}
+                  onChange={set("phone")} error={errors.phone} />
+              )}
+              <Input id="auth-password" label={t("auth.password")} required
+                type="password" dir="ltr"
+                autoComplete={isRegister ? "new-password" : "current-password"}
+                value={form.password} onChange={set("password")}
+                error={errors.password} />
+              {formError && <p role="alert" className="auth-error">{formError}</p>}
+              <Button type="submit" size="lg" loading={busy}>
+                {isRegister ? <UserPlus size={16} aria-hidden="true" /> : <LogIn size={16} aria-hidden="true" />}
+                {isRegister ? t("auth.register") : t("auth.login")}
+              </Button>
+            </form>
+            {!isRegister && (
+              <AuthHelp registerTo={`/register${nextQuery}`}
+                registerLabel={t("auth.registerShort")} email={form.email} />
+            )}
+          </>
+        )}
+        {isRegister && !verify && (
+          <p className="text-muted auth-switch">
+            {t("auth.haveAccount")}{" "}
+            <Link to={`/login${nextQuery}`}>{t("auth.loginTitle")}</Link>
+          </p>
+        )}
+        <p className="auth-wholesale">
+          <Link to={isRegister ? "/wholesale/register" : "/wholesale/login"}>
+            {isRegister ? t("auth.wholesaleRegister") : t("auth.wholesaleLogin")}
+          </Link>
+        </p>
+      </div>
+    </section>
+  );
+}
+
+export function CustomerLoginPage() {
+  return <CustomerAuthForm mode="login" />;
+}
+
+export function CustomerRegisterPage() {
+  return <CustomerAuthForm mode="register" />;
+}

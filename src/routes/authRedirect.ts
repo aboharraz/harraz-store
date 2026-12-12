@@ -99,3 +99,43 @@ export function nextPathFromState(state: unknown): string {
   }
   return ADMIN_HOME;
 }
+
+export const ACCOUNT_HOME = "/account";
+
+/**
+ * Validate a customer post-login/register return path (?next=).
+ * Open-redirect safe: only same-origin relative paths are accepted —
+ * must start with a single "/", no backslashes, no whitespace/control
+ * characters, no encoded separators or dot-segments, and never bounce
+ * back to /login or /register (redirect loop). Anything else falls
+ * back to /account.
+ */
+export function validateCustomerNextPath(candidate: unknown): string {
+  if (typeof candidate !== "string") return ACCOUNT_HOME;
+  const raw = candidate.trim();
+  if (!raw || !raw.startsWith("/") || raw.startsWith("//")) return ACCOUNT_HOME;
+  if (/[\s\\]/.test(raw)
+      || [...raw].some((c) => { const n = c.charCodeAt(0); return n < 32 || n === 127; })) {
+    return ACCOUNT_HOME;
+  }
+  let url: URL;
+  try {
+    url = new URL(raw, "http://local.invalid");
+  } catch {
+    return ACCOUNT_HOME;
+  }
+  if (url.origin !== "http://local.invalid") return ACCOUNT_HOME;
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(url.pathname);
+  } catch {
+    return ACCOUNT_HOME;
+  }
+  if (decoded.includes("\\") || decoded.includes("//")) return ACCOUNT_HOME;
+  if (decoded.split("/").some((s) => s === "." || s === "..")) return ACCOUNT_HOME;
+  if (decoded === "/login" || decoded.startsWith("/login/")
+      || decoded === "/register" || decoded.startsWith("/register/")) {
+    return ACCOUNT_HOME;
+  }
+  return `${url.pathname}${url.search}${url.hash}`;
+}

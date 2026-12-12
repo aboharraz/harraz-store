@@ -22,7 +22,8 @@ def make_user(db):
         )
         if role != Role.CUSTOMER or wholesale:
             User.objects.filter(pk=user.pk).update(
-                role=role, is_wholesale_approved=wholesale
+                role=role, is_wholesale_approved=wholesale,
+                wholesale_status="approved" if wholesale else "none",
             )
             user.refresh_from_db()
         return user

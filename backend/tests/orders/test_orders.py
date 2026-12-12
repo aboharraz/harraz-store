@@ -210,3 +210,22 @@ def test_pickup_checkout_has_no_shipping_fee(api_client, customer,
     resp = _checkout(api_client, None, key="pickup-1", method="PICKUP")
     assert resp.status_code == 201
     assert Decimal(resp.data["shipping_fee"]) == Decimal("0")
+
+
+def test_checkout_address_without_city_snapshot(api_client, customer,
+                                                stocked_product, governorate,
+                                                shipping_rate):
+    """City-less address checks out; order snapshot city_name is ''."""
+    from apps.customers.models import Address
+
+    addr = Address.objects.create(
+        user=customer, recipient_name="No City", phone="01012345678",
+        governorate=governorate, city=None, street="Main Street 1")
+    api_client.force_authenticate(customer)
+    assert _add(api_client, stocked_product, qty=1).status_code == 201
+    resp = _checkout(api_client, addr, key="no-city-1")
+    assert resp.status_code == 201, resp.data
+    assert resp.data["city_name"] == ""
+    assert resp.data["governorate_name"] == "Dakahlia"
+    order = Order.objects.get(number=resp.data["number"])
+    assert order.city_name == ""

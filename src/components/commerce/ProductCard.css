@@ -16,7 +16,7 @@
   background: radial-gradient(240px 170px at 50% 42%, var(--color-glow), transparent 70%), linear-gradient(150deg, var(--color-navy-raised), var(--color-navy-deep)); }
 .product-card-media { display: grid; place-items: center; aspect-ratio: 4 / 3; overflow: hidden; border-radius: var(--radius-md); }
 .product-card-media img { width: 100%; height: 100%; object-fit: cover; }
-.product-card-iconwrap { display: grid; place-items: center; width: 112px; height: 112px; border-radius: 50%;
+.product-card-iconwrap { display: grid; place-items: center; width: 88px; height: 88px; border-radius: 50%;
   background: var(--color-blue-soft); border: 1px solid var(--color-ribbon-ring); color: var(--color-ribbon-icon); box-shadow: 0 0 34px var(--color-glow); }
 .product-card.is-out .product-card-iconwrap { opacity: 0.45; }
 .product-card-badges { position: absolute; inset-block-start: var(--space-3); inset-inline-start: var(--space-3); display: flex; gap: var(--space-2); }
@@ -48,10 +48,6 @@
 .product-card-actions { display: flex; gap: var(--space-2); margin-top: auto; padding-top: var(--space-2); }
 .product-card-add { flex: 1; min-width: 0; min-height: 48px; font-size: var(--text-small); padding-inline: var(--space-3); }
 .product-card-add:disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; }
-.product-card-compare { width: 48px; min-height: 48px; flex: none; display: grid; place-items: center;
-  border-radius: var(--radius-pill); border: 1px solid var(--color-border); background: var(--color-navy-deep); color: var(--color-text-muted); }
-.product-card-compare:hover { color: var(--color-text); border-color: var(--color-blue-bright); }
-.product-card-compare.is-active { color: var(--color-blue-bright); border-color: var(--color-blue-bright); background: var(--color-primary-soft); }
 @media (max-width: 1100px) {
   .product-card-add { white-space: nowrap; font-size: 0.85rem; }
   .product-card-add svg { display: none; }
@@ -59,17 +55,41 @@
 @media (max-width: 480px) {
   .product-card-body { padding: var(--space-3); }
   .product-card-actions { gap: 6px; }
-  .product-card-compare { width: 44px; }
-  .product-card-add { font-size: 0.78rem; padding-inline: 4px; white-space: nowrap; }
+    .product-card-add { font-size: 0.78rem; padding-inline: 4px; white-space: nowrap; }
   .product-card-add svg { display: none; }
-  .product-card-iconwrap { width: 88px; height: 88px; }
+  .product-card-iconwrap { width: 72px; height: 72px; }
   .product-card-price strong { font-size: 1.12rem; }
 }
 
 /* Floating cyan + quick-add overlapping the media corner (After reference) */
 .product-card-quickadd { position: absolute; inset-block-end: -18px; inset-inline-end: var(--space-3);
-  width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center;
+  width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center;
   background: var(--color-primary-cta); color: var(--color-on-cta);
   border: 3px solid var(--color-surface); box-shadow: var(--shadow-raised), var(--shadow-glow); z-index: 2; }
 .product-card-quickadd:hover:not(:disabled) { background: var(--color-primary-hover); }
 .product-card-quickadd:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* Centered card text + safe padding (Ahmed 2026-12-12): brand, name,
+   price, discount badge, wholesale strip and stock all centered;
+   no word touches the card edge. */
+.product-card-body { align-items: center; text-align: center;
+  padding: var(--space-5) var(--pad-card-inline) var(--space-4); }
+.product-card-brand, .product-card-name { text-align: center; max-width: 100%;
+  padding-inline: var(--space-1); overflow-wrap: break-word; }
+.product-card-price { justify-content: center; text-align: center; }
+.product-card-off, .product-card-new { text-align: center; padding-inline: 12px; }
+.product-card-wholesale { justify-content: center; text-align: center; width: 100%;
+  padding: 8px 12px; }
+.product-card-stock { justify-content: center; text-align: center; }
+.product-card-actions { width: 100%; justify-content: center; }
+.product-card-add { text-align: center; justify-content: center; white-space: normal;
+  padding-inline: 14px; line-height: 1.35; }
+@media (max-width: 480px) {
+  .product-card-body { padding: var(--space-4) 14px var(--space-3); }
+  .product-card-add { font-size: 0.82rem; padding-inline: 12px; white-space: normal; }
+}
+
+/* 320/390: add-to-cart label wraps centered, never clipped. */
+@media (max-width: 480px) {
+  .product-card-add { white-space: normal; line-height: 1.3; min-height: 48px; }
+}

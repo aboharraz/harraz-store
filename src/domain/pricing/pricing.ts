@@ -86,3 +86,40 @@ export function cartTotals(lines: { slug: string; product: Product; qty: number;
   });
   return { lines: priced, subtotalMinor: subtotal, compareTotalMinor: compareTotal, savingsMinor: Math.max(0, compareTotal - subtotal), hasProblems: priced.some((l) => !l.ok) };
 }
+
+/** Current Offers (Ahmed 2026-12-12): the single HIGHEST-discount
+ *  offer from EACH category — one top offer per non-empty category,
+ *  grouped/labelled by category — instead of a flat top-N overall
+ *  (which let one big category crowd out every other type). Only
+ *  real discounts (discountPercent > 0) qualify; categories with no
+ *  discounted product produce no group. Groups are ordered by that
+ *  offer's discount desc (tie: higher price, then slug — stable). */
+export interface CategoryTopOffer {
+  categorySlug: string;
+  product: Product;
+  discountPercent: number;
+}
+export function topOfferPerCategory(
+  products: Product[],
+  categorySlugs?: Iterable<string>,
+): CategoryTopOffer[] {
+  const allowed = categorySlugs ? new Set(categorySlugs) : null;
+  const best = new Map<string, CategoryTopOffer>();
+  for (const product of products) {
+    if (allowed && !allowed.has(product.category)) continue;
+    const pct = discountPercent(product);
+    if (pct <= 0) continue;
+    const current = best.get(product.category);
+    if (!current
+        || pct > current.discountPercent
+        || (pct === current.discountPercent && product.priceMinor > current.product.priceMinor)
+        || (pct === current.discountPercent && product.priceMinor === current.product.priceMinor
+            && product.slug < current.product.slug)) {
+      best.set(product.category, { categorySlug: product.category, product, discountPercent: pct });
+    }
+  }
+  return [...best.values()].sort((a, b) =>
+    b.discountPercent - a.discountPercent
+    || b.product.priceMinor - a.product.priceMinor
+    || a.categorySlug.localeCompare(b.categorySlug));
+}

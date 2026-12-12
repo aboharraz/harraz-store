@@ -185,3 +185,57 @@ test("very long messages are compacted and notes truncated — items/totals neve
   assert.ok(msg.includes(`Total: ${formatEGP(r.order.totalMinor, "en")}`));
   assert.ok(msg.includes("GAN-CHARGER-25W"));
 });
+
+test("WhatsApp message carries cart + governorate/address and NO city (2026-12-12)", async () => {
+  const { storeOrderFromApi, createAddress } = await import("../src/services/api/ordersApi.ts");
+  const p = getProduct("gan-charger-25w");
+  const cust = { name: "Guest Buyer", phone: "01012345678", governorate: "الدقهلية", address: "شارع الجمهورية، عمارة 5، الدور الثاني", notes: "" };
+  const r = buildOrder({ lines: [{ slug: p.slug, qty: 3, mode: "retail" }], customer: cust, method: "whatsapp", random: rng });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  for (const loc of ["ar", "en"]) {
+    const msg = buildWhatsAppMessage(r.order, loc);
+    assert.ok(msg.includes(p.name[loc]), `${loc} product name`);
+    assert.ok(msg.includes(p.slug.toUpperCase()), `${loc} SKU`);
+    assert.ok(msg.includes(loc === "ar" ? "الكمية: 3" : "Quantity: 3"), `${loc} qty`);
+    assert.ok(msg.includes(formatEGP(p.priceMinor, loc)), `${loc} unit price`);
+    assert.ok(msg.includes(formatEGP(p.priceMinor * 3, loc)), `${loc} item total`);
+    assert.ok(msg.includes(formatEGP(r.order.totalMinor, loc)), `${loc} total`);
+    assert.ok(msg.includes(formatEGP(r.order.depositMinor, loc)), `${loc} deposit`);
+    assert.ok(msg.includes("الدقهلية"), `${loc} governorate`);
+    assert.ok(msg.includes(cust.address), `${loc} detailed address`);
+    assert.ok(!/city|المدينة|المركز/i.test(msg), `${loc} must not mention a city`);
+  }
+  // Server order without a city: address is the street only.
+  const apiOrder = {
+    id: 7, number: "HS-TEST-1", status: "PLACED", stock_state: "NONE", is_wholesale: false,
+    items: [{ id: 1, product: 1, variant: null, sku_snapshot: "HZ-0001", name_snapshot: "Charger", quantity: 2, unit_price: "100.00", line_total: "200.00" }],
+    delivery_method: "DELIVERY", recipient_name: "Guest Buyer", phone: "01012345678",
+    governorate_name: "الدقهلية", street: cust.address,
+    subtotal: "200.00", shipping_fee: "50.00", total: "250.00", customer_notes: "",
+    created_at: "2026-12-12T00:00:00Z", deposit_amount: "125.00", remaining_amount: "125.00",
+  };
+  const fromApi = storeOrderFromApi(apiOrder, "whatsapp");
+  assert.equal(fromApi.customer.governorate, "الدقهلية");
+  assert.equal(fromApi.customer.address, cust.address); // street only, no city prefix
+  const apiMsg = buildWhatsAppMessage(fromApi, "ar");
+  assert.ok(apiMsg.includes("HZ-0001") && apiMsg.includes("Charger"));
+  assert.ok(!/city|المدينة/i.test(apiMsg));
+  // createAddress omits `city` from the payload entirely.
+  const calls = [];
+  globalThis.window = globalThis;
+  globalThis.document = { cookie: "csrftoken=test-csrf-value" };
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url, init });
+    return { ok: true, status: 201, headers: { get: () => null }, text: async () => JSON.stringify({ id: 9 }) };
+  };
+  try {
+    await createAddress({ recipientName: "Guest Buyer", phone: "01012345678", governorateId: 4, street: cust.address });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  const body = JSON.parse(calls[0].init.body);
+  assert.equal("city" in body, false);
+  assert.equal(body.governorate, 4);
+  assert.equal(body.street, cust.address);
+});

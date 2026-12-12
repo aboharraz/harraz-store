@@ -1,7 +1,6 @@
 .site-footer { background: var(--color-ink-black); color: var(--color-on-ink); border-top: 3px solid var(--color-burnt); margin-top: var(--space-16); }
-.footer-grid { display: grid; grid-template-columns: 1fr; gap: var(--space-8); padding-block: var(--space-10); }
-@media (min-width: 768px) { .footer-grid { grid-template-columns: 2fr 1fr 1fr 1fr; } }
-@media (min-width: 1100px) { .footer-grid { grid-template-columns: 1.6fr 1fr 1fr 1fr 1.4fr; } }
+.footer-grid { display: grid; grid-template-columns: 1fr; gap: var(--space-6); padding-block: var(--space-8); }
+@media (min-width: 768px) { .footer-grid { grid-template-columns: 1.5fr 1fr 1fr 1fr; } }
 .site-footer nav { display: flex; flex-direction: column; gap: var(--space-2); font-size: var(--text-small); }
 .site-footer h3 { margin-bottom: var(--space-2); }
 .demo-notice { margin-top: var(--space-3); font-size: var(--text-small); color: var(--color-on-ink-muted); }
@@ -14,3 +13,18 @@
 .site-footer .brand-word em { color: var(--color-burnt); }
 
 .site-footer .text-muted { color: var(--color-on-ink-muted); }
+
+/* Footer text centered with safe margins (2026-12-12). */
+.site-footer { text-align: center; }
+.footer-grid > div, .site-footer nav { align-items: center; text-align: center; }
+.footer-logo { display: flex; justify-content: center; }
+.site-footer nav a, .site-footer nav span { text-align: center; padding-inline: var(--space-2); overflow-wrap: anywhere; }
+.footer-base { text-align: center; padding-inline: var(--pad-safe-inline); }
+
+.site-footer nav { gap: var(--space-1); }
+.site-footer nav a { padding-block: 5px; line-height: 1.45; }
+.footer-grid > div p { text-align: center; padding-inline: var(--space-2); }
+
+/* Footer links are real tap targets (>=40px), centered. */
+.site-footer nav a { min-height: 40px; display: inline-flex; align-items: center; justify-content: center; }
+.footer-logo .logo-mark { width: 36px; height: 36px; }

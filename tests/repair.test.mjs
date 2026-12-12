@@ -17,7 +17,7 @@ setCatalogData(DEMO_PRODUCTS, DEMO_CATEGORIES, "demo");
 const identity = (over = {}) => ({
   lines: [{ slug: "gan-charger-25w", qty: 2, mode: "retail" }],
   method: "whatsapp", name: "Test", phone: "01012345678",
-  governorate: "Cairo", city: "Nasr City", address: "1 Street", notes: "",
+  governorate: "Cairo", address: "1 Street", notes: "",
   ...over,
 });
 let n = 0;
@@ -30,7 +30,7 @@ test("attempt: retry of same attempt reuses key; any identity change mints new",
   assert.equal(retry.reused, true);
   assert.equal(retry.record.key, a.record.key);
   for (const change of [
-    { method: "cod" }, { address: "2 Street" }, { city: "Maadi" },
+    { method: "cod" }, { address: "2 Street" },
     { governorate: "Giza" }, { notes: "call first" }, { phone: "01112345678" },
     { lines: [{ slug: "gan-charger-25w", qty: 3, mode: "retail" }] },
   ]) {

@@ -27,14 +27,15 @@
   max-width: 1280px; margin-inline: auto;
   min-height: calc(100svh - 196px);
   display: flex; flex-direction: column; align-items: center;
-  padding: clamp(20px, 4vh, 44px) 16px calc(var(--frosted-nav-height, 64px) + 28px);
+  padding: clamp(20px, 4vh, 44px) var(--pad-safe-inline) calc(var(--frosted-nav-height, 64px) + 28px);
   text-align: center;
 }
 @media (min-width: 1024px) {
   .hero-inner { min-height: calc(100svh - 150px); padding-bottom: 36px; }
 }
 .hero-caption {
-  margin: 0; font-size: 11px; font-weight: 600;
+  margin: 0; padding-inline: var(--space-3); text-align: center;
+  font-size: 11px; font-weight: 600;
   letter-spacing: 0.05em; text-transform: uppercase; color: #A8B0BA;
 }
 .hero-title {
@@ -45,12 +46,13 @@
 }
 .hero-title span { color: #C7CDD6; }
 .hero-desc {
-  margin: 12px auto 0; max-width: 34em;
+  margin: 12px auto 0; max-width: 34em; padding-inline: var(--space-3);
+  text-align: center; text-wrap: balance;
   font-size: clamp(14px, 2.6vw, 17px); line-height: 1.6; color: #A8B0BA;
 }
 .hero-stage {
   position: relative; flex: 1 1 auto; width: 100%;
-  min-height: 340px; margin-top: 8px;
+  min-height: 380px; margin-top: 8px;
 }
 .hero-orbit {
   position: absolute; left: 50%; top: 50%;
@@ -61,7 +63,7 @@
 }
 .hero-core {
   position: absolute; left: 50%; top: 50%; z-index: 5;
-  width: clamp(64px, 14vw, 104px); height: clamp(64px, 14vw, 104px);
+  width: clamp(52px, 11vw, 80px); height: clamp(52px, 11vw, 80px);
   transform: translate(-50%, -50%);
   display: grid; place-items: center;
   background: #2A2F36; border: 1px solid rgba(199, 205, 214, 0.45);
@@ -74,9 +76,10 @@
 .hero-core-diag { fill: #C7CDD6; }
 .hero-card {
   position: absolute; left: 50%; top: 50%; z-index: 10;
-  width: clamp(132px, 34vw, 200px); min-height: clamp(104px, 26vw, 142px);
+  width: clamp(118px, 30vw, 184px); min-height: clamp(104px, 24vw, 138px);
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 5px; padding: 12px 12px; border-radius: 18px; overflow: hidden;
+  gap: 5px; padding: 14px 14px; border-radius: 18px; overflow: hidden;
+  text-align: center;
   box-sizing: border-box;
   background: linear-gradient(150deg, #343B44, #2A2F36 58%, #22262D);
   border: 1px solid rgba(245, 247, 250, 0.14);
@@ -92,7 +95,7 @@
 }
 .hero-card-icon {
   display: grid; place-items: center; flex: none;
-  width: clamp(44px, 11vw, 62px); height: clamp(44px, 11vw, 62px);
+  width: clamp(38px, 9vw, var(--icon-circle-lg)); height: clamp(38px, 9vw, var(--icon-circle-lg));
   border-radius: 50%; color: var(--cat-color, #C7CDD6);
   background: color-mix(in srgb, var(--cat-color, #C7CDD6) 13%, transparent);
   border: 1.5px solid color-mix(in srgb, var(--cat-color, #C7CDD6) 55%, transparent);
@@ -101,7 +104,7 @@
   /* Labels must ALWAYS fit inside the card (Ahmed screenshot 2026-12-12:
      nowrap pushed long Arabic names outside the box). Wrap at word
      boundaries, balanced lines, never clipped. */
-  max-width: 100%; font-size: clamp(13px, 3.6vw, 18px); font-weight: 700;
+  max-width: 100%; padding-inline: 2px; font-size: clamp(12.5px, 3.4vw, 17px); font-weight: 700;
   line-height: 1.35; text-align: center; white-space: normal;
   text-wrap: balance; overflow-wrap: break-word; hyphens: none;
 }
@@ -112,17 +115,40 @@
   display: flex; gap: 12px; flex-wrap: wrap; justify-content: center;
   width: 100%; max-width: 560px;
 }
-.hero-cta { flex: 1 1 200px; min-height: 56px; border-radius: 999px; font-weight: 700; }
+.hero-cta { flex: 1 1 200px; min-height: 56px; border-radius: 999px; font-weight: 700;
+  text-align: center; padding-inline: 22px; }
 .hero-actions .btn-primary { background: var(--color-cta); color: var(--color-on-cta); border-color: var(--color-cta-border); }
 .hero-actions .btn-secondary {
   background: #2A2F36; color: #F5F7FA; border: 1px solid rgba(245, 247, 250, 0.22);
 }
-/* Reduced motion: calm static spread, still complete and clickable. */
-.hero-stage.is-static .hero-card { transition: none; }
-@media (max-width: 420px) {
-  .hero-stage { min-height: 340px; }
-  .hero-card { width: clamp(124px, 38vw, 152px); min-height: 108px; padding: 10px; }
-  .hero-card-name { font-size: clamp(12.5px, 3.9vw, 15px); }
-  .hero-card-icon { width: 44px; height: 44px; }
-  .hero-card-icon svg { width: 26px; height: 26px; }
+/* Reduced motion: calm static GRID — every label fully visible and
+   centered, nothing overlapping or clipped, still clickable. */
+.hero-stage.is-static {
+  display: flex; flex-wrap: wrap; gap: 12px; align-content: center;
+  justify-content: center; padding: 18px 6px; min-height: 0;
 }
+.hero-stage.is-static .hero-card {
+  position: static; transform: none !important; transition: none;
+}
+.hero-stage.is-static .hero-orbit, .hero-stage.is-static .hero-core { display: none; }
+/* Mobile orbit (Ahmed 2026-12-12: labels were cut/hidden at the edges
+   on 320/390): smaller cards, taller stage, safe inner padding — the
+   JS radius is derived from the real card size so the whole card and
+   its centered label stay inside the stage at every angle. */
+@media (max-width: 640px) {
+  .hero-inner { padding-inline: 14px; }
+  .hero-stage { min-height: 424px; }
+  .hero-card { width: clamp(88px, 25vw, 104px); min-height: 98px; padding: 11px 9px; gap: 4px; }
+  .hero-card-name { font-size: clamp(12px, 3.5vw, 14px); line-height: 1.4; }
+  .hero-card-icon { width: 36px; height: 36px; }
+  .hero-card-icon svg { width: 20px; height: 20px; }
+  .hero-card-num { top: 7px; inset-inline-end: 10px; }
+  .hero-orbit { width: min(88vw, 1120px); height: min(72%, 400px); }
+}
+@media (max-width: 340px) {
+  .hero-card { width: 88px; min-height: 96px; padding: 10px 8px; }
+  .hero-card-name { font-size: 12px; }
+}
+
+.hero-card-icon svg { width: var(--icon-hero); height: var(--icon-hero); }
+@media (max-width: 640px) { .hero-card-icon svg { width: 20px; height: 20px; } }

@@ -1,0 +1,54 @@
+/* Shared auth steps (2026-12-12): email-code verification, login help,
+   wholesale apply/status. Centered text with safe padding everywhere —
+   no word touches a card/container edge. Silver accent, dark-brown CTA
+   via btn-primary token. */
+.otp-step, .auth-help, .ws-apply {
+  display: flex; flex-direction: column; gap: var(--space-4, 16px);
+  margin-top: var(--space-5, 20px); text-align: center;
+}
+.otp-step p, .auth-help p, .ws-apply p { margin: 0; text-align: center; overflow-wrap: anywhere; }
+.otp-step .btn, .ws-apply .btn { width: 100%; justify-content: center; text-align: center; }
+.otp-email { font-weight: 700; }
+.otp-input {
+  text-align: center !important; direction: ltr;
+  font-size: 1.6rem; font-weight: 800; letter-spacing: 0.45em;
+  text-indent: 0.45em; /* optically re-center the tracked digits */
+  min-height: 60px;
+}
+.otp-error { color: var(--color-error); text-align: center; }
+.otp-notice { color: var(--color-primary); text-align: center; }
+.otp-resend { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; text-align: center; }
+.otp-resend button {
+  background: none; border: none; padding: 6px 10px; cursor: pointer;
+  color: var(--color-primary); font-weight: 700; font: inherit;
+  text-align: center; min-height: var(--touch-min, 44px);
+}
+.otp-resend button:disabled { color: var(--color-text-muted); cursor: not-allowed; }
+.auth-help-links {
+  display: flex; flex-wrap: wrap; gap: 8px 20px;
+  justify-content: center; text-align: center;
+}
+.auth-help-links a, .auth-help-links button {
+  color: var(--color-primary); font-weight: 700; text-align: center;
+  background: none; border: none; padding: 6px 4px; cursor: pointer;
+  font: inherit; min-height: var(--touch-min, 44px);
+  display: inline-flex; align-items: center;
+}
+.auth-help-panel {
+  border: 1px solid var(--color-border); border-radius: var(--radius-md, 12px);
+  background: var(--color-surface-2); text-align: center;
+  padding: clamp(16px, 4vw, 24px);
+  display: flex; flex-direction: column; gap: var(--space-3, 12px);
+  align-items: center;
+}
+.auth-help-panel .btn { justify-content: center; text-align: center; }
+.ws-status {
+  border: 1px solid var(--color-primary); border-radius: var(--radius-md, 12px);
+  background: var(--color-surface-2); text-align: center;
+  padding: clamp(16px, 4vw, 24px);
+  display: flex; flex-direction: column; gap: var(--space-2, 8px); align-items: center;
+}
+.ws-status strong { text-align: center; }
+.ws-status-rejected { border-color: var(--color-error); }
+.ws-apply-form { display: flex; flex-direction: column; gap: var(--space-4, 16px); width: 100%; }
+.ws-apply-error { color: var(--color-error); text-align: center; }

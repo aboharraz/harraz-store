@@ -2,17 +2,19 @@
 
 Retail price: variant price override, else product base price.
 Wholesale price applies when ALL of these hold:
-  - the buyer is an authenticated WHOLESALE account
-    (role=WHOLESALE_CUSTOMER and is_wholesale_approved),
+  - the buyer is an APPROVED wholesale account
+    (wholesale_status=approved and is_wholesale_approved),
   - the aggregated quantity of that product meets the product
     minimum wholesale quantity (MOQ, 30 for the current intake),
   - a wholesale price exists (variant first, else product).
 
-OWNER RULE (Ahmed, 2026-12-12 01:42 EET, superseding the 2026-12-07
-22:20 quantity-alone rule): wholesale prices are never public.
-Quantity alone no longer unlocks wholesale pricing for guests or
-retail accounts; a dedicated wholesale login (open registration, no
-admin approval) is required. The quantity judged against the
+OWNER RULE (Ahmed, 2026-12-12 08:20 EET, superseding open
+registration): wholesale prices are never public and registration/
+application is PENDING until owner/admin approval. Only an APPROVED
+wholesale account (wholesale_status=approved AND
+is_wholesale_approved, regardless of role — an approved OWNER
+applicant included) gets wholesale pricing; pending/rejected/retail/
+guest accounts are priced retail at any quantity. The quantity judged against the
 threshold is the TOTAL quantity of that product across the cart (all
 of its variants aggregated — see product_quantities); quantities of
 different products never combine. Clients never submit prices; every
@@ -39,12 +41,13 @@ def product_quantities(items) -> dict[int, int]:
 
 
 def is_wholesale_user(user) -> bool:
-    """True only for an authenticated wholesale account."""
+    """True only for an APPROVED wholesale account (status + flag,
+    role-independent). Pending applicants resolve to retail."""
     return bool(
         user
         and getattr(user, "is_authenticated", False)
         and getattr(user, "is_active", True)
-        and user.role == "WHOLESALE_CUSTOMER"
+        and getattr(user, "wholesale_status", "none") == "approved"
         and user.is_wholesale_approved
     )
 

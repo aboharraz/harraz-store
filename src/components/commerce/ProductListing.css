@@ -26,3 +26,10 @@
 .chip-select select option { background: var(--color-navy-raised); color: var(--color-text); }
 .chip-panel { display: flex; gap: var(--space-3); align-items: center; flex-wrap: wrap; background: var(--color-surface); border: 1px solid var(--color-border-soft); border-radius: var(--radius-md); padding: var(--space-3) var(--space-4); }
 .listing-meta { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+
+.chip { justify-content: center; text-align: center; padding-inline: 18px; }
+.chip-row { padding-inline: 2px; scroll-padding-inline: 12px; }
+.chip-panel, .listing-meta { justify-content: center; text-align: center; }
+.listing-sidebar summary { justify-content: center; text-align: center; }
+.listing-sidebar .side-clear { align-self: center; }
+.side-select { padding-inline: var(--space-3); }

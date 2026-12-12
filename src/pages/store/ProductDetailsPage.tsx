@@ -65,7 +65,7 @@ export function ProductDetailsPage() {
         <div className="product-gallery-card">
           {product.images.every((src) => src.includes("demo-images")) ? (
             <div className="product-gallery-icon" role="img" aria-label={product.name[loc(locale)]}>
-              {(() => { const Icon = CATEGORY_ICONS[product.category]; return Icon ? <span className="product-gallery-iconwrap"><Icon size={120} strokeWidth={1.2} aria-hidden="true" /></span> : null; })()}
+              {(() => { const Icon = CATEGORY_ICONS[product.category]; return Icon ? <span className="product-gallery-iconwrap"><Icon size={84} strokeWidth={1.2} aria-hidden="true" /></span> : null; })()}
               <span className="gallery-dots" aria-hidden="true"><i className="active" /><i /><i /></span>
             </div>
           ) : (
@@ -73,11 +73,11 @@ export function ProductDetailsPage() {
             labels={{ mainLabel: t("uikit.galleryMain"), openViewer: t("uikit.openViewer"), zoomIn: t("uikit.zoomIn"), zoomOut: t("uikit.zoomOut"), thumbsLabel: t("uikit.thumbs"), viewImage: t("uikit.viewImage"), viewerTitle: t("uikit.viewerTitle"), close: t("uikit.close"), previous: t("uikit.previous"), next: t("uikit.next") }} />
           )}
           <button type="button" className="gallery-float-btn gallery-float-back" aria-label={t("shop.back")} onClick={() => navigate(-1)}>
-<ChevronLeft size={22} aria-hidden="true" />
+<ChevronLeft size={20} aria-hidden="true" />
           </button>
           <button type="button" className={`gallery-float-btn gallery-float-wish${shop.isWished(product.slug) ? " active" : ""}`} aria-pressed={shop.isWished(product.slug)}
             aria-label={t("shop.wishlistToggle")} onClick={() => shop.toggleWishlist(product.slug)}>
-<Heart size={20} aria-hidden="true" fill={shop.isWished(product.slug) ? "currentColor" : "none"} />
+<Heart size={18} aria-hidden="true" fill={shop.isWished(product.slug) ? "currentColor" : "none"} />
           </button>
         </div>
         <div className="product-info">
@@ -107,8 +107,7 @@ export function ProductDetailsPage() {
           ) : (
           <div className="dual-prices">
             <p className="dual-price-row"><span>{t("shop.retail")}</span><strong className="ltr-isolate">{formatEGP(product.priceMinor, locale)}</strong></p>
-            <p className="dual-price-note"><Link to="/wholesale/register">{t("shop.wholesaleRegisterInvite")}</Link>
-            {" · "}<Link to="/wholesale/login">{t("shop.wholesaleLoginTitle")}</Link></p>
+
           </div>
           )}
           {/* Live feedback as the quantity changes: pieces still needed of
@@ -123,6 +122,8 @@ export function ProductDetailsPage() {
             <button type="button" className="btn btn-primary btn-lg" disabled={out} onClick={addToCart}>{t("shop.addToCart")}</button>
             <button type="button" className="btn btn-secondary btn-lg" disabled={out} onClick={buyNow}>{t("shop.buyNow")}</button>
             <button type="button" className="btn btn-secondary btn-lg" aria-pressed={shop.isWished(product.slug)} onClick={() => shop.toggleWishlist(product.slug)}>{t("nav.wishlist")}</button>
+            <button type="button" className="btn btn-secondary btn-lg" aria-pressed={shop.isCompared(product.slug)} onClick={() => shop.toggleCompare(product.slug)}>{t("shop.compare")}</button>
+            {shop.compare.length > 0 && <Link to="/compare" className="btn btn-ghost btn-lg">{t("pages.compare")} ({shop.compare.length})</Link>}
           </div>
           <section className="info-block">
             <h2 className="info-block-title">{t("shop.deliveryTitle")}</h2>
@@ -152,7 +153,7 @@ export function ProductDetailsPage() {
       <div className="purchase-bar">
         <div className="purchase-bar-top">
           <Link to="/cart" className="purchase-bar-cart" data-cart-target aria-label={t("nav.cart")}>
-<ShoppingCart size={24} aria-hidden="true" />
+<ShoppingCart size={20} aria-hidden="true" />
             {shop.cartCount > 0 && <span className="purchase-bar-badge ltr-isolate" data-cart-badge>{shop.cartCount}</span>}
           </Link>
           <p className="purchase-bar-price"><strong className="ltr-isolate">{formatEGP(unit * qty, locale)}</strong>

@@ -3,12 +3,12 @@ import { Link } from "react-router-dom";
 import { useLocale } from "../../context/LocaleContext.tsx";
 import { useShop } from "../../context/ShopContext.tsx";
 import { useCatalogState } from "../../context/CatalogContext.tsx";
-import { CATEGORIES, PRODUCTS, getProduct, loc } from "../../data/catalog.ts";
+import { PRODUCTS, getProduct, loc, visibleCategories } from "../../data/catalog.ts";
 import { VideoRibbonHero } from "../../components/commerce/VideoRibbonHero.tsx";
 import { ProductCard } from "../../components/commerce/ProductCard.tsx";
 import { CATEGORY_COLORS, CATEGORY_ICONS } from "../../components/brand/categoryIcons.ts";
 import { Check } from "lucide-react";
-import { discountPercent } from "../../domain/pricing/pricing.ts";
+import { topOfferPerCategory } from "../../domain/pricing/pricing.ts";
 import "./HomePage.css";
 // Complete homepage: announcement (in Header) → VideoRibbonHero (scroll
 // ribbon of the 8 categories landing in a grid; replaces the old Gateway3D
@@ -18,12 +18,15 @@ export function HomePage() {
   const { t, locale } = useLocale();
   const { recentlyViewed } = useShop();
   const featured = PRODUCTS.filter((p) => p.featured);
-  const offers = PRODUCTS.filter((p) => discountPercent(p) > 0)
-    .sort((a, b) => discountPercent(b) - discountPercent(a) || b.priceMinor - a.priceMinor)
-    .slice(0, 12); // Current Offers: highest discount % first (Ahmed 2026-12-12)
+  // Current Offers (Ahmed 2026-12-12): highest-discount offer from
+  // EACH non-empty category, grouped by category, groups ordered by
+  // that offer's discount desc — not a flat top-12 overall.
+  const offerGroups = topOfferPerCategory(PRODUCTS, visibleCategories().map((c) => c.slug))
+    .map((g) => ({ ...g, category: visibleCategories().find((c) => c.slug === g.categorySlug) }))
+    .filter((g) => g.category);
   // Second product row (big-store homepage rhythm): a spotlight on the
   // largest real category, with its own section header + view-all route.
-  const spotlightCat = CATEGORIES
+  const spotlightCat = visibleCategories()
     .map((c) => ({ c, n: PRODUCTS.filter((p) => p.category === c.slug).length }))
     .sort((a, b) => b.n - a.n)[0];
   const spotlight = spotlightCat && spotlightCat.n >= 4
@@ -34,7 +37,7 @@ export function HomePage() {
   // count; screen protectors/speakers/cables/chargers lead the catalog),
   // rest behind «عرض المزيد» (Ahmed 2026-12-12 — not all at once).
   const [catsExpanded, setCatsExpanded] = useState(false);
-  const sortedCats = [...CATEGORIES].sort((a, b) =>
+  const sortedCats = [...visibleCategories()].sort((a, b) =>
     PRODUCTS.filter((p) => p.category === b.slug).length -
     PRODUCTS.filter((p) => p.category === a.slug).length);
   const visibleCats = catsExpanded ? sortedCats : sortedCats.slice(0, 4);
@@ -84,7 +87,7 @@ export function HomePage() {
             return (
             <Link key={c.slug} to={`/category/${c.slug}`} className="category-card"
               style={{ ["--cat-color" as string]: CATEGORY_COLORS[c.slug] ?? "#C7CDD6" }}>
-              <span className="category-card-icon" aria-hidden="true">{Icon && <Icon size={34} strokeWidth={1.6} />}</span>
+              <span className="category-card-icon" aria-hidden="true">{Icon && <Icon size={26} strokeWidth={1.7} />}</span>
               <span className="category-card-name">{c.name[loc(locale)]}</span>
             </Link>
             );
@@ -104,10 +107,19 @@ export function HomePage() {
         <div className="product-grid">{featured.map((p) => <ProductCard key={p.slug} product={p} />)}</div>
       </section>
 
-      {offers.length > 0 && (
+      {offerGroups.length > 0 && (
         <section className="container home-section reveal" aria-labelledby="promo-title">
           <div className="section-head"><h2 id="promo-title">{t("shop.promoTitle")}</h2></div>
-          <div className="product-grid">{offers.map((p) => <ProductCard key={p.slug} product={p} />)}</div>
+          <div className="offer-groups">
+            {offerGroups.map((g) => (
+              <div key={g.categorySlug} className="offer-group">
+                <h3 className="offer-group-title">
+                  <Link to={`/category/${g.categorySlug}`}>{g.category!.name[loc(locale)]}</Link>
+                </h3>
+                <ProductCard product={g.product} />
+              </div>
+            ))}
+          </div>
         </section>
       )}
 
@@ -132,7 +144,7 @@ export function HomePage() {
       <section className="container home-section reveal" aria-labelledby="trust-title">
         <h2 id="trust-title">{t("shop.trustTitle")}</h2>
         <ul className="trust-list">
-          {[t("shop.trust1"), t("shop.trust2"), t("shop.trust3"), t("shop.trust4")].map((x) => <li key={x}><span className="trust-check" aria-hidden="true"><Check size={16} strokeWidth={3} /></span> {x}</li>)}
+          {[t("shop.trust1"), t("shop.trust2"), t("shop.trust3"), t("shop.trust4")].map((x) => <li key={x}><span className="trust-check" aria-hidden="true"><Check size={14} strokeWidth={3} /></span> {x}</li>)}
         </ul>
       </section>
 

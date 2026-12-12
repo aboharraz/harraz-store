@@ -47,11 +47,11 @@ and Django permissions grant no business role. Because Django
 permissions can confer powerful administrative capabilities, only
 an OWNER may assign groups or direct user_permissions.
 """
-from django.contrib import admin
+from django.contrib import admin, messages
 from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
 from django.core.exceptions import PermissionDenied
 
-from .models import Role, User
+from .models import Role, User, WholesaleRequest, WholesaleStatus
 
 SENSITIVE_FIELDS = (
     "role",
@@ -59,6 +59,7 @@ SENSITIVE_FIELDS = (
     "is_superuser",
     "is_staff",
     "is_wholesale_approved",
+    "wholesale_status",
 )
 _OWNER_ONLY_FIELDS = ("is_superuser", "is_staff")
 _PRIVILEGED_TARGET_ROLES = (Role.OWNER, Role.ADMINISTRATOR)
@@ -89,8 +90,10 @@ def enforce_sensitive_change_rules(request, obj: User, *, change: bool) -> None:
     else:
         changed = {
             field
-            for field in ("role", "is_superuser", "is_staff", "is_wholesale_approved")
-            if getattr(obj, field) not in (Role.CUSTOMER, False)
+            for field in ("role", "is_superuser", "is_staff",
+                          "is_wholesale_approved", "wholesale_status")
+            if getattr(obj, field) not in (
+                Role.CUSTOMER, False, WholesaleStatus.NONE)
         }
         if getattr(obj, "is_active") is False:
             changed.add("is_active")
@@ -114,30 +117,51 @@ def enforce_sensitive_change_rules(request, obj: User, *, change: bool) -> None:
                 "An administrator cannot activate or deactivate an owner "
                 "or another administrator."
             )
-    # Wholesale invariant (Final Micro-Fix): the pair
-    # (role=WHOLESALE_CUSTOMER, is_wholesale_approved=True) may ONLY
-    # be established by apps.accounts.services.approve_wholesale().
-    # The admin must never establish it — not by setting the role,
-    # not by setting the flag, and not by setting both in one request.
+    # Wholesale invariant: APPROVED wholesale (status=approved +
+    # is_wholesale_approved=True) may ONLY be established by
+    # apps.accounts.services.approve_wholesale() — via the Requests
+    # queue/API — never by editing fields here. Pending applicants
+    # legitimately hold role=WHOLESALE_CUSTOMER (or their kept
+    # retail/owner role) with the flag False.
     if "role" in changed and getattr(obj, "role") == Role.WHOLESALE_CUSTOMER:
         raise PermissionDenied(
             "WHOLESALE_CUSTOMER can only be established through "
-            "approve_wholesale()."
+            "wholesale registration / approve_wholesale()."
         )
     if "is_wholesale_approved" in changed and obj.is_wholesale_approved:
         raise PermissionDenied(
             "is_wholesale_approved can only be set through "
             "approve_wholesale()."
         )
-    if changed & {"role", "is_wholesale_approved"}:
-        # Reject any final state that pairs the flag with a
-        # non-wholesale role, or the wholesale role without the flag.
-        if obj.is_wholesale_approved != (obj.role == Role.WHOLESALE_CUSTOMER):
-            raise PermissionDenied(
-                "Inconsistent wholesale state: the wholesale role and "
-                "its approval flag must be established together, only "
-                "through approve_wholesale()."
-            )
+    if ("wholesale_status" in changed
+            and obj.wholesale_status == WholesaleStatus.APPROVED):
+        raise PermissionDenied(
+            "wholesale_status=approved can only be set through "
+            "approve_wholesale()."
+        )
+    if "role" in changed and obj.is_wholesale_approved:
+        # Role change must not silently retain wholesale approval
+        # (same rule as services.assign_role): clear flag + status
+        # in the same save for a consistent exit, or use Requests.
+        raise PermissionDenied(
+            "Changing the role of an approved wholesale account "
+            "requires clearing wholesale approval in the same save."
+        )
+    if changed & {"role", "is_wholesale_approved", "wholesale_status"}:
+        if obj.is_wholesale_approved != (
+                obj.wholesale_status == WholesaleStatus.APPROVED):
+            # Consistent exit (flag cleared while status left
+            # approved): normalise status to none in the same save.
+            if (not obj.is_wholesale_approved
+                    and obj.wholesale_status == WholesaleStatus.APPROVED
+                    and "wholesale_status" not in changed):
+                obj.wholesale_status = WholesaleStatus.NONE
+            else:
+                raise PermissionDenied(
+                    "Inconsistent wholesale state: approved status "
+                    "and its flag are established together, only "
+                    "through approve_wholesale()."
+                )
 
 
 def _enforce_delete_rules(request, targets: list[User]) -> None:
@@ -184,13 +208,18 @@ def _enforce_permission_assignment(request, form, obj: User) -> None:
 @admin.register(User)
 class UserAdmin(DjangoUserAdmin):
     ordering = ["email"]
-    list_display = ["email", "role", "is_wholesale_approved", "is_active", "is_staff"]
-    list_filter = ["role", "is_wholesale_approved", "is_active"]
-    search_fields = ["email", "first_name", "last_name"]
+    list_display = ["email", "role", "wholesale_status",
+                    "is_wholesale_approved", "is_active", "is_staff"]
+    list_filter = ["role", "wholesale_status", "is_wholesale_approved",
+                   "is_active"]
+    search_fields = ["email", "first_name", "last_name", "business_name",
+                     "phone"]
     fieldsets = (
         (None, {"fields": ("email", "password")}),
-        ("Personal info", {"fields": ("first_name", "last_name")}),
-        ("HARRAZ STORE role", {"fields": ("role", "is_wholesale_approved")}),
+        ("Personal info", {"fields": ("first_name", "last_name", "phone",
+                                      "business_name")}),
+        ("HARRAZ STORE role", {"fields": ("role", "wholesale_status",
+                                          "is_wholesale_approved")}),
         (
             "Permissions",
             {"fields": ("is_active", "is_staff", "is_superuser", "groups", "user_permissions")},
@@ -243,3 +272,91 @@ class UserAdmin(DjangoUserAdmin):
         targets = list(queryset)
         _enforce_delete_rules(request, targets)
         super().delete_queryset(request, queryset)
+
+
+@admin.register(WholesaleRequest)
+class WholesaleRequestAdmin(admin.ModelAdmin):
+    """«Wholesale requests» queue: pending applications only.
+
+    Approve/reject actions delegate to the hardened services
+    (fresh-role re-check; OWNER may approve their own application)
+    and are audit-logged. Visible to staff users whose business
+    role is OWNER/ADMINISTRATOR only.
+    """
+
+    list_display = ["business_name", "owner_name", "email", "phone",
+                    "wholesale_status", "date_joined"]
+    list_filter = ["wholesale_status"]
+    search_fields = ["business_name", "email", "phone", "first_name",
+                     "last_name"]
+    ordering = ["date_joined"]
+    actions = ["approve_requests", "reject_requests"]
+    readonly_fields = ["email", "first_name", "last_name", "phone",
+                       "business_name", "role", "wholesale_status",
+                       "is_wholesale_approved", "email_verified",
+                       "date_joined"]
+
+    def owner_name(self, obj):
+        return obj.get_full_name().strip() or obj.first_name
+
+    owner_name.short_description = "Owner name"
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).filter(
+            wholesale_status=WholesaleStatus.PENDING)
+
+    def _is_privileged(self, request):
+        return _fresh_actor_role(request) in (
+            Role.OWNER, Role.ADMINISTRATOR)
+
+    def has_module_permission(self, request):
+        return self._is_privileged(request)
+
+    def has_view_permission(self, request, obj=None):
+        return self._is_privileged(request)
+
+    def has_change_permission(self, request, obj=None):
+        return self._is_privileged(request)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def _run_action(self, request, queryset, *, approve):
+        from apps.audit.services import record_audit
+
+        from .services import approve_wholesale, reject_wholesale
+
+        fn = approve_wholesale if approve else reject_wholesale
+        done = 0
+        for target in queryset:
+            try:
+                result = fn(actor=request.user, target=target)
+            except (PermissionDenied, ValueError) as exc:
+                self.message_user(
+                    request, f"{target.email}: {exc}",
+                    level=messages.ERROR)
+                continue
+            record_audit(
+                actor=request.user,
+                action="WHOLESALE_APPROVED" if approve
+                else "WHOLESALE_REJECTED",
+                target_type="User", target_id=target.pk,
+                metadata={"business_name": result.business_name,
+                          "via": "django_admin"})
+            done += 1
+        if done:
+            self.message_user(
+                request,
+                f"{done} wholesale request(s) "
+                f"{'approved' if approve else 'rejected'}.")
+
+    @admin.action(description="Approve selected wholesale requests")
+    def approve_requests(self, request, queryset):
+        self._run_action(request, queryset, approve=True)
+
+    @admin.action(description="Reject selected wholesale requests")
+    def reject_requests(self, request, queryset):
+        self._run_action(request, queryset, approve=False)

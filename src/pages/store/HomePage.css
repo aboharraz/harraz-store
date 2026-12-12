@@ -17,7 +17,7 @@
   border-radius: var(--radius-lg); padding: var(--space-6) var(--space-3);
   transition: transform var(--transition), border-color var(--transition), box-shadow var(--transition); }
 .category-card:hover { transform: translateY(-4px); border-color: var(--color-cyan-10); box-shadow: var(--shadow-raised), var(--shadow-glow); text-decoration: none; }
-.category-card-icon { display: grid; place-items: center; width: 72px; height: 72px; border-radius: 50%;
+.category-card-icon { display: grid; place-items: center; width: var(--icon-circle-lg); height: var(--icon-circle-lg); border-radius: 50%;
   background: color-mix(in srgb, var(--cat-color, #C7CDD6) 13%, transparent);
   border: 1px solid color-mix(in srgb, var(--cat-color, #C7CDD6) 50%, transparent);
   color: var(--cat-color, #C7CDD6); }
@@ -35,22 +35,62 @@
 .trust-list li { display: flex; align-items: center; gap: var(--space-3);
   background: var(--color-surface); border: 1px solid var(--color-border-soft);
   border-radius: var(--radius-md); padding: var(--space-4) var(--space-5); }
-.trust-check { display: grid; place-items: center; width: 30px; height: 30px; flex: none;
+.trust-check { display: grid; place-items: center; width: 26px; height: 26px; flex: none;
   border-radius: 50%; background: var(--color-silver-30); color: #0F1114; }
 @media (max-width: 640px) {
   .home { gap: var(--space-12); }
   .section-head h2, .home-section > h2 { font-size: 1.3rem; }
   .category-card { padding: var(--space-5) var(--space-2); }
-  .category-card-icon { width: 60px; height: 60px; }
+  .category-card-icon { width: var(--icon-circle); height: var(--icon-circle); }
 }
 .cats-more { align-self: center; min-height: 48px; padding-inline: 32px; border-radius: 999px; font-weight: 700; }
 /* Compact category cards (Ahmed 2026-12-12: no giant empty boxes) */
 .category-card { min-height: 0; }
 .category-grid .category-card { padding: var(--space-4) var(--space-2); gap: var(--space-2); }
-.category-grid .category-card-icon { width: 56px; height: 56px; }
+.category-grid .category-card-icon { width: var(--icon-circle); height: var(--icon-circle); }
 .category-grid .category-card-name { font-size: 0.95rem; }
 @media (max-width: 640px) {
   .category-grid .category-card { padding: var(--space-3) var(--space-2); }
-  .category-grid .category-card-icon { width: 48px; height: 48px; }
+  .category-grid .category-card-icon { width: var(--icon-circle-sm); height: var(--icon-circle-sm); }
   .category-grid .category-card-name { font-size: 0.88rem; }
+}
+
+/* Centered section text + safe margins (Ahmed 2026-12-12). */
+.section-head { flex-direction: column; align-items: center; justify-content: center;
+  gap: var(--space-2); text-align: center; padding-inline: var(--space-2); }
+.section-head h2 { padding-inline: var(--space-3); text-align: center; }
+.section-head h2::before { display: none; }
+.section-head h2::after { content: ""; display: block; width: 56px; height: 4px;
+  margin: 10px auto 0; border-radius: 2px; background: var(--color-silver-30);
+  box-shadow: 0 0 14px var(--color-glow); }
+.section-head > a { text-align: center; padding-inline: var(--space-3); }
+.home-section > h2 { text-align: center; padding-inline: var(--space-3); }
+.demo-banner { text-align: center; padding: var(--space-3) var(--pad-card-inline); }
+.category-card { text-align: center; padding-inline: var(--space-3); }
+.category-grid .category-card { padding: var(--space-4) var(--space-3); }
+.category-card-name { text-align: center; padding-inline: var(--space-1); }
+.rw-card { align-items: center; text-align: center; padding: var(--space-8) var(--pad-card-inline); }
+.rw-card h2, .rw-card p { text-align: center; }
+.trust-list li { justify-content: center; text-align: center;
+  padding: var(--space-4) var(--pad-card-inline); }
+/* Current Offers grouped by category (2026-12-12): one top offer per
+   category, category name centered above its card. */
+.offer-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-5) var(--space-3); align-items: start; }
+@media (min-width: 640px) { .offer-groups { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-5) var(--space-4); } }
+@media (min-width: 1024px) { .offer-groups { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.offer-group { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.offer-group-title { text-align: center; font-size: 1rem; line-height: 1.45;
+  padding-inline: var(--space-2); overflow-wrap: break-word; text-wrap: balance; }
+.offer-group-title a { color: var(--color-primary); }
+@media (max-width: 640px) {
+  .category-grid .category-card { padding: var(--space-3) 12px; }
+  .rw-card { padding: var(--space-6) var(--pad-card-inline); }
+}
+
+/* Category glyphs follow the shared icon scale. */
+.category-card-icon svg { width: var(--icon-category); height: var(--icon-category); }
+@media (max-width: 640px) {
+  .category-card-icon svg { width: var(--icon-xl); height: var(--icon-xl); }
+  .trust-list li { padding-inline: var(--pad-card-inline); text-align: center; justify-content: center; }
 }

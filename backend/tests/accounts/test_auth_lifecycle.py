@@ -32,6 +32,68 @@ def test_register_cannot_self_assign_role(api_client):
     assert user.is_wholesale_approved is False
 
 
+def test_register_starts_session_and_normalizes_phone(api_client):
+    """Retail registration logs in immediately (like wholesale) and
+    stores the Egyptian phone normalised on user.phone."""
+    from apps.audit.models import AuditLog
+
+    resp = api_client.post("/api/v1/auth/register/", {
+        "email": "Session@Example.com", "password": PWD,
+        "first_name": "Ses", "last_name": "Sion",
+        "phone": "+20 101 234 5678",
+    }, format="json")
+    assert resp.status_code == 201
+    # ProfileSerializer shape, phone normalised to local format.
+    assert resp.data["email"] == "session@example.com"
+    assert resp.data["phone"] == "01012345678"
+    assert resp.data["role"] == Role.CUSTOMER
+    assert resp.data["is_wholesale"] is False
+    user = User.objects.get(email="session@example.com")
+    assert user.phone == "01012345678"
+    # Session is live without a separate login call.
+    me = api_client.get("/api/v1/auth/me/")
+    assert me.status_code == 200
+    assert me.data["email"] == "session@example.com"
+    assert AuditLog.objects.filter(
+        actor=user, action="ACCOUNT_REGISTERED").exists()
+    assert AuditLog.objects.filter(actor=user, action="LOGIN").exists()
+
+
+def test_register_phone_optional_and_invalid_rejected(api_client):
+    resp = api_client.post("/api/v1/auth/register/", {
+        "email": "nophone@example.com", "password": PWD,
+    }, format="json")
+    assert resp.status_code == 201
+    assert User.objects.get(email="nophone@example.com").phone == ""
+
+    resp = api_client.post("/api/v1/auth/register/", {
+        "email": "badphone@example.com", "password": PWD,
+        "phone": "12345",
+    }, format="json")
+    assert resp.status_code == 400
+    assert not User.objects.filter(email="badphone@example.com").exists()
+
+
+def test_register_duplicate_email_case_insensitive(api_client):
+    User.objects.create_user(email="taken@example.com", password=PWD)
+    resp = api_client.post("/api/v1/auth/register/", {
+        "email": "TAKEN@Example.COM", "password": PWD,
+    }, format="json")
+    assert resp.status_code == 400
+    assert "already exists" in str(resp.data)
+    assert User.objects.filter(email__iexact="taken@example.com").count() == 1
+
+
+def test_register_password_similar_to_email_rejected(api_client):
+    """Password validators run against the candidate user."""
+    resp = api_client.post("/api/v1/auth/register/", {
+        "email": "harrazshop@example.com", "password": "harrazshop123!",
+    }, format="json")
+    assert resp.status_code == 400
+    assert not User.objects.filter(
+        email="harrazshop@example.com").exists()
+
+
 def test_register_weak_password_rejected(api_client):
     resp = api_client.post("/api/v1/auth/register/", {
         "email": "weak@example.com", "password": "12345678",

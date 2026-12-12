@@ -18,7 +18,7 @@ export function LogoMark({ size = 40 }: { size?: number }) {
 export function Logo({ compact = false }: { compact?: boolean }) {
   return (
     <span className="brand-logo" dir="ltr">
-      <LogoMark size={compact ? 34 : 42} />
+      <LogoMark size={compact ? 30 : 36} />
       <span className="brand-word">HARRAZ<em>STORE</em></span>
     </span>
   );

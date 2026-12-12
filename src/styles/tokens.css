@@ -162,8 +162,19 @@
   --shadow-nav: 0 10px 30px rgba(0, 0, 0, 0.65);
 
   --container-max: 1280px;
+  /* Centered-text safe margins (Ahmed 2026-12-12: «مش عاوز كلمة تكون
+     متطرفة» — no word at the edge; all text centered with clear
+     margins). Shared by container/cards/panels site-wide. */
+  --pad-safe-inline: clamp(18px, 5vw, 32px);
+  --pad-card-inline: clamp(16px, 4vw, 24px);
   --header-height: 56px;
-  --frosted-nav-height: 64px;
+  /* Icon scale (Ahmed 2026-12-12: smaller, proportional, consistent;
+     mirror of src/components/brand/iconSizes.ts for Lucide props). */
+  --icon-xs: 14px; --icon-sm: 16px; --icon-md: 18px; --icon-lg: 20px;
+  --icon-xl: 24px; --icon-category: 26px; --icon-hero: 26px;
+  --icon-nav: 19px; --icon-nav-centre: 21px; --icon-header: 18px;
+  --icon-circle-sm: 40px; --icon-circle: 44px; --icon-circle-lg: 48px;
+  --frosted-nav-height: 62px;
   --touch-min: 44px;
   --motion-micro: 180ms;
   --motion-standard: 300ms;

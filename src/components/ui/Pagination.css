@@ -3,3 +3,6 @@
 .page-btn:hover:not(:disabled) { background: var(--color-surface); }
 .page-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .page-num.current { background: var(--color-primary-cta); border-color: var(--color-primary-cta); color: var(--color-on-cta); }
+
+.pagination { justify-content: center; }
+.page-btn { text-align: center; }

@@ -3,7 +3,7 @@ import { useLocale } from "../../context/LocaleContext.tsx";
 import { useCatalogState } from "../../context/CatalogContext.tsx";
 import { ProductCard } from "./ProductCard.tsx";
 import { EmptyState } from "../ui/States.tsx";
-import { BRANDS, CATEGORIES, loc } from "../../data/catalog.ts";
+import { BRANDS, CATEGORIES, loc, visibleCategories } from "../../data/catalog.ts";
 import type { Product } from "../../data/catalog.ts";
 import { ChevronDown, LayoutGrid, List, SlidersHorizontal } from "lucide-react";
 import "./ProductListing.css";
@@ -54,7 +54,7 @@ export function ProductListing({ products, showFilters = true, showCategory = fa
               <summary>{t("pages.category")}</summary>
               <select className="side-select" value={category} onChange={(e) => setCategory(e.target.value)} aria-label={t("pages.category")}>
                 <option value="">{t("shop.viewAll")}</option>
-                {CATEGORIES.map((c) => <option key={c.slug} value={c.slug}>{c.name[loc(locale)]}</option>)}
+                {visibleCategories().map((c) => <option key={c.slug} value={c.slug}>{c.name[loc(locale)]}</option>)}
               </select>
             </details>
           )}
@@ -89,7 +89,7 @@ export function ProductListing({ products, showFilters = true, showCategory = fa
           <div className="chip-row" role="group" aria-label={t("shop.filters")}>
             <button type="button" className={`chip chip-icon${panelOpen ? " chip-active" : ""}`} aria-expanded={panelOpen}
               aria-label={t("shop.filters")} onClick={() => setPanelOpen((o) => !o)}>
-<SlidersHorizontal size={18} aria-hidden="true" />
+<SlidersHorizontal size={16} aria-hidden="true" />
             </button>
             <label className="chip chip-select"><span>{t("shop.sort")}</span>
               <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label={t("shop.sort")}>
@@ -97,13 +97,13 @@ export function ProductListing({ products, showFilters = true, showCategory = fa
                 <option value="price-asc">{t("shop.sortPriceAsc")}</option>
                 <option value="price-desc">{t("shop.sortPriceDesc")}</option>
                 <option value="name">{t("shop.sortName")}</option>
-              </select><ChevronDown size={15} aria-hidden="true" className="chip-chevron" />
+              </select><ChevronDown size={14} aria-hidden="true" className="chip-chevron" />
             </label>
             {showCategory && (
               <label className="chip chip-select"><span>{chipLabel(t("pages.category"), category ? CATEGORIES.find((c) => c.slug === category)?.name[loc(locale)] ?? "" : "")}</span>
                 <select value={category} onChange={(e) => setCategory(e.target.value)} aria-label={t("pages.category")}>
                   <option value="">{t("shop.viewAll")}</option>
-                  {CATEGORIES.map((c) => <option key={c.slug} value={c.slug}>{c.name[loc(locale)]}</option>)}
+                  {visibleCategories().map((c) => <option key={c.slug} value={c.slug}>{c.name[loc(locale)]}</option>)}
                 </select>
               </label>
             )}
@@ -111,20 +111,20 @@ export function ProductListing({ products, showFilters = true, showCategory = fa
               <select value={brand} onChange={(e) => setBrand(e.target.value)} aria-label={t("shop.brand")}>
                 <option value="">{t("shop.viewAll")}</option>
                 {BRANDS.map((b) => <option key={b} value={b}>{b}</option>)}
-              </select><ChevronDown size={15} aria-hidden="true" className="chip-chevron" />
+              </select><ChevronDown size={14} aria-hidden="true" className="chip-chevron" />
             </label>
             <label className="chip chip-select"><span>{chipLabel(t("shop.price"), priceRange ? `≤ ${priceRange}` : "")}</span>
               <select value={priceRange} onChange={(e) => setPriceRange(e.target.value)} aria-label={t("shop.price")}>
                 <option value="">{t("shop.viewAll")}</option>
                 {PRICE_RANGES.filter((r) => r.value).map((r) => <option key={r.value} value={r.value}>≤ {r.value} {locale === "ar" ? "ج.م" : "EGP"}</option>)}
-              </select><ChevronDown size={15} aria-hidden="true" className="chip-chevron" />
+              </select><ChevronDown size={14} aria-hidden="true" className="chip-chevron" />
             </label>
             <label className="chip chip-select"><span>{t("shop.availability")}</span>
               <select value={availability} onChange={(e) => setAvailability(e.target.value)} aria-label={t("shop.availability")}>
                 <option value="">{t("shop.viewAll")}</option>
                 <option value="in">{t("uikit.inStock")}</option>
                 <option value="out">{t("uikit.outOfStock")}</option>
-              </select><ChevronDown size={15} aria-hidden="true" className="chip-chevron" />
+              </select><ChevronDown size={14} aria-hidden="true" className="chip-chevron" />
             </label>
           </div>
           {panelOpen && (
@@ -138,7 +138,7 @@ export function ProductListing({ products, showFilters = true, showCategory = fa
       <div className="listing-meta">
         <button type="button" className="chip chip-icon" aria-pressed={listView}
           aria-label={listView ? t("shop.gridView") : t("shop.listView")} onClick={() => setListView((v) => !v)}>
-{listView ? <LayoutGrid size={18} aria-hidden="true" /> : <List size={18} aria-hidden="true" />}
+{listView ? <LayoutGrid size={16} aria-hidden="true" /> : <List size={16} aria-hidden="true" />}
         </button>
       </div>
       {visible.length === 0 && catalog.source === "api-loading"

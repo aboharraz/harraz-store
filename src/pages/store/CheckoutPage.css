@@ -13,3 +13,10 @@
 .wa-preview { white-space: pre-wrap; word-break: break-word; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: 16px; font: inherit; font-size: 0.95rem; line-height: 1.7; max-width: 640px; }
 .wa-actions { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin: 16px 0; }
 .ltr-isolate { unicode-bidi: isolate; }
+
+/* Checkout text centered; inputs keep start-aligned text. */
+.co-group, .pay-methods { padding: 18px var(--pad-card-inline) 20px; text-align: center; }
+.co-group legend, .pay-methods legend { margin-inline: auto; text-align: center; padding-inline: 14px; }
+.pay-option { justify-content: center; text-align: center; padding-inline: var(--space-3); }
+.wa-preview { margin-inline: auto; text-align: start; padding: 18px var(--pad-card-inline); }
+.wa-actions { justify-content: center; }

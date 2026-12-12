@@ -20,3 +20,8 @@
 .wholesale-auth-error { color: var(--color-error); margin: 0; }
 .wholesale-auth-switch { margin-top: var(--space-5, 20px); }
 .wholesale-auth-switch a { color: var(--color-primary); font-weight: 700; }
+
+.wholesale-auth-card { text-align: center; padding: clamp(20px, 5vw, 32px) var(--pad-card-inline); }
+.wholesale-auth-icon { display: grid; place-items: center; margin-inline: auto; }
+.wholesale-auth-error, .wholesale-auth-switch { text-align: center; }
+.wholesale-auth-form .btn { justify-content: center; text-align: center; }

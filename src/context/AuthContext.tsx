@@ -1,13 +1,23 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { apiEnabled } from "../services/api/client.ts";
-import { getMe, isStaffRole, isWholesaleUser, login as apiLogin, loginWholesale as apiLoginWholesale, logout as apiLogout, registerWholesale as apiRegisterWholesale } from "../services/api/authApi.ts";
-import type { WholesaleRegisterInput } from "../services/api/authApi.ts";
-import type { ApiUser } from "../services/api/authApi.ts";
+import {
+  applyWholesale as apiApplyWholesale,
+  getMe, isStaffRole, isVerificationRequired, isWholesaleUser,
+  login as apiLogin, loginWholesale as apiLoginWholesale,
+  logout as apiLogout, reapplyWholesale as apiReapplyWholesale,
+  register as apiRegister, registerWholesale as apiRegisterWholesale,
+  resendEmailCode as apiResendEmailCode,
+  verifyEmailCode as apiVerifyEmailCode, wholesaleStatusOf,
+} from "../services/api/authApi.ts";
+import type {
+  ApiUser, RegisterInput, RegisterResult, WholesaleApplyInput,
+  WholesaleRegisterInput, WholesaleStatus,
+} from "../services/api/authApi.ts";
 import type { AuthStatus } from "../routes/authRedirect.ts";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// AuthContext (Phase 6B) — the single source of session state for the UI.
+// AuthContext — the single source of session state for the UI.
 //
 // Cookie-session architecture (see services/api/authApi.ts): the backend
 // owns an HttpOnly session cookie; there is no token for the frontend to
@@ -19,11 +29,19 @@ import type { AuthStatus } from "../routes/authRedirect.ts";
 //   authenticated — verified session WITH a staff role (OWNER /
 //                   ADMINISTRATOR / STAFF): may enter /store-ops
 //   denied        — verified session WITHOUT a staff role (customer /
-//                   wholesale): signed in, but console is unavailable
+//                   wholesale): signed in (account page available), but
+//                   the operations console is unavailable
 //   anonymous     — no valid session (401/403 from /auth/me/, or logged out)
-//   offline       — API not configured in this build (apiEnabled === false);
-//                   no session check is attempted and no data is shown
-// The backend re-enforces every role server-side; this is UX, not security.
+//   offline       — API not configured in this build (apiEnabled === false)
+//
+// Email OTP: register/registerWholesale may answer
+// {verification_required:true, email} — NO session exists yet, so the
+// result is handed back to the page WITHOUT adopting a session; only
+// verifyEmailCode (which returns the Profile) adopts one.
+//
+// Wholesale approval: wholesaleStatus mirrors Profile.wholesale_status
+// (none|pending|approved|rejected); isWholesale is true ONLY when
+// approved, so pending/rejected applicants never see wholesale prices.
 // ─────────────────────────────────────────────────────────────────────────────
 
 export interface AuthContextValue {
@@ -31,11 +49,24 @@ export interface AuthContextValue {
   user: ApiUser | null;
   /** True only for a verified staff session. */
   isStaff: boolean;
-  /** True only for a verified wholesale account (2026-12-12 gate). */
+  /** True only for an APPROVED wholesale account. */
   isWholesale: boolean;
+  /** none | pending | approved | rejected (from the Profile). */
+  wholesaleStatus: WholesaleStatus;
   login: (email: string, password: string) => Promise<ApiUser>;
+  /** Retail registration; Profile (session adopted) OR
+   *  {verification_required:true,email} (no session yet). */
+  register: (input: RegisterInput) => Promise<RegisterResult>;
   loginWholesale: (email: string, password: string) => Promise<ApiUser>;
-  registerWholesale: (input: WholesaleRegisterInput) => Promise<ApiUser>;
+  registerWholesale: (input: WholesaleRegisterInput) => Promise<RegisterResult>;
+  /** Confirm the email code; adopts the session the backend starts. */
+  verifyEmailCode: (email: string, code: string) => Promise<ApiUser>;
+  /** Generic-200 resend; resolves without promising delivery. */
+  resendEmailCode: (email: string) => Promise<void>;
+  /** Signed-in account applies for wholesale (pending review). */
+  applyWholesale: (input: WholesaleApplyInput) => Promise<void>;
+  /** Re-apply after rejection (pending review again). */
+  reapplyWholesale: (input: WholesaleApplyInput) => Promise<void>;
   logout: () => Promise<void>;
   /** Re-fetch GET /auth/me/ and reconcile status (e.g. after a 403). */
   refreshUser: () => Promise<ApiUser | null>;
@@ -46,6 +77,14 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 function statusFor(user: ApiUser | null): AuthStatus {
   if (!user) return "anonymous";
   return isStaffRole(user.role) ? "authenticated" : "denied";
+}
+
+/** Does an apply/reapply answer look like a Profile we can adopt? */
+function asProfile(value: unknown): ApiUser | null {
+  if (!value || typeof value !== "object") return null;
+  const rec = value as Record<string, unknown>;
+  return typeof rec.email === "string" && typeof rec.role === "string"
+    ? (value as ApiUser) : null;
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -94,6 +133,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return me;
   }, [adoptSession]);
 
+  const register = useCallback(async (input: RegisterInput): Promise<RegisterResult> => {
+    const mine = ++seq.current;
+    const result = await apiRegister(input);
+    // OTP on: no session was started — do NOT adopt anything; the page
+    // shows the code step and verifyEmailCode adopts the session.
+    if (!isVerificationRequired(result) && mine === seq.current) adoptSession(result);
+    return result;
+  }, [adoptSession]);
+
   const loginWholesale = useCallback(async (email: string, password: string): Promise<ApiUser> => {
     const mine = ++seq.current;
     const me = await apiLoginWholesale(email, password);
@@ -101,12 +149,42 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return me;
   }, [adoptSession]);
 
-  const registerWholesale = useCallback(async (input: WholesaleRegisterInput): Promise<ApiUser> => {
-    const mine = ++seq.current;
-    const me = await apiRegisterWholesale(input);
-    if (mine === seq.current) adoptSession(me);
-    return me;
-  }, [adoptSession]);
+  const registerWholesale = useCallback(
+    async (input: WholesaleRegisterInput): Promise<RegisterResult> => {
+      const mine = ++seq.current;
+      const result = await apiRegisterWholesale(input);
+      if (!isVerificationRequired(result) && mine === seq.current) adoptSession(result);
+      return result;
+    }, [adoptSession]);
+
+  const verifyEmailCode = useCallback(
+    async (email: string, code: string): Promise<ApiUser> => {
+      const mine = ++seq.current;
+      const me = await apiVerifyEmailCode(email, code);
+      if (mine === seq.current) adoptSession(me);
+      return me;
+    }, [adoptSession]);
+
+  const resendEmailCode = useCallback(async (email: string): Promise<void> => {
+    await apiResendEmailCode(email);
+  }, []);
+
+  // Apply/reapply: adopt the returned Profile when the backend sends
+  // one; otherwise re-read /auth/me/ so wholesaleStatus turns pending.
+  const settleWholesaleApplication = useCallback(async (answer: unknown) => {
+    const profile = asProfile(answer);
+    if (profile) { adoptSession(profile); return; }
+    await refreshUser();
+    announceAuthChange();
+  }, [adoptSession, refreshUser]);
+
+  const applyWholesale = useCallback(async (input: WholesaleApplyInput): Promise<void> => {
+    await settleWholesaleApplication(await apiApplyWholesale(input));
+  }, [settleWholesaleApplication]);
+
+  const reapplyWholesale = useCallback(async (input: WholesaleApplyInput): Promise<void> => {
+    await settleWholesaleApplication(await apiReapplyWholesale(input));
+  }, [settleWholesaleApplication]);
 
   const logout = useCallback(async (): Promise<void> => {
     seq.current++;
@@ -121,12 +199,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     user,
     isStaff: status === "authenticated",
     isWholesale: isWholesaleUser(user),
+    wholesaleStatus: wholesaleStatusOf(user),
     login,
+    register,
     loginWholesale,
     registerWholesale,
+    verifyEmailCode,
+    resendEmailCode,
+    applyWholesale,
+    reapplyWholesale,
     logout,
     refreshUser,
-  }), [status, user, login, loginWholesale, registerWholesale, logout, refreshUser]);
+  }), [status, user, login, register, loginWholesale, registerWholesale,
+    verifyEmailCode, resendEmailCode, applyWholesale, reapplyWholesale,
+    logout, refreshUser]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

@@ -9,6 +9,7 @@ import {
   ADMIN_HOME,
   nextPathFromState,
   protectedRouteDecision,
+  validateCustomerNextPath,
   validateNextPath,
 } from "../src/routes/authRedirect.ts";
 import { getMe, isStaffRole, login, logout, register } from "../src/services/api/authApi.ts";
@@ -99,7 +100,7 @@ test("authApi hits only the existing /auth/* endpoints, cookie-session style", a
   try {
     await getMe();
     await login("a@b.c", "secret");
-    await register("a@b.c", "secret", "A");
+    await register({ email: "a@b.c", password: "secret", first_name: "A", last_name: "B", phone: "01012345678" });
     await logout();
   } finally {
     globalThis.fetch = originalFetch;
@@ -118,4 +119,116 @@ test("authApi hits only the existing /auth/* endpoints, cookie-session style", a
   // Mutations carry the CSRF header read from the csrftoken cookie.
   assert.equal(calls[1].init.headers["X-CSRFToken"], "test-csrf-value");
   assert.deepEqual(JSON.parse(calls[1].init.body), { email: "a@b.c", password: "secret" });
+  // Retail register sends first/last name + Egyptian phone (2026-12-12).
+  assert.deepEqual(JSON.parse(calls[2].init.body), {
+    email: "a@b.c", password: "secret", first_name: "A", last_name: "B", phone: "01012345678",
+  });
+});
+
+test("validateCustomerNextPath: internal paths only, never login/register loops", () => {
+  assert.equal(validateCustomerNextPath("/account"), "/account");
+  assert.equal(validateCustomerNextPath("/notifications"), "/notifications");
+  assert.equal(validateCustomerNextPath("/checkout?x=1"), "/checkout?x=1");
+  for (const bad of [
+    "https://evil.example/account", "//evil.example", "/\\evil.example",
+    "javascript:alert(1)", "/login", "/register", "/login?next=/account",
+    "/%2e%2e/account", "", null, undefined, 42,
+  ]) {
+    assert.equal(validateCustomerNextPath(bad), "/account", JSON.stringify(bad));
+  }
+});
+
+// ── Email OTP + wholesale approval (2026-12-12) ─────────────────────────────
+import {
+  applyWholesale, approveWholesaleRequest, isVerificationRequired,
+  isWholesaleUser, listWholesaleRequests, reapplyWholesale,
+  registerWholesale, rejectWholesaleRequest, resendEmailCode,
+  verifyEmailCode, wholesaleStatusOf,
+} from "../src/services/api/authApi.ts";
+import { ApiError, apiErrorCode, isEmailNotVerified } from "../src/services/api/client.ts";
+import { sanitizeCode } from "../src/utils/otpCode.ts";
+
+test("isVerificationRequired distinguishes OTP register answer from Profile", () => {
+  assert.equal(isVerificationRequired({ verification_required: true, email: "a@b.c" }), true);
+  assert.equal(isVerificationRequired({ id: 1, email: "a@b.c", role: "CUSTOMER" }), false);
+  assert.equal(isVerificationRequired(null), false);
+  assert.equal(isVerificationRequired(undefined), false);
+});
+
+test("wholesaleStatusOf: explicit status wins; prices only when approved", () => {
+  const base = { id: 1, email: "a@b.c", first_name: "A", last_name: "", is_wholesale_approved: false };
+  // Pending applicant with a legacy is_wholesale flag must NOT unlock.
+  assert.equal(wholesaleStatusOf({ ...base, role: "WHOLESALE_CUSTOMER", is_wholesale: true, wholesale_status: "pending" }), "pending");
+  assert.equal(isWholesaleUser({ ...base, role: "WHOLESALE_CUSTOMER", is_wholesale: true, wholesale_status: "pending" }), false);
+  assert.equal(isWholesaleUser({ ...base, role: "WHOLESALE_CUSTOMER", wholesale_status: "rejected" }), false);
+  assert.equal(isWholesaleUser({ ...base, role: "CUSTOMER", wholesale_status: "approved" }), true);
+  // OWNER with no wholesale request: none, no wholesale prices.
+  assert.equal(wholesaleStatusOf({ ...base, role: "OWNER", wholesale_status: "none" }), "none");
+  assert.equal(isWholesaleUser({ ...base, role: "OWNER" }), false);
+  // Legacy profiles without the field fall back to the old flags.
+  assert.equal(wholesaleStatusOf({ ...base, role: "WHOLESALE_CUSTOMER", is_wholesale_approved: true }), "approved");
+  assert.equal(wholesaleStatusOf({ ...base, role: "WHOLESALE_CUSTOMER" }), "pending");
+  assert.equal(wholesaleStatusOf(null), "none");
+});
+
+test("apiErrorCode / isEmailNotVerified read nested backend codes", () => {
+  assert.equal(isEmailNotVerified(new ApiError(403, { code: "email_not_verified" })), true);
+  assert.equal(isEmailNotVerified(new ApiError(403, { error: { code: "email_not_verified" } })), true);
+  assert.equal(isEmailNotVerified(new ApiError(401, { detail: "bad credentials" })), false);
+  assert.equal(apiErrorCode(new ApiError(400, { code: "code_expired" })), "code_expired");
+  assert.equal(apiErrorCode(new Error("boom")), null);
+});
+
+test("sanitizeCode keeps 6 digits, normalises Arabic-Indic digits", () => {
+  assert.equal(sanitizeCode("123456"), "123456");
+  assert.equal(sanitizeCode("12 34-56"), "123456");
+  assert.equal(sanitizeCode("١٢٣٤٥٦"), "123456");
+  assert.equal(sanitizeCode("12345678"), "123456");
+  assert.equal(sanitizeCode("abcdef"), "");
+});
+
+test("OTP + wholesale apply/reapply + admin requests hit the contract endpoints", async () => {
+  const calls = [];
+  globalThis.window = globalThis;
+  globalThis.document = { cookie: "csrftoken=test-csrf-value" };
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url, init });
+    const body = String(url).endsWith("/admin/wholesale-requests/")
+      ? JSON.stringify([{ id: 7, business_name: "Shop", email: "s@b.c", phone: "01012345678", wholesale_status: "pending" }])
+      : JSON.stringify({ verification_required: true, email: "a@b.c" });
+    return { ok: true, status: 200, headers: { get: () => null }, text: async () => body };
+  };
+  try {
+    const reg = await registerWholesale({
+      email: "a@b.c", password: "secret", first_name: "A", last_name: "B",
+      phone: "01012345678", business_name: "متجر حراز",
+    });
+    assert.equal(isVerificationRequired(reg), true);
+    await verifyEmailCode("a@b.c", "123456");
+    await resendEmailCode("a@b.c");
+    await applyWholesale({ business_name: "متجر حراز", phone: "01012345678" });
+    await reapplyWholesale({ business_name: "متجر حراز", phone: "01012345678" });
+    const requests = await listWholesaleRequests();
+    assert.equal(requests.length, 1);
+    await approveWholesaleRequest(7);
+    await rejectWholesaleRequest(7);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  assert.deepEqual(calls.map((c) => [c.init.method, c.url]), [
+    ["POST", "/auth/wholesale/register/"],
+    ["POST", "/auth/verify-email-code/"],
+    ["POST", "/auth/resend-email-code/"],
+    ["POST", "/auth/wholesale/apply/"],
+    ["POST", "/auth/wholesale/reapply/"],
+    ["GET", "/admin/wholesale-requests/"],
+    ["POST", "/admin/wholesale-requests/7/approve/"],
+    ["POST", "/admin/wholesale-requests/7/reject/"],
+  ]);
+  // Shop name is required and sent on wholesale registration.
+  assert.equal(JSON.parse(calls[0].init.body).business_name, "متجر حراز");
+  assert.deepEqual(JSON.parse(calls[1].init.body), { email: "a@b.c", code: "123456" });
+  assert.deepEqual(JSON.parse(calls[3].init.body), { business_name: "متجر حراز", phone: "01012345678" });
+  for (const call of calls) assert.equal(call.init.credentials, "include");
 });

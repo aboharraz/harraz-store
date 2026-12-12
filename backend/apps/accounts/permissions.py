@@ -37,10 +37,15 @@ class IsStaffRole(_RolePermission):
     allowed_roles = (Role.STAFF, Role.ADMINISTRATOR, Role.OWNER)
 
 
-class IsWholesaleCustomer(_RolePermission):
-    allowed_roles = (Role.WHOLESALE_CUSTOMER,)
+class IsWholesaleCustomer(BasePermission):
+    """Approved wholesale only — status+flag, regardless of role
+    (an approved OWNER applicant qualifies; pending never does)."""
 
     def has_permission(self, request, view) -> bool:
-        return super().has_permission(request, view) and bool(
-            request.user.is_wholesale_approved
+        user = request.user
+        return bool(
+            user
+            and user.is_authenticated
+            and user.is_active
+            and user.is_wholesale
         )

@@ -1,5 +1,5 @@
 import { Link, NavLink, useNavigate } from "react-router-dom";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Bell, Heart, ShoppingCart, Store, User } from "lucide-react";
 import { useLocale } from "../../context/LocaleContext.tsx";
 import { Logo } from "../brand/Logo.tsx";
@@ -21,12 +21,45 @@ export function Header() {
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
+  const [headerHidden, setHeaderHidden] = useState(false);
+  const headerRef = useRef(null);
   useEffect(() => {
     const id = window.setTimeout(() => setDebouncedQuery(query), 150);
     return () => window.clearTimeout(id);
   }, [query]);
+  // Auto-hide header (Ahmed 2026-12-12): slides up while scrolling down,
+  // reappears on scroll up, at the top, and when scrolling stops.
+  // Transform only — the sticky header keeps its layout space, so the
+  // page content never jumps. Never hides while focus is inside it
+  // (e.g. typing in search).
+  // Route change scrolls to top (StoreLayout), which re-shows via y<=8 below.
+  useEffect(() => {
+    let lastY = window.scrollY;
+    let accumulated = 0;
+    let stopTimer = 0;
+    let ticking = false;
+    const onScroll = () => {
+      if (ticking) return;
+      ticking = true;
+      window.requestAnimationFrame(() => {
+        ticking = false;
+        const y = window.scrollY;
+        const delta = y - lastY;
+        lastY = y;
+        window.clearTimeout(stopTimer);
+        stopTimer = window.setTimeout(() => setHeaderHidden(false), 700);
+        if (y <= 8) { accumulated = 0; setHeaderHidden(false); return; }
+        if (headerRef.current?.contains(document.activeElement)) { setHeaderHidden(false); return; }
+        accumulated = Math.sign(delta) === Math.sign(accumulated) ? accumulated + delta : delta;
+        if (accumulated > 24 && y > 140) { setHeaderHidden(true); accumulated = 0; }
+        else if (accumulated < -12) { setHeaderHidden(false); accumulated = 0; }
+      });
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => { window.removeEventListener("scroll", onScroll); window.clearTimeout(stopTimer); };
+  }, []);
   return (
-    <header className="site-header">
+    <header ref={headerRef} className={`site-header${headerHidden ? " site-header--hidden" : ""}`} inert={headerHidden || undefined}>
       <div className="announcement-bar"><div className="container">{t("announcement")}</div></div>
       <div className="container header-main">
         <Link to="/" className="logo-link" aria-label={t("store.name")}><Logo /></Link>

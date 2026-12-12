@@ -111,16 +111,46 @@ export async function apiFetch<T>(path: string, init: ApiFetchInit = {}): Promis
 export interface Page<T> { count: number; next: string | null; results: T[] }
 
 const MAX_PAGES = 100;
-/** Follow pagination safely (FE-48/CT-11): relative or absolute `next`,
- *  cycle detection, hard page cap, shape guard — errors are thrown,
- *  never silently truncated. */
+/** Fetch every page (FE-48/CT-11 + 2026-12-12 mobile fix).
+ *  Sequential page-following meant 28 back-to-back requests for the
+ *  553-product catalog and an empty-looking store on mobile. Now:
+ *  first page, then the remaining pages in parallel (concurrency 6)
+ *  using the envelope count. Hard page cap + shape guards stay;
+ *  errors are thrown, never silently truncated. Falls back to
+ *  following `next` when count/page-size math is unavailable. */
 export async function fetchAllPages<T>(path: string): Promise<T[]> {
-  const out: T[] = [];
-  const visited = new Set<string>();
-  let rel: string | null = path;
+  const first: Page<T> | T[] = await apiFetch<Page<T> | T[]>(path);
+  if (Array.isArray(first)) return [...first];
+  if (!first || !Array.isArray(first.results)) throw new ApiError(0, null, "pagination");
+  const out: T[] = [...first.results];
+  if (!first.next) return out;
+  const perPage = first.results.length;
+  const totalPages = perPage > 0 && typeof first.count === "number"
+    ? Math.ceil(first.count / perPage) : 0;
+  if (totalPages > 1 && totalPages <= MAX_PAGES) {
+    const sep = path.includes("?") ? "&" : "?";
+    const pageNums = Array.from({ length: totalPages - 1 }, (_, i) => i + 2);
+    const byPage = new Map<number, T[]>();
+    let cursor = 0;
+    const worker = async () => {
+      while (cursor < pageNums.length) {
+        const n = pageNums[cursor++];
+        const page: Page<T> | T[] = await apiFetch<Page<T> | T[]>(`${path}${sep}page=${n}`);
+        if (Array.isArray(page) || !page || !Array.isArray(page.results)) {
+          throw new ApiError(0, null, "pagination");
+        }
+        byPage.set(n, page.results);
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(6, pageNums.length) }, worker));
+    for (const n of pageNums) out.push(...(byPage.get(n) ?? []));
+    return out;
+  }
+  // Fallback: follow `next` sequentially with cycle detection.
+  const visited = new Set<string>([path]);
+  let rel: string | null = toApiRelative(first.next);
   while (rel) {
-    if (visited.has(rel)) throw new ApiError(0, null, "pagination");
-    if (visited.size >= MAX_PAGES) throw new ApiError(0, null, "pagination");
+    if (visited.has(rel) || visited.size >= MAX_PAGES) throw new ApiError(0, null, "pagination");
     visited.add(rel);
     const page: Page<T> | T[] = await apiFetch<Page<T> | T[]>(rel);
     if (Array.isArray(page)) { out.push(...page); break; }

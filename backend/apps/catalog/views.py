@@ -3,6 +3,7 @@ from django.shortcuts import get_object_or_404
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
+from rest_framework.pagination import PageNumberPagination
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
@@ -45,7 +46,19 @@ class _PublicReadUnthrottled:
         return super().get_throttles()
 
 
+class CatalogPagination(PageNumberPagination):
+    """Public catalog pagination (2026-12-12 mobile fix): default 20,
+    client may request up to 200/page. Without page_size support the
+    storefront needed 28 sequential requests for 553 products and
+    rendered nothing until all finished — empty store on mobile."""
+
+    page_size = 20
+    page_size_query_param = "page_size"
+    max_page_size = 200
+
+
 class CategoryViewSet(_PublicReadUnthrottled, viewsets.ModelViewSet):
+    pagination_class = CatalogPagination
     serializer_class = CategorySerializer
     permission_classes = [StaffWriteOrPublicRead]
     lookup_field = "slug"
@@ -59,6 +72,7 @@ class CategoryViewSet(_PublicReadUnthrottled, viewsets.ModelViewSet):
 
 
 class BrandViewSet(_PublicReadUnthrottled, viewsets.ModelViewSet):
+    pagination_class = CatalogPagination
     queryset = Brand.objects.all()
     serializer_class = BrandSerializer
     permission_classes = [StaffWriteOrPublicRead]
@@ -66,6 +80,7 @@ class BrandViewSet(_PublicReadUnthrottled, viewsets.ModelViewSet):
 
 
 class ProductViewSet(_PublicReadUnthrottled, viewsets.ModelViewSet):
+    pagination_class = CatalogPagination
     permission_classes = [StaffWriteOrPublicRead]
     # Used only by ScopedRateThrottle on the attach actions below.
     throttle_scope = "catalog_upload"
@@ -248,6 +263,7 @@ class ProductViewSet(_PublicReadUnthrottled, viewsets.ModelViewSet):
 
 
 class UsedIPhoneViewSet(_PublicReadUnthrottled, viewsets.ModelViewSet):
+    pagination_class = CatalogPagination
     permission_classes = [StaffWriteOrPublicRead]
 
     def get_queryset(self):

@@ -6,7 +6,7 @@
 // stock_quantity / in_stock …). When it does not, availability is
 // honestly "unknown" with a null cap — never invented in-stock/cap-1000.
 // The server remains the final arbiter at cart/checkout.
-import { apiFetch, fetchAllPages } from "./client.ts";
+import { fetchAllPages } from "./client.ts";
 import type { Category, Product, StockStatus } from "../../data/catalog.ts";
 
 interface ApiCategory { id: number; name: string; name_ar: string; slug: string; description?: string; is_active: boolean }
@@ -102,6 +102,9 @@ function validSnapshot(raw: string): { products: Product[]; categories: Category
     const now = Date.now();
     if (typeof snap.at !== "number" || snap.at > now + 60_000 || now - snap.at >= CACHE_TTL_MS) return null;
     if (!Array.isArray(snap.products) || !Array.isArray(snap.categories)) return null;
+    // An empty snapshot (e.g. cached before products were imported)
+    // must never pin an empty store — always refetch instead.
+    if (snap.products.length === 0) return null;
     const okProduct = (x: unknown): boolean => {
       if (!x || typeof x !== "object") return false;
       const p = x as Record<string, unknown>;
@@ -132,11 +135,14 @@ export function loadCatalogFromApi(force = false): Promise<{ products: Product[]
     } catch { /* cache unavailable — fall through to network */ }
   }
   inflight = (async () => {
-    const [apiProducts, apiCategories] = await Promise.all([
-      fetchAllPages<ApiProduct>("/catalog/products/"),
-      apiFetch<ApiCategory[] | { results: ApiCategory[] }>("/catalog/categories/"),
+    // page_size=200 (backend max): 553 products = 3 parallel pages
+    // instead of 28 sequential ones (2026-12-12 mobile empty-store fix).
+    // Categories likewise — the old single fetch silently truncated
+    // 31 categories to the first 20.
+    const [apiProducts, catList] = await Promise.all([
+      fetchAllPages<ApiProduct>("/catalog/products/?page_size=200"),
+      fetchAllPages<ApiCategory>("/catalog/categories/?page_size=200"),
     ]);
-    const catList = Array.isArray(apiCategories) ? apiCategories : apiCategories.results;
     const data = {
       products: apiProducts.map(mapApiProduct),
       categories: (catList ?? []).filter((c) => c.is_active !== false).map(mapApiCategory),

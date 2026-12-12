@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useLocale } from "../../context/LocaleContext.tsx";
+import { useCatalogState } from "../../context/CatalogContext.tsx";
 import { ProductCard } from "./ProductCard.tsx";
 import { EmptyState } from "../ui/States.tsx";
 import { BRANDS, CATEGORIES, loc } from "../../data/catalog.ts";
@@ -21,6 +22,7 @@ const PRICE_RANGES: { value: string; max: number | null }[] = [
 ];
 export function ProductListing({ products, showFilters = true, showCategory = false }: { products: Product[]; showFilters?: boolean; showCategory?: boolean }) {
   const { locale, t } = useLocale();
+  const catalog = useCatalogState();
   const [sort, setSort] = useState("featured");
   const [brand, setBrand] = useState("");
   const [category, setCategory] = useState("");
@@ -140,7 +142,11 @@ export function ProductListing({ products, showFilters = true, showCategory = fa
 {listView ? <LayoutGrid size={18} aria-hidden="true" /> : <List size={18} aria-hidden="true" />}
         </button>
       </div>
-      {visible.length === 0
+      {visible.length === 0 && catalog.source === "api-loading"
+        ? <EmptyState title={t("shop.catalogLoading")} body="" />
+        : visible.length === 0 && catalog.source === "api-error"
+        ? <EmptyState title={t("shop.catalogError")} body="" actionLabel={t("shop.retry")} onAction={catalog.retry} />
+        : visible.length === 0
         ? <EmptyState title={t("shop.noResults")} body={t("shop.noResultsBody")} actionLabel={t("shop.clearFilters")} onAction={clear} />
         : <div className={`product-grid${listView ? " list-view" : ""}`}>{visible.map((p) => <ProductCard key={p.slug} product={p} />)}</div>}
     </div>

@@ -9,7 +9,7 @@
     "lint": "oxlint src tests vite.config.js",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "node --test tests/domain.test.mjs tests/orders.test.mjs tests/pricing.test.mjs tests/excel.test.mjs tests/repair.test.mjs tests/auth.test.mjs"
+    "test": "node --test tests/domain.test.mjs tests/orders.test.mjs tests/pricing.test.mjs tests/excel.test.mjs tests/repair.test.mjs tests/auth.test.mjs tests/catalog-cache.test.mjs"
   },
   "dependencies": {
     "@fontsource/alexandria": "^5.3.1",

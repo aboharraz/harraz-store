@@ -27,7 +27,12 @@ export function AppProviders({ children }) {
     if (!apiEnabled) return;
     let cancelled = false;
     if (!demoFallbackInApiMode) { setCatalogData([], [], "api-loading"); setSource("api-loading"); }
-    loadCatalogFromApi(attempt > 0)
+    loadCatalogFromApi(attempt > 0, ({ products, categories }) => {
+      // Stale-while-revalidate: render the cached public catalog
+      // instantly; the fresh fetch below replaces it when it lands.
+      if (cancelled || products.length === 0) return;
+      setCatalogData(products, categories, "api"); setSource("api");
+    })
       .then(({ products, categories }) => {
         if (cancelled) return;
         if (products.length > 0) { setCatalogData(products, categories, "api"); setSource("api"); }

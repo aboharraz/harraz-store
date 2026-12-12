@@ -7,6 +7,7 @@
 // honestly "unknown" with a null cap — never invented in-stock/cap-1000.
 // The server remains the final arbiter at cart/checkout.
 import { fetchAllPages } from "./client.ts";
+import { readCachedCatalog, writeCachedCatalog } from "./catalogCache.ts";
 import type { Category, Product, StockStatus } from "../../data/catalog.ts";
 
 interface ApiCategory { id: number; name: string; name_ar: string; slug: string; description?: string; is_active: boolean }
@@ -88,71 +89,52 @@ export function mapApiCategory(c: ApiCategory): Category {
   };
 }
 
-// Catalog cache: in-memory promise + 5-minute sessionStorage snapshot of
-// this PUBLIC, anonymous data (anon throttle protection). The snapshot
-// is schema-validated and its timestamp clamped (FE-32): a tampered or
-// future-dated snapshot is discarded, never trusted.
-const CACHE_KEY = "harraz.apiCatalog.v3"; // v3: pre-gating snapshots may hold wholesale prices — never read them
-const CACHE_TTL_MS = 5 * 60 * 1000;
+// Catalog loading: stale-while-revalidate (2026-12-12, Ahmed: cached
+// data so products show instantly). The last good PUBLIC catalog is
+// persisted in IndexedDB (catalogCache.ts, 24h hard expiry, wholesale
+// prices stripped). On load the cached catalog is handed to onCached
+// for immediate render, then the API is always revalidated in the
+// background and UI + cache are replaced with fresh data. If the
+// network fails, the cached catalog is returned instead of an error
+// state. force=true (retry / auth change) skips the cache entirely so
+// wholesale pricing always comes from a live authenticated fetch.
 let inflight: Promise<{ products: Product[]; categories: Category[] }> | null = null;
 
-function validSnapshot(raw: string): { products: Product[]; categories: Category[] } | null {
-  try {
-    const snap = JSON.parse(raw) as { at?: unknown; products?: unknown; categories?: unknown };
-    const now = Date.now();
-    if (typeof snap.at !== "number" || snap.at > now + 60_000 || now - snap.at >= CACHE_TTL_MS) return null;
-    if (!Array.isArray(snap.products) || !Array.isArray(snap.categories)) return null;
-    // An empty snapshot (e.g. cached before products were imported)
-    // must never pin an empty store — always refetch instead.
-    if (snap.products.length === 0) return null;
-    const okProduct = (x: unknown): boolean => {
-      if (!x || typeof x !== "object") return false;
-      const p = x as Record<string, unknown>;
-      return typeof p.slug === "string" && typeof p.priceMinor === "number" && Number.isFinite(p.priceMinor)
-        && (p.wholesalePriceMinor === null || typeof p.wholesalePriceMinor === "number") && (p.stockCap === null || typeof p.stockCap === "number")
-        && typeof p.name === "object" && p.name !== null;
-    };
-    const okCategory = (x: unknown): boolean => {
-      if (!x || typeof x !== "object") return false;
-      const c = x as Record<string, unknown>;
-      return typeof c.slug === "string" && typeof c.name === "object" && c.name !== null;
-    };
-    if (!snap.products.every(okProduct) || !snap.categories.every(okCategory)) return null;
-    // Snapshots are public data only: a wholesale number here can
-    // only be tampered in, so strip it rather than trust it.
-    const products = (snap.products as Product[]).map(
-      (p) => ({ ...p, wholesalePriceMinor: null }));
-    return { products, categories: snap.categories as Category[] };
-  } catch { return null; }
+async function fetchFreshCatalog(): Promise<{ products: Product[]; categories: Category[] }> {
+  // page_size=200 (backend max): 553 products = 3 parallel pages
+  // instead of 28 sequential ones (2026-12-12 mobile empty-store fix).
+  // Categories likewise — the old single fetch silently truncated
+  // 31 categories to the first 20.
+  const [apiProducts, catList] = await Promise.all([
+    fetchAllPages<ApiProduct>("/catalog/products/?page_size=200"),
+    fetchAllPages<ApiCategory>("/catalog/categories/?page_size=200"),
+  ]);
+  const data = {
+    products: apiProducts.map(mapApiProduct),
+    categories: (catList ?? []).filter((c) => c.is_active !== false).map(mapApiCategory),
+  };
+  // Persist public fields only (strip inside writeCachedCatalog);
+  // empty catalogs are never cached. Fire-and-forget.
+  void writeCachedCatalog(data);
+  return data;
 }
 
-export function loadCatalogFromApi(force = false): Promise<{ products: Product[]; categories: Category[] }> {
+export function loadCatalogFromApi(
+  force = false,
+  onCached?: (data: { products: Product[]; categories: Category[] }) => void,
+): Promise<{ products: Product[]; categories: Category[] }> {
   if (inflight) return inflight;
-  if (!force) {
-    try {
-      const raw = window.sessionStorage.getItem(CACHE_KEY);
-      if (raw) { const snap = validSnapshot(raw); if (snap) return Promise.resolve(snap); }
-    } catch { /* cache unavailable — fall through to network */ }
-  }
   inflight = (async () => {
-    // page_size=200 (backend max): 553 products = 3 parallel pages
-    // instead of 28 sequential ones (2026-12-12 mobile empty-store fix).
-    // Categories likewise — the old single fetch silently truncated
-    // 31 categories to the first 20.
-    const [apiProducts, catList] = await Promise.all([
-      fetchAllPages<ApiProduct>("/catalog/products/?page_size=200"),
-      fetchAllPages<ApiCategory>("/catalog/categories/?page_size=200"),
-    ]);
-    const data = {
-      products: apiProducts.map(mapApiProduct),
-      categories: (catList ?? []).filter((c) => c.is_active !== false).map(mapApiCategory),
-    };
-    // Never persist wholesale prices to web storage: a catalog that
-    // carries any (wholesale session) is memory-only.
-    if (!data.products.some((p) => p.wholesalePriceMinor != null)) {
-      try { window.sessionStorage.setItem(CACHE_KEY, JSON.stringify({ at: Date.now(), ...data })); } catch { /* ignore */ }
+    const cached = force ? null : await readCachedCatalog();
+    if (cached) {
+      try { onCached?.({ products: cached.products, categories: cached.categories }); } catch { /* render callback */ }
     }
-    return data;
+    try {
+      return await fetchFreshCatalog();
+    } catch (err) {
+      if (cached) return { products: cached.products, categories: cached.categories };
+      throw err;
+    }
   })().finally(() => { inflight = null; });
   return inflight;
 }

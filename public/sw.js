@@ -7,7 +7,7 @@
    - Navigations: network-first, falling back to the cached app shell offline.
    - NEVER cached: non-GET requests, checkout/admin routes, and any response
      that is not a static asset or image (no private or sensitive data). */
-const SW_VERSION = "v17-catalog-fast";
+const SW_VERSION = "v18-catalog-cache";
 const STATIC_CACHE = `harraz-static-${SW_VERSION}`;
 const IMAGE_CACHE = `harraz-images-${SW_VERSION}`;
 const PRECACHE = ["/", "/index.html", "/favicon.svg",
@@ -25,7 +25,26 @@ self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET") return; // never cache writes / order submissions
   const url = new URL(request.url);
-  if (url.origin !== self.location.origin) return;
+  // Product images live on the API origin (DB-backed /media): cache
+  // cross-origin image GETs stale-while-revalidate too, capped.
+  if (url.origin !== self.location.origin) {
+    if (request.destination === "image") {
+      event.respondWith((async () => {
+        const cache = await caches.open(IMAGE_CACHE);
+        const cached = await cache.match(request);
+        const network = fetch(request).then(async (res) => {
+          if (res.ok || res.type === "opaque") {
+            await cache.put(request, res.clone());
+            const keys = await cache.keys();
+            if (keys.length > 300) await Promise.all(keys.slice(0, keys.length - 300).map((k) => cache.delete(k)));
+          }
+          return res;
+        }).catch(() => cached);
+        return cached || network;
+      })());
+    }
+    return;
+  }
   if (url.pathname.startsWith("/checkout") || url.pathname.startsWith("/admin") || url.pathname.startsWith("/store-ops")) return; // sensitive flows: network only
 
   if (request.destination === "image" || url.pathname.startsWith("/demo-images/")) {

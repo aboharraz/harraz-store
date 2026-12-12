@@ -6,6 +6,7 @@ import { FrostedBottomNav } from "../components/layout/FrostedBottomNav.jsx";
 import { Footer } from "../components/layout/Footer.jsx";
 import { useLocale } from "../context/LocaleContext.tsx";
 import { useCatalogState } from "../context/CatalogContext.tsx";
+import { trackEvent } from "../services/api/events.ts";
 import "./StoreLayout.css";
 export function StoreLayout() {
   const { t } = useLocale();
@@ -18,6 +19,8 @@ export function StoreLayout() {
   // clicking anything landed scrolled at the footer — ScrollRestoration
   // restored the old scroll position). Intentional hash anchors only
   // exception. Manual restoration stops the browser interfering.
+  // Event tracking (2026-12-12): page_view per storefront route.
+  useEffect(() => { trackEvent("page_view"); }, [pathname]);
   useLayoutEffect(() => {
     if ("scrollRestoration" in window.history) window.history.scrollRestoration = "manual";
     if (!hash) window.scrollTo({ top: 0, left: 0, behavior: "instant" });

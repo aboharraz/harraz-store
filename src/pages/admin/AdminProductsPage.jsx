@@ -1,52 +1,97 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { PageShell } from "../../components/ui/PageShell.jsx";
 import { useLocale } from "../../context/LocaleContext.tsx";
-import { apiFetch, fetchAllPages, errorMessageKey, fieldErrors } from "../../services/api/client.ts";
-import { formatEGP } from "../../i18n/formatters.js";
-// Live product management against the store system (staff session
-// required — this page is only reachable after the AdminLayout
-// staff-role gate passes, and the API itself enforces staff-only
-// writes). Create/edit covers the fields the write serializer exposes:
-// names, slug, SKU, category, brand, prices, wholesale price + MOQ,
-// status, availability (status). Product images/variants are managed
-// through the API until a dedicated media flow exists (ADMIN report).
-const minor = (v) => Math.round(Number(v ?? 0) * 100);
-const emptyForm = { name: "", name_ar: "", slug: "", sku: "", category: "", brand: "", description: "", base_price: "", wholesale_price: "", compare_at_price: "", min_wholesale_qty: 1, status: "DRAFT", is_featured: false };
+import { apiFetch, errorMessageKey, fieldErrors } from "../../services/api/client.ts";
+import {
+  listAdminProducts, patchAdminProductStatus, downloadAdminProductsCsv, getCatalogMeta, pick,
+} from "../../services/api/adminApi.ts";
+import { AdminTitle, AdminState, Money, Num, Pagination, ProductStatus, TableWrap } from "./adminShared.jsx";
+import { dash } from "./adminHelpers.ts";
+
+// المنتجات — full admin table over GET /admin/products/ (search /
+// status / category / brand filters, sort, server pagination), CSV
+// export (Excel-compatible; no xlsx library in the bundle), inline
+// status toggle via PATCH /admin/products/<id>/status/, plus the existing
+// create/edit form (catalog write API) kept working.
+const PAGE_SIZE = 25;
+const SORTS = [
+  ["-created_at", "admin.sortNewest"], ["created_at", "admin.sortOldest"],
+  ["base_price", "admin.sortPriceAsc"], ["-base_price", "admin.sortPriceDesc"],
+  ["name", "admin.sortNameAsc"], ["-name", "admin.sortNameDesc"],
+  ["sku", "admin.colSku"],
+];
+const emptyForm = { name: "", name_ar: "", slug: "", sku: "", category: "", brand: "", description: "", base_price: "", wholesale_price: "", compare_at_price: "", min_wholesale_qty: 30, status: "DRAFT", is_featured: false };
+const nameOf = (v, locale) => {
+  if (v && typeof v === "object") return (locale === "ar" && v.name_ar) || v.name || v.slug || "—";
+  return dash(v);
+};
 
 export function AdminProductsPage() {
   const { t, locale } = useLocale();
-  const [rows, setRows] = useState(null);
-  const [cats, setCats] = useState([]);
-  const [brands, setBrands] = useState([]);
+  const [params, setParams] = useState({ q: "", status: "", category: "", brand: "", sort: "-created_at", page: 1 });
+  const [draftQ, setDraftQ] = useState("");
+  const [data, setData] = useState(null);
+  const [meta, setMeta] = useState({ categories: [], brands: [] });
   const [error, setError] = useState(null);
-  const [form, setForm] = useState(null); // null = closed
+  const [notice, setNotice] = useState(null);
+  const [form, setForm] = useState(null);
   const [busy, setBusy] = useState(false);
-  const busyRef = useRef(false);
+  const [exporting, setExporting] = useState(false);
   const [fieldErrs, setFieldErrs] = useState({});
+  const busyRef = useRef(false);
 
   const load = useCallback(() => {
-    Promise.all([
-      fetchAllPages("/catalog/products/"),
-      fetchAllPages("/catalog/categories/").catch(() => []),
-      fetchAllPages("/catalog/brands/").catch(() => []),
-    ]).then(([p, c, b]) => { setRows(p); setCats(c); setBrands(b); })
-      .catch(() => setError(t("shop.orderErrorGeneric")));
-  }, []); // eslint-disable-line
+    listAdminProducts({ ...params, page_size: PAGE_SIZE })
+      .then((d) => { setError(null); setData(d); })
+      .catch((e) => { setData({ count: 0, results: [] }); setError(t(errorMessageKey(e))); });
+  }, [params]); // eslint-disable-line
   useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    getCatalogMeta()
+      .then((m) => setMeta({
+        categories: Array.isArray(m?.categories) ? m.categories : [],
+        brands: Array.isArray(m?.brands) ? m.brands : [],
+      }))
+      .catch(() => { /* filter options are best-effort; table still works */ });
+  }, []);
 
-  const openEdit = (p) => setForm({
-    id: p.id, name: p.name ?? "", name_ar: p.name_ar ?? "", slug: p.slug ?? "", sku: p.sku ?? "",
-    category: p.category ?? "", brand: p.brand ?? "", description: p.description ?? "",
-    base_price: p.base_price ?? "", wholesale_price: p.wholesale_price ?? "",
-    compare_at_price: p.compare_at_price ?? "", min_wholesale_qty: p.min_wholesale_qty ?? 1,
-    status: p.status ?? "DRAFT", is_featured: !!p.is_featured,
-  });
+  const setParam = (k, v) => setParams((p) => ({ ...p, [k]: v, page: k === "page" ? v : 1 }));
+
+  const toggleStatus = async (row, status) => {
+    if (busyRef.current || status === row.status) return;
+    busyRef.current = true; setBusy(true); setError(null); setNotice(null);
+    try {
+      await patchAdminProductStatus(row.id, status);
+      setData((d) => d && ({ ...d, results: d.results.map((r) => (r.id === row.id ? { ...r, status } : r)) }));
+      setNotice(t("admin.saved"));
+    } catch (e) { setError(t(errorMessageKey(e))); load(); }
+    finally { busyRef.current = false; setBusy(false); }
+  };
+
+  const exportCsv = async () => {
+    setExporting(true); setError(null);
+    try { await downloadAdminProductsCsv(params); }
+    catch (e) { setError(t(errorMessageKey(e))); }
+    finally { setExporting(false); }
+  };
+
+  const openEdit = async (row) => {
+    // Admin rows are summary-shaped; fetch the full product for editing.
+    try {
+      const p = await apiFetch(`/catalog/products/${encodeURIComponent(String(row.id))}/`);
+      setForm({
+        id: p.id, name: p.name ?? "", name_ar: p.name_ar ?? "", slug: p.slug ?? "", sku: p.sku ?? "",
+        category: p.category ?? "", brand: p.brand ?? "", description: p.description ?? "",
+        base_price: p.base_price ?? "", wholesale_price: p.wholesale_price ?? "",
+        compare_at_price: p.compare_at_price ?? "", min_wholesale_qty: p.min_wholesale_qty ?? 30,
+        status: p.status ?? "DRAFT", is_featured: !!p.is_featured,
+      });
+    } catch (e) { setError(t(errorMessageKey(e))); }
+  };
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value }));
 
   const submit = async (e) => {
     e.preventDefault();
-    if (busyRef.current) return; // FE-25 synchronous guard
-    // FE-45 client validation: wholesale must be below retail, MOQ >= 1.
+    if (busyRef.current) return;
     const base = Number(form.base_price), wholesale = form.wholesale_price ? Number(form.wholesale_price) : null;
     const compare = form.compare_at_price ? Number(form.compare_at_price) : null;
     const errs = {};
@@ -68,7 +113,7 @@ export function AdminProductsPage() {
       await apiFetch(form.id ? `/catalog/products/${encodeURIComponent(String(form.id))}/` : "/catalog/products/", {
         method: form.id ? "PATCH" : "POST", body: JSON.stringify(body),
       });
-      setForm(null); load();
+      setForm(null); setNotice(t("admin.saved")); load();
     } catch (err) {
       const fields = fieldErrors(err);
       if (Object.keys(fields).length) setFieldErrs(fields);
@@ -76,17 +121,49 @@ export function AdminProductsPage() {
     } finally { busyRef.current = false; setBusy(false); }
   };
 
+  const rows = data?.results ?? null;
   return (
     <div>
-      <PageShell titleKey="pages.adminProducts" />
-      <p className="text-muted">{t("admin.liveProducts")}</p>
-      {error && <p role="alert">{error}</p>}
-      {Object.entries(fieldErrs).map(([k, v]) => <p key={k} role="alert">{k}: {v}</p>)}
-      <div className="admin-toolbar">
-        <button type="button" onClick={() => setForm({ ...emptyForm })}>{t("admin.addProduct")}</button>
-      </div>
+      <AdminTitle titleKey="pages.adminProducts" />
+      {notice && <p role="status" className="admin-notice">{notice}</p>}
+      <form className="admin-filters" onSubmit={(e) => { e.preventDefault(); setParam("q", draftQ.trim()); }}>
+        <label>{t("admin.search")}
+          <input type="search" value={draftQ} onChange={(e) => setDraftQ(e.target.value)} placeholder={t("admin.searchPlaceholder")} />
+        </label>
+        <label>{t("admin.status")}
+          <select value={params.status} onChange={(e) => setParam("status", e.target.value)}>
+            <option value="">{t("admin.all")}</option>
+            <option value="ACTIVE">{t("admin.statusActive")}</option>
+            <option value="DRAFT">{t("admin.statusDraft")}</option>
+            <option value="ARCHIVED">{t("admin.statusArchived")}</option>
+          </select>
+        </label>
+        <label>{t("admin.colCategory")}
+          <select value={params.category} onChange={(e) => setParam("category", e.target.value)}>
+            <option value="">{t("admin.all")}</option>
+            {meta.categories.map((c) => <option key={c.id ?? c.slug} value={c.slug ?? c.id}>{locale === "ar" && c.name_ar ? c.name_ar : c.name}</option>)}
+          </select>
+        </label>
+        <label>{t("admin.colBrand")}
+          <select value={params.brand} onChange={(e) => setParam("brand", e.target.value)}>
+            <option value="">{t("admin.all")}</option>
+            {meta.brands.map((b) => <option key={b.id ?? b.slug ?? b.name} value={b.slug ?? b.id ?? b.name}>{locale === "ar" && b.name_ar ? b.name_ar : b.name}</option>)}
+          </select>
+        </label>
+        <label>{t("admin.sort")}
+          <select value={params.sort} onChange={(e) => setParam("sort", e.target.value)}>
+            {SORTS.map(([v, k]) => <option key={v || "default"} value={v}>{t(k)}</option>)}
+          </select>
+        </label>
+        <button type="submit" className="btn btn-primary btn-md">{t("admin.applyFilters")}</button>
+        <button type="button" className="btn btn-secondary btn-md" disabled={exporting} onClick={exportCsv}>
+          {exporting ? t("admin.exporting") : t("admin.exportCsv")}
+        </button>
+        <button type="button" className="btn btn-secondary btn-md" onClick={() => setForm({ ...emptyForm })}>{t("admin.addProduct")}</button>
+      </form>
+      {Object.entries(fieldErrs).map(([k, v]) => <p key={k} role="alert" className="admin-alert">{k}: {v}</p>)}
       {form && (
-        <form className="admin-form" onSubmit={submit}>
+        <form className="admin-form" onSubmit={submit} style={{ marginInline: "auto", textAlign: "center" }}>
           <label>{t("admin.nameEn")}<input required value={form.name} onChange={set("name")} /></label>
           <label>{t("admin.nameAr")}<input value={form.name_ar} onChange={set("name_ar")} /></label>
           <label>Slug<input required value={form.slug} onChange={set("slug")} /></label>
@@ -94,43 +171,77 @@ export function AdminProductsPage() {
           <label>{t("admin.colCategory")}
             <select required value={form.category} onChange={set("category")}>
               <option value="">—</option>
-              {cats.map((c) => <option key={c.id} value={c.id}>{locale === "ar" && c.name_ar ? c.name_ar : c.name}</option>)}
+              {meta.categories.map((c) => <option key={c.id} value={c.id}>{locale === "ar" && c.name_ar ? c.name_ar : c.name}</option>)}
             </select></label>
           <label>{t("admin.colBrand")}
             <select value={form.brand ?? ""} onChange={set("brand")}>
               <option value="">—</option>
-              {brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              {meta.brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
             </select></label>
           <label>{t("admin.colPrice")} (EGP)<input required type="number" min="0" step="0.01" value={form.base_price} onChange={set("base_price")} /></label>
           <label>{t("admin.colWholesale")} (EGP)<input type="number" min="0" step="0.01" value={form.wholesale_price ?? ""} onChange={set("wholesale_price")} /></label>
+          <label>{t("admin.colCompareAt")} (EGP)<input type="number" min="0" step="0.01" value={form.compare_at_price ?? ""} onChange={set("compare_at_price")} /></label>
           <label>{t("admin.colMoq")}<input type="number" min="1" step="1" value={form.min_wholesale_qty} onChange={set("min_wholesale_qty")} /></label>
           <label>{t("admin.status")}
             <select value={form.status} onChange={set("status")}>
-              <option value="DRAFT">DRAFT</option><option value="ACTIVE">ACTIVE</option><option value="ARCHIVED">ARCHIVED</option>
+              <option value="DRAFT">{t("admin.statusDraft")}</option>
+              <option value="ACTIVE">{t("admin.statusActive")}</option>
+              <option value="ARCHIVED">{t("admin.statusArchived")}</option>
             </select></label>
           <label>Description<textarea value={form.description} onChange={set("description")} rows={3} /></label>
-          <div className="admin-toolbar">
-            <button type="submit" disabled={busy}>{form.id ? t("admin.save") : t("admin.create")}</button>
-            <button type="button" onClick={() => setForm(null)}>{t("admin.cancel")}</button>
+          <div className="admin-toolbar" style={{ justifyContent: "center" }}>
+            <button type="submit" className="btn btn-primary btn-md" disabled={busy}>{form.id ? t("admin.save") : t("admin.create")}</button>
+            <button type="button" className="btn btn-secondary btn-md" onClick={() => setForm(null)}>{t("admin.cancel")}</button>
           </div>
         </form>
       )}
-      {!rows && !error && <p role="status">…</p>}
-      {rows && (
-        <div style={{ overflowX: "auto" }}>
-        <table className="admin-table">
-          <thead><tr><th>{t("admin.colName")}</th><th>{t("admin.colSku")}</th><th>{t("admin.colStatus")}</th><th>{t("admin.colPrice")}</th><th>{t("admin.colWholesale")}</th><th>{t("admin.colMoq")}</th><th>{t("admin.actions")}</th></tr></thead>
-          <tbody>{rows.map((p) => (
-            <tr key={p.id}>
-              <td>{locale === "ar" && p.name_ar ? p.name_ar : p.name}</td><td>{p.sku}</td><td>{p.status}</td>
-              <td>{formatEGP(minor(p.base_price), locale)}</td>
-              <td>{p.wholesale_price != null ? formatEGP(minor(p.wholesale_price), locale) : "—"}</td>
-              <td>{p.min_wholesale_qty}</td>
-              <td><button type="button" onClick={() => openEdit(p)}>{t("admin.editProduct")}</button></td>
-            </tr>
-          ))}</tbody>
-        </table>
-        </div>
+      <AdminState error={error} loading={!rows && !error} empty={!!rows && rows.length === 0} />
+      {rows && rows.length > 0 && (
+        <>
+          <p className="admin-count-line">{t("admin.totalRows")}: <Num value={data.count} /></p>
+          <TableWrap>
+            <thead><tr>
+              <th>{t("admin.colSku")}</th><th>{t("admin.colName")}</th><th>{t("admin.colCategory")}</th><th>{t("admin.colBrand")}</th>
+              <th>{t("admin.colCost")}</th><th>{t("admin.colWholesale")}</th><th>{t("admin.colPrice")}</th><th>{t("admin.colCompareAt")}</th>
+              <th>{t("admin.colDiscount")}</th><th>{t("admin.colMoq")}</th><th>{t("admin.colStock")}</th>
+              <th>{t("admin.colImages")}</th><th>{t("admin.colVariants")}</th><th>{t("admin.colStatus")}</th><th>{t("admin.actions")}</th>
+            </tr></thead>
+            <tbody>{rows.map((p) => (
+              <tr key={p.id ?? p.sku}>
+                <td className="ltr-isolate">{dash(p.sku)}</td>
+                <td>{dash(locale === "ar" ? pick(p, ["name_ar", "name"]) : pick(p, ["name", "name_ar"]))}</td>
+                <td>{nameOf(p.category_name ?? p.category, locale)}</td>
+                <td>{nameOf(p.brand_name ?? p.brand, locale)}</td>
+                <td><Money value={p.cost_price} /></td>
+                <td><Money value={p.wholesale_price} /></td>
+                <td><Money value={p.base_price} /></td>
+                <td><Money value={p.compare_at_price} /></td>
+                <td>{p.discount_pct == null ? "—" : <><Num value={p.discount_pct} />%</>}</td>
+                <td><Num value={p.min_wholesale_qty} /></td>
+                <td>{p.track_stock === false ? t("admin.no") : <Num value={p.stock ?? p.stock_quantity} />}</td>
+                <td><Num value={p.images_count} /></td>
+                <td><Num value={p.variants_count} /></td>
+                <td>
+                  <span className={`admin-badge${String(p.status).toUpperCase() === "ACTIVE" ? " admin-badge-silver" : ""}`}>
+                    <ProductStatus code={p.status} />
+                  </span>
+                </td>
+                <td>
+                  <select className="admin-inline-select" aria-label={t("admin.toggleStatus")} disabled={busy}
+                    value={String(p.status ?? "DRAFT").toUpperCase()}
+                    onChange={(e) => toggleStatus(p, e.target.value)}>
+                    <option value="ACTIVE">{t("admin.statusActive")}</option>
+                    <option value="DRAFT">{t("admin.statusDraft")}</option>
+                    {String(p.status).toUpperCase() === "ARCHIVED" && (
+                      <option value="ARCHIVED" disabled>{t("admin.statusArchived")}</option>)}
+                  </select>{" "}
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => openEdit(p)}>{t("admin.editProduct")}</button>
+                </td>
+              </tr>
+            ))}</tbody>
+          </TableWrap>
+          <Pagination page={params.page} count={data.count} pageSize={PAGE_SIZE} onPage={(pg) => setParam("page", pg)} />
+        </>
       )}
     </div>
   );

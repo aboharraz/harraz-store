@@ -1,68 +1,124 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { PageShell } from "../../components/ui/PageShell.jsx";
 import { useLocale } from "../../context/LocaleContext.tsx";
-import { apiFetch, errorMessageKey } from "../../services/api/client.ts";
-import { formatEGP } from "../../i18n/formatters.js";
+import { errorMessageKey } from "../../services/api/client.ts";
+import { listAdminOrders, patchAdminOrderStatus, pick } from "../../services/api/adminApi.ts";
+import { orderStatusLabelKey } from "../../domain/orders/statusLabels.ts";
+import { AdminTitle, AdminState, Money, Num, DateTime, DepositStatus, Pagination, TableWrap } from "./adminShared.jsx";
+import { dash, waLink } from "./adminHelpers.ts";
 
-// Live orders (staff session). CT-11: real pagination — older orders are
-// reachable page by page instead of silently truncated at page 1.
-const minor = (v) => Math.round(Number(v ?? 0) * 100);
-const PAGE_SIZE = 20;
+// الطلبات — GET /admin/orders/ with status / wholesale / search
+// filters + pagination, WhatsApp link per customer, and inline status
+// transition via POST /admin/orders/<id>/transition/. Row click opens
+// the existing order detail page (deposit verification lives there).
+const PAGE_SIZE = 25;
+const STATUSES = ["PLACED", "CONFIRMED", "PREPARING", "SHIPPED", "DELIVERED", "CANCELLED", "RETURNED"];
 
 export function AdminOrdersPage() {
-  const { t, locale } = useLocale();
-  const [rowsState, setRowsState] = useState(null); // {page, rows}
-  const rows = rowsState && rowsState.page === page ? rowsState.rows : null;
-  const [count, setCount] = useState(0);
-  const [page, setPage] = useState(1);
+  const { t } = useLocale();
+  const [params, setParams] = useState({ q: "", status: "", wholesale: "", page: 1 });
+  const [draftQ, setDraftQ] = useState("");
+  const [data, setData] = useState(null);
   const [error, setError] = useState(null);
-  useEffect(() => {
-    let cancelled = false;
-    setError(null);
-    apiFetch(`/orders/?page=${page}`)
-      .then((data) => {
-        if (cancelled) return;
-        const list = data.results ?? data;
-        setRowsState({ page, rows: Array.isArray(list) ? list : [] });
-        setCount(typeof data.count === "number" ? data.count : (Array.isArray(list) ? list.length : 0));
-      })
-      .catch((e) => { if (!cancelled) setError(t(errorMessageKey(e))); });
-    return () => { cancelled = true; };
-  }, [page]); // eslint-disable-line
-  const pages = Math.max(1, Math.ceil(count / PAGE_SIZE));
+  const [notice, setNotice] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+
+  const load = useCallback(() => {
+    listAdminOrders({ ...params, page_size: PAGE_SIZE })
+      .then((d) => { setError(null); setData(d); })
+      .catch((e) => { setData({ count: 0, results: [] }); setError(t(errorMessageKey(e))); });
+  }, [params]); // eslint-disable-line
+  useEffect(() => { load(); }, [load]);
+
+  const setParam = (k, v) => setParams((p) => ({ ...p, [k]: v, page: k === "page" ? v : 1 }));
+
+  const changeStatus = async (order, status) => {
+    if (busyRef.current || status === order.status || order.id == null) return;
+    busyRef.current = true; setBusy(true); setError(null); setNotice(null);
+    try {
+      await patchAdminOrderStatus(order.id, status);
+      setData((d) => d && ({ ...d, results: d.results.map((r) => (r.id === order.id ? { ...r, status } : r)) }));
+      setNotice(t("admin.saved"));
+    } catch (e) { setError(t(errorMessageKey(e))); load(); }
+    finally { busyRef.current = false; setBusy(false); }
+  };
+
+  const rows = data?.results ?? null;
   return (
     <div>
-      <PageShell titleKey="pages.adminOrders" hidePhaseNote />
-      {error && <p role="alert">{error}</p>}
-      {!rows && !error && <p role="status">…</p>}
-      {rows && (
-        <div style={{ overflowX: "auto" }}>
-        <table className="admin-table">
-          <thead><tr>
-            <th>{t("admin.colOrder")}</th><th>{t("admin.colStatus")}</th>
-            <th>{t("admin.colTotal")}</th><th>{t("admin.colDeposit")}</th>
-            <th>{t("admin.colRemaining")}</th><th>{t("admin.colDepositStatus")}</th>
-          </tr></thead>
-          <tbody>{rows.map((o) => (
-            <tr key={o.id}>
-              <td><Link to={`/store-ops/orders/${encodeURIComponent(String(o.id))}`}>{o.number}</Link></td>
-              <td>{o.status}</td>
-              <td>{formatEGP(minor(o.total), locale)}</td>
-              <td>{formatEGP(minor(o.deposit_amount), locale)}</td>
-              <td>{formatEGP(minor(o.remaining_amount), locale)}</td>
-              <td>{o.deposit_status}</td>
-            </tr>
-          ))}</tbody>
-        </table>
-        </div>
-      )}
-      {pages > 1 && (
-        <p className="admin-toolbar">
-          <button type="button" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>{t("shop.prevPage")}</button>
-          <span>{t("shop.pageOf").replace("{page}", String(page)).replace("{pages}", String(pages))}</span>
-          <button type="button" disabled={page >= pages} onClick={() => setPage((p) => p + 1)}>{t("shop.nextPage")}</button>
-        </p>
+      <AdminTitle titleKey="pages.adminOrders" />
+      {notice && <p role="status" className="admin-notice">{notice}</p>}
+      <form className="admin-filters" onSubmit={(e) => { e.preventDefault(); setParam("q", draftQ.trim()); }}>
+        <label>{t("admin.search")}
+          <input type="search" value={draftQ} onChange={(e) => setDraftQ(e.target.value)} placeholder={t("admin.searchPlaceholder")} />
+        </label>
+        <label>{t("admin.status")}
+          <select value={params.status} onChange={(e) => setParam("status", e.target.value)}>
+            <option value="">{t("admin.all")}</option>
+            {STATUSES.map((s) => <option key={s} value={s}>{t(orderStatusLabelKey(s))}</option>)}
+          </select>
+        </label>
+        <label>{t("admin.colType")}
+          <select value={params.wholesale} onChange={(e) => setParam("wholesale", e.target.value)}>
+            <option value="">{t("admin.all")}</option>
+            <option value="true">{t("admin.wholesale")}</option>
+            <option value="false">{t("admin.retail")}</option>
+          </select>
+        </label>
+        <button type="submit" className="btn btn-primary btn-md">{t("admin.applyFilters")}</button>
+      </form>
+      <AdminState error={error} loading={!rows && !error} empty={!!rows && rows.length === 0} />
+      {rows && rows.length > 0 && (
+        <>
+          <p className="admin-count-line">{t("admin.totalRows")}: <Num value={data.count} /></p>
+          <TableWrap>
+            <thead><tr>
+              <th>{t("admin.colOrder")}</th><th>{t("admin.colDateTime")}</th><th>{t("admin.colCustomer")}</th>
+              <th>{t("admin.colPhone")}</th><th>{t("admin.colGovernorate")}</th><th>{t("admin.colItems")}</th>
+              <th>{t("admin.colSubtotal")}</th><th>{t("admin.colShippingFee")}</th><th>{t("admin.colTotal")}</th>
+              <th>{t("admin.colDeposit")}</th><th>{t("admin.colRemaining")}</th><th>{t("admin.colDepositStatus")}</th>
+              <th>{t("admin.colType")}</th><th>{t("admin.colStatus")}</th>
+            </tr></thead>
+            <tbody>{rows.map((o, i) => {
+              const wa = o.whatsapp_phone ? `https://wa.me/${String(o.whatsapp_phone).replace(/\D/g, "")}` : waLink(o.customer_phone ?? o.phone);
+              return (
+                <tr key={o.number ?? o.id ?? i}>
+                  <td>{o.id != null
+                    ? <Link to={`/store-ops/orders/${encodeURIComponent(String(o.id))}`}>{dash(o.number ?? o.id)}</Link>
+                    : dash(o.number)}</td>
+                  <td><DateTime value={o.created_at} /></td>
+                  <td>
+                    {dash(pick(o, ["customer_name", "customer", "name"]))}
+                    {o.is_guest != null && <><br /><span className="admin-badge">{o.is_guest ? t("admin.guest") : t("admin.registered")}</span></>}
+                    {(o.customer_email ?? o.email) && <><br /><span className="ltr-isolate">{o.customer_email ?? o.email}</span></>}
+                  </td>
+                  <td>
+                    <span className="ltr-isolate">{dash(o.customer_phone ?? o.phone)}</span>
+                    {wa && <><br /><a className="admin-wa" href={wa} target="_blank" rel="noreferrer">{t("admin.whatsappCustomer")}</a></>}
+                  </td>
+                  <td>{dash(pick(o, ["governorate_name", "governorate"]))}</td>
+                  <td><Num value={o.items_count} /></td>
+                  <td><Money value={o.subtotal} /></td>
+                  <td><Money value={o.shipping_fee} /></td>
+                  <td><Money value={o.total} /></td>
+                  <td><Money value={o.deposit_amount} /></td>
+                  <td><Money value={o.remaining_amount} /></td>
+                  <td><DepositStatus code={o.deposit_status} /></td>
+                  <td>{o.is_wholesale == null ? "—" : <span className={`admin-badge${o.is_wholesale ? " admin-badge-silver" : ""}`}>{o.is_wholesale ? t("admin.wholesale") : t("admin.retail")}</span>}</td>
+                  <td>
+                    <select className="admin-inline-select" aria-label={t("admin.changeStatus")} disabled={busy || o.id == null}
+                      value={String(o.status ?? "PLACED").toUpperCase()}
+                      onChange={(e) => changeStatus(o, e.target.value)}>
+                      {STATUSES.map((s) => <option key={s} value={s}>{t(orderStatusLabelKey(s))}</option>)}
+                    </select>
+                  </td>
+                </tr>
+              );
+            })}</tbody>
+          </TableWrap>
+          <Pagination page={params.page} count={data.count} pageSize={PAGE_SIZE} onPage={(pg) => setParam("page", pg)} />
+        </>
       )}
     </div>
   );

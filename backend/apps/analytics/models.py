@@ -1,0 +1,63 @@
+"""First-party storefront event tracking (admin rebuild, 2026-12-12).
+
+Privacy by design:
+- No IP address is ever stored on an event.
+- The client session identifier is stored ONLY as its SHA-256 hash
+  (``session_key_hash``); the raw value never reaches the database.
+- No price/cost/wholesale data, no free-form metadata blob: the
+  ingest serializer (apps.analytics.event_views) rejects unknown
+  fields, so nothing sensitive can be smuggled into a row.
+"""
+from django.conf import settings
+from django.db import models
+
+
+class StoreEventType(models.TextChoices):
+    PAGE_VIEW = "page_view", "Page view"
+    PRODUCT_VIEW = "product_view", "Product view"
+    SEARCH = "search", "Search"
+    ADD_TO_CART = "add_to_cart", "Add to cart"
+    CHECKOUT_START = "checkout_start", "Checkout start"
+
+
+class StoreEvent(models.Model):
+    """One first-party storefront event.
+
+    ``search_term`` is stored normalized (trimmed, whitespace
+    collapsed, case-folded, max 120 chars) by the ingest serializer.
+    ``path`` is stored without query string or fragment.
+    """
+
+    event_type = models.CharField(
+        max_length=20, choices=StoreEventType.choices, db_index=True)
+    product = models.ForeignKey(
+        "catalog.Product", null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="store_events")
+    category_slug = models.SlugField(max_length=120, blank=True, default="")
+    search_term = models.CharField(max_length=120, blank=True, default="")
+    results_count = models.PositiveIntegerField(null=True, blank=True)
+    # SHA-256 hex digest of the client session key — never the raw key.
+    session_key_hash = models.CharField(max_length=64, blank=True, default="")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="store_events")
+    path = models.CharField(max_length=512, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["event_type", "created_at"],
+                         name="ev_type_created_idx"),
+            models.Index(fields=["product", "event_type"],
+                         name="ev_product_idx"),
+            models.Index(fields=["search_term", "event_type"],
+                         name="ev_search_idx"),
+            models.Index(fields=["session_key_hash", "created_at"],
+                         name="ev_session_idx"),
+            models.Index(fields=["category_slug", "event_type"],
+                         name="ev_category_idx"),
+        ]
+
+    def __str__(self):
+        return f"{self.event_type} @ {self.created_at:%Y-%m-%d %H:%M}"

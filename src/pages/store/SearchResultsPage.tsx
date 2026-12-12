@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useLocale } from "../../context/LocaleContext.tsx";
 import { useCatalogState } from "../../context/CatalogContext.tsx";
@@ -6,6 +6,7 @@ import { PRODUCTS, visibleCategories } from "../../data/catalog.ts";
 import { searchProducts } from "../../domain/search/search.ts";
 import { ProductListing } from "../../components/commerce/ProductListing.tsx";
 import { Breadcrumb } from "../../components/ui/Breadcrumb.jsx";
+import { trackEvent } from "../../services/api/events.ts";
 import "./SearchResultsPage.css";
 // Search header adapted from the owner's "After" reference (2026-12-07):
 // white pill container, back arrow, soft filled input, clear (×) button.
@@ -14,7 +15,7 @@ import "./SearchResultsPage.css";
 // decorative/dead buttons).
 export function SearchResultsPage() {
   const { t } = useLocale();
-  useCatalogState(); // re-render when the async catalog (API/demo fixture) arrives
+  const catalog = useCatalogState(); // re-render when the async catalog (API/demo fixture) arrives
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const q = params.get("q") ?? "";
@@ -22,6 +23,16 @@ export function SearchResultsPage() {
   const value = draft && draft.q === q ? draft.value : q;
   const setValue = (v: string) => setDraft({ q, value: v });
   const results = searchProducts(PRODUCTS, visibleCategories(), q);
+  // Event tracking: one search event per term+count, only once the
+  // catalog has actually loaded (never a fake zero while loading).
+  const trackedSearch = useRef("");
+  useEffect(() => {
+    if (!q.trim() || catalog.source === "api-loading" || catalog.source === "api-error") return;
+    const key = `${q}|${results.length}`;
+    if (trackedSearch.current === key) return;
+    trackedSearch.current = key;
+    trackEvent("search", { search_term: q, results_count: results.length });
+  }, [q, results.length, catalog.source]);
   return (
     <section className="container page-shell">
       <Breadcrumb ariaLabel={t("uikit.breadcrumb")} items={[{ label: t("nav.home"), to: "/" }, { label: t("pages.searchResults") }]} />

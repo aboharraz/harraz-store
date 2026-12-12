@@ -18,6 +18,7 @@ import { discountPercent, resolveProductPricing } from "../../domain/pricing/pri
 import type { PriceMode } from "../../domain/pricing/pricing.ts";
 import { ChevronLeft, Heart, ShoppingCart } from "lucide-react";
 import { CATEGORY_ICONS } from "../../components/brand/categoryIcons.ts";
+import { trackEvent } from "../../services/api/events.ts";
 import "./ProductDetailsPage.css";
 export function ProductDetailsPage() {
   const { slug } = useParams();
@@ -31,6 +32,10 @@ export function ProductDetailsPage() {
   const [qty, setQty] = useState(1);
   const [variantId, setVariantId] = useState<number | null>(null);
   useEffect(() => { if (product) shop.pushRecent(product.slug); setQty(1); setVariantId(null); }, [slug]); // eslint-disable-line
+  // Event tracking: product_view once the real product is known.
+  useEffect(() => {
+    if (product) trackEvent("product_view", { product_id: product.apiId ?? null, category: product.category });
+  }, [product?.slug, product?.apiId]); // eslint-disable-line
   // Still loading: honest loading state, never "no results" (FE-09).
   if (!product && catalog.source === "api-loading") return <section className="container page-shell"><EmptyState title={t("shop.catalogLoading")} body="" /></section>;
   if (!product && catalog.source === "api-error") return <section className="container page-shell"><EmptyState title={t("shop.catalogError")} body="" actionLabel={t("shop.retry")} onAction={catalog.retry} /></section>;

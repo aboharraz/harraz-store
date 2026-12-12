@@ -22,6 +22,7 @@ import { Button } from "../../components/ui/Button.jsx";
 import { EmptyState } from "../../components/ui/States.tsx";
 import { formatEGP } from "../../i18n/formatters.js";
 import { Steps } from "../../components/ui/Steps.tsx";
+import { trackEvent } from "../../services/api/events.ts";
 import "./CartPage.css";
 import "./CheckoutPage.css";
 
@@ -70,6 +71,8 @@ export function CheckoutPage() {
   const [apiGovs, setApiGovs] = useState<ApiGovernorate[] | null>(null);
   const [govError, setGovError] = useState(false);
   const [rates, setRates] = useState<ShippingRate[]>([]);
+  // Event tracking: checkout_start once, only with items in the cart.
+  useEffect(() => { if (shop.cart.length > 0) trackEvent("checkout_start"); }, []); // eslint-disable-line
   useEffect(() => {
     if (!apiEnabled) return;
     let cancelled = false;

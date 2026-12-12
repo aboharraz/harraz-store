@@ -4,6 +4,7 @@ import { storageGet, storageSet } from "../utils/storage.js";
 import { getProduct } from "../data/catalog.ts";
 import type { PriceMode } from "../domain/pricing/pricing.ts";
 import { sanitizeCart, sanitizeSlugList, addableQty, MAX_LINE_QTY } from "../domain/cart/cartValidation.ts";
+import { trackEvent } from "../services/api/events.ts";
 export interface CartLine { slug: string; qty: number; mode: PriceMode; variantId?: number }
 interface ShopContextValue {
   cart: CartLine[]; wishlist: string[]; compare: string[]; recentlyViewed: string[]; cartCount: number;
@@ -57,6 +58,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     if (!product || product.stockStatus === "out") return 0;
     const added = addableQty(cartRef.current, slug, qty, product.stockCap);
     if (added < 1) return 0;
+    trackEvent("add_to_cart", { product_id: product.apiId ?? null, category: product.category });
     setCart((prev) => {
       const i = prev.findIndex((l) => l.slug === slug && l.mode === mode && (l.variantId ?? null) === (variantId ?? null));
       return i >= 0

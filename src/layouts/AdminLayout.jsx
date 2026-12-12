@@ -4,6 +4,7 @@ import { useAuth } from "../context/AuthContext.tsx";
 import { useLocale } from "../context/LocaleContext.tsx";
 import { ADMIN_LOGIN } from "../routes/authRedirect.ts";
 import "./AdminLayout.css";
+import "./Admin.css";
 // Operations console shell (Phase 6B) — PURE layout: sidebar, navigation,
 // signed-in identity, logout. It contains no login form and no gate
 // logic: ProtectedRoute (src/routes/ProtectedRoute.jsx) decides who may
@@ -19,19 +20,27 @@ export function AdminLayout() {
     await logout();
     navigate(ADMIN_LOGIN, { replace: true });
   };
+  // Organized console sections (2026-12-12): dashboard, products,
+  // orders, customers, wholesale requests, catalog meta, shipping,
+  // customer insights, activity log, Excel centre, inventory.
   const links = [
-    { to: "/store-ops", key: "pages.admin", end: true },
+    { to: "/store-ops", key: "admin.dashboard", end: true },
     { to: "/store-ops/products", key: "pages.adminProducts" },
-    { to: "/store-ops/inventory", key: "pages.adminInventory" },
-    { to: "/store-ops/excel", key: "pages.adminExcel" },
     { to: "/store-ops/orders", key: "pages.adminOrders" },
+    { to: "/store-ops/customers", key: "admin.customers" },
     { to: "/store-ops/requests", key: "pages.adminRequests" },
+    { to: "/store-ops/catalog-meta", key: "admin.catalogMeta" },
+    { to: "/store-ops/shipping", key: "admin.shipping" },
+    { to: "/store-ops/insights", key: "admin.insights" },
+    { to: "/store-ops/audit-log", key: "admin.auditLog" },
+    { to: "/store-ops/excel", key: "pages.adminExcel" },
+    { to: "/store-ops/inventory", key: "pages.adminInventory" },
   ];
   return (
     <div className="admin-layout">
       <aside className="admin-sidebar">
         <Link to="/" className="logo">HARRAZ <span>STORE</span></Link>
-        <p className="admin-demo" role="note">{t("admin.sessionAs")}: {user?.email} ({user?.role})</p>
+        <p className="admin-session" role="note">{t("admin.sessionAs")}: {user?.email} ({user?.role})</p>
         <nav aria-label={t("a11y.mainNav")}>
           {links.map((l) => (<NavLink key={l.to} to={l.to} end={l.end}>{t(l.key)}</NavLink>))}
         </nav>

@@ -266,6 +266,10 @@ REST_FRAMEWORK = {
         # above the generic 1000/day user throttle. Staff-only
         # endpoints, still bounded.
         "catalog_upload": "20000/day",
+        # First-party event ingest (POST /api/v1/events/): public,
+        # per (trusted-hop IP, hashed session) — see
+        # apps.analytics.event_views.StoreEventThrottle.
+        "store_events": "120/min",
     },
     # Trusted XFF hops (Render/Cloudflare edge appends client+edge);
     # without this DRF keys throttles on the whole forgeable XFF string.

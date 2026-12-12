@@ -34,7 +34,7 @@ from apps.catalog.models import Brand, Category, Product, ProductStatus
 from apps.customers.models import normalize_egyptian_phone
 from apps.inventory.models import StockLevel
 from apps.orders.models import DepositStatus, Order, OrderStatus
-from apps.orders.services import transition_order
+from apps.orders.services import decide_order_completion, transition_order
 from apps.payments.models import (
     PaymentTransaction, TransactionStatus, TransactionType,
 )
@@ -367,7 +367,7 @@ _ORDER_ORDERING = {
 
 def _admin_orders_queryset(request=None):
     qs = (
-        Order.objects.select_related("user")
+        Order.objects.select_related("user", "completion_decided_by")
         .prefetch_related("items")
         .annotate(
             items_count=Count("items", distinct=True),
@@ -452,6 +452,11 @@ def _order_row(order, *, detail=False) -> dict:
         "deposit_status": order.deposit_status,
         "status": order.status,
         "is_wholesale": order.is_wholesale,
+        "completion_decision": order.completion_decision or None,
+        "completion_decided_at": _iso(order.completion_decided_at),
+        "completion_decided_by": (
+            order.completion_decided_by.email
+            if order.completion_decided_by_id else None),
     }
     if detail:
         row.update({
@@ -523,6 +528,61 @@ class AdminOrderTransitionView(_StaffView):
             actor=request.user, action="ORDER_TRANSITION",
             target_type="Order", target_id=result.pk,
             metadata={"to": result.status, "number": result.number})
+        annotated = _admin_orders_queryset().get(pk=pk)
+        return Response(_order_row(annotated, detail=True))
+
+
+class AdminOrderCompletionListView(_StaffView):
+    """GET /api/v1/admin/order-completion/?state=pending|history
+
+    «إتمام الطلبات»: pending = PLACED orders awaiting the owner's
+    ✓/✗ (oldest first — the queue he works through); history =
+    decided orders with result + timestamp + decider (newest first)."""
+
+    def get(self, request):
+        state = (request.query_params.get("state") or "pending").lower()
+        if state not in ("pending", "history"):
+            raise ValidationError({"state": "Use pending or history."})
+        qs = _admin_orders_queryset()
+        if state == "pending":
+            qs = qs.filter(status=OrderStatus.PLACED,
+                           completion_decision="").order_by("created_at")
+        else:
+            qs = qs.exclude(completion_decision="").order_by(
+                "-completion_decided_at")
+        return _paginated(request, qs, lambda order: _order_row(order))
+
+
+class AdminOrderCompletionDecisionView(_StaffView):
+    """POST /api/v1/admin/orders/<id>/completion/ {"completed": true|false}
+
+    ✓ completed -> CONFIRMED (stock committed exactly once);
+    ✗ not completed -> CANCELLED (reservation released)."""
+
+    def post(self, request, pk):
+        _reject_unknown(request.data, {"completed"})
+        completed = request.data.get("completed")
+        if not isinstance(completed, bool):
+            raise ValidationError({"completed": "Boolean required."})
+        order = get_object_or_404(Order, pk=pk)
+        from django.core.exceptions import (
+            PermissionDenied as DjangoPermissionDenied,
+            ValidationError as DjangoValidationError,
+        )
+        from rest_framework.exceptions import PermissionDenied
+        try:
+            result = decide_order_completion(
+                actor=request.user, order=order, completed=completed)
+        except DjangoPermissionDenied as exc:
+            raise PermissionDenied(str(exc))
+        except DjangoValidationError as exc:
+            raise ValidationError({"completed": str(exc)})
+        record_audit(
+            actor=request.user,
+            action=("ORDER_COMPLETION_CONFIRMED" if completed
+                    else "ORDER_COMPLETION_REJECTED"),
+            target_type="Order", target_id=result.pk,
+            metadata={"number": result.number, "to": result.status})
         annotated = _admin_orders_queryset().get(pk=pk)
         return Response(_order_row(annotated, detail=True))
 

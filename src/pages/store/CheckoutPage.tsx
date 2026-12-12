@@ -242,7 +242,13 @@ export function CheckoutPage() {
       }
       storeAttempt(null); // attempt complete — repeat order gets a new key
       shop.clearCart();
-      setHandoff({ order, url: buildWhatsAppUrl(order, locale), message: buildWhatsAppMessage(order, locale), previewTotalMinor: preview.totalMinor });
+      const url = buildWhatsAppUrl(order, locale);
+      setHandoff({ order, url, message: buildWhatsAppMessage(order, locale), previewTotalMinor: preview.totalMinor });
+      // Ahmed 2026-12-13: pressing complete-order redirects straight
+      // to WhatsApp (order already saved above, message carries the
+      // order number + full info). Same-tab assign keeps this page in
+      // history, so Back returns to the saved-order hand-off.
+      window.location.assign(url);
     } catch (err) {
       // Honest failure: nothing was saved, cart + attempt key kept so
       // retry is safe and idempotent. Map server field errors to the

@@ -87,6 +87,7 @@ export const router = createBrowserRouter([
           { path: "inventory", element: page(() => import("../pages/admin/AdminInventoryPage.jsx"), "AdminInventoryPage") },
           { path: "excel", element: page(() => import("../pages/admin/AdminExcelPage.jsx"), "AdminExcelPage") },
           { path: "orders", element: page(() => import("../pages/admin/AdminOrdersPage.jsx"), "AdminOrdersPage") },
+          { path: "order-completion", element: page(() => import("../pages/admin/AdminOrderCompletionPage.jsx"), "AdminOrderCompletionPage") },
           { path: "orders/:orderRef", element: page(() => import("../pages/admin/AdminOrderDetailsPage.jsx"), "AdminOrderDetailsPage") },
           { path: "wholesale", element: page(() => import("../pages/admin/AdminWholesalePage.jsx"), "AdminWholesalePage") },
           { path: "requests", element: page(() => import("../pages/admin/AdminWholesaleRequestsPage.jsx"), "AdminWholesaleRequestsPage") },

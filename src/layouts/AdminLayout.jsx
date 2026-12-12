@@ -25,6 +25,7 @@ export function AdminLayout() {
   // customer insights, activity log, Excel centre, inventory.
   const links = [
     { to: "/store-ops", key: "admin.dashboard", end: true },
+    { to: "/store-ops/order-completion", key: "pages.adminOrderCompletion" },
     { to: "/store-ops/products", key: "pages.adminProducts" },
     { to: "/store-ops/orders", key: "pages.adminOrders" },
     { to: "/store-ops/customers", key: "admin.customers" },

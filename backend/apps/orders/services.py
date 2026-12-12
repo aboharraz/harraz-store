@@ -27,8 +27,8 @@ from apps.inventory import services as stock
 from apps.shipping.models import Governorate, ShippingRate
 
 from .models import (
-    Cart, CartItem, DeliveryMethod, DepositStatus, Order, OrderItem,
-    OrderStatus, StockState,
+    Cart, CartItem, CompletionDecision, DeliveryMethod, DepositStatus,
+    Order, OrderItem, OrderStatus, StockState,
 )
 
 ALLOWED_TRANSITIONS = {
@@ -420,3 +420,33 @@ def expire_reservations(*, hours: int | None = None, dry_run: bool = False,
                          metadata={"number": order.number, "hours": hours})
             expired.append(order.number)
     return expired
+
+
+@transaction.atomic
+def decide_order_completion(*, actor, order: Order, completed: bool) -> Order:
+    """Owner ✓/✗ in «إتمام الطلبات» (Ahmed 2026-12-13).
+
+    Exactly-once: only a PLACED order with no prior decision can be
+    decided; a second click (or a race) is refused, so stock is
+    committed/released exactly once via transition_order. ✓ confirms
+    the order (CONFIRMED, reservation committed); ✗ cancels it
+    (reservation released, excluded from revenue/deposit KPIs).
+    Result + timestamp + decider are stored on the order (history)."""
+    if actor.role not in ("STAFF", "ADMINISTRATOR", "OWNER"):
+        raise PermissionDenied("Only staff can decide order completion.")
+    locked = Order.objects.select_for_update().get(pk=order.pk)
+    if locked.completion_decision or locked.status != OrderStatus.PLACED:
+        raise ValidationError("This order was already decided.")
+    result = transition_order(
+        actor=actor, order=locked,
+        new_status=(OrderStatus.CONFIRMED if completed
+                    else OrderStatus.CANCELLED))
+    result.completion_decision = (
+        CompletionDecision.COMPLETED if completed
+        else CompletionDecision.NOT_COMPLETED)
+    result.completion_decided_at = timezone.now()
+    result.completion_decided_by = actor
+    result.save(update_fields=[
+        "completion_decision", "completion_decided_at",
+        "completion_decided_by", "updated_at"])
+    return result

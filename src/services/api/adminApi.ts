@@ -87,6 +87,16 @@ export interface AdminOrderParams { status?: string; wholesale?: string; q?: str
 export const listAdminOrders = (params: AdminOrderParams = {}) =>
   apiFetch<unknown>(`/admin/orders/${buildQuery({ ...params })}`).then(normalizePage<Record<string, unknown>>);
 
+/** «إتمام الطلبات» queue/history: GET /admin/order-completion/?state= */
+export const listOrderCompletion = (state: "pending" | "history", params: AdminOrderParams = {}) =>
+  apiFetch<unknown>(`/admin/order-completion/${buildQuery({ state, ...params })}`).then(normalizePage<Record<string, unknown>>);
+
+/** Owner ✓/✗ decision: POST /admin/orders/<id>/completion/ {completed}. */
+export const decideOrderCompletion = (id: string | number, completed: boolean) =>
+  apiFetch<unknown>(`/admin/orders/${encodeURIComponent(String(id))}/completion/`, {
+    method: "POST", body: JSON.stringify({ completed }),
+  });
+
 /** Status transition (allowed-transition matrix + stock effects
  *  server-side): POST /admin/orders/<id>/transition/ {status}. */
 export const patchAdminOrderStatus = (id: string | number, status: string) =>

@@ -115,3 +115,17 @@ test("insightRows normalizes unknown item shapes, drops unusable", () => {
   assert.equal(dash(null), "—");
   assert.equal(dash(0), 0);
 });
+
+test("order completion section: nav, route, ✓/✗ page, checkout redirects to WhatsApp after save", () => {
+  const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
+  assert.match(read("../src/layouts/AdminLayout.jsx"), /order-completion/);
+  assert.match(read("../src/routes/routes.jsx"), /AdminOrderCompletionPage/);
+  const page = read("../src/pages/admin/AdminOrderCompletionPage.jsx");
+  assert.match(page, /decide\(o, true\)/);
+  assert.match(page, /decide\(o, false\)/);
+  assert.match(page, /✓/); assert.match(page, /✗/);
+  const checkout = read("../src/pages/store/CheckoutPage.tsx");
+  // Save first (guest/registered API), then redirect to WhatsApp.
+  assert.ok(checkout.indexOf("guestCheckoutApi") < checkout.indexOf("window.location.assign(url)"));
+  assert.match(checkout, /buildWhatsAppUrl\(order, locale\)/);
+});

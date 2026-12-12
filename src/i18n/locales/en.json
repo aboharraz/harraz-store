@@ -61,7 +61,8 @@
     "adminCatalogMeta": "Categories & Brands",
     "adminShipping": "Shipping",
     "adminInsights": "Customer Insights",
-    "adminAudit": "Activity Log"
+    "adminAudit": "Activity Log",
+    "adminOrderCompletion": "Order Completion"
   },
   "notFound": {
     "body": "The page you are looking for does not exist. Try search or browse the categories.",
@@ -301,7 +302,22 @@
     "kpiNewCustomers7d": "New customers (last 7 days)",
     "kpiProductsArchived": "Archived products",
     "insTopCartAdds": "Most added to cart",
-    "colArchivedCount": "Archived"
+    "colArchivedCount": "Archived",
+    "orderCompletion": "Order Completion",
+    "completionPending": "Awaiting your decision",
+    "completionHistory": "Decision history",
+    "completionEmpty": "No orders awaiting your decision.",
+    "completionHistoryEmpty": "No decisions recorded yet.",
+    "completionHint": "Orders arrive on WhatsApp and are saved here. Press ✓ if completed, ✗ if not.",
+    "completionDone": "✓ Completed",
+    "completionNotDone": "✗ Not completed",
+    "completionConfirmDone": "Confirm this order was completed? It will be confirmed and stock committed.",
+    "completionConfirmNotDone": "Confirm this order was not completed? It will be cancelled and reserved stock released.",
+    "completionResult": "Result",
+    "completionDecidedAt": "Decided at",
+    "completionDecidedBy": "Decided by",
+    "completionSavedDone": "Saved: order completed ✓",
+    "completionSavedNotDone": "Saved: order not completed ✗"
   },
   "a11y": {
     "skipToContent": "Skip to content",

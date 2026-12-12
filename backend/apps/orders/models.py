@@ -65,6 +65,13 @@ class StockState(models.TextChoices):
     RESTOCKED = "RESTOCKED", "Restocked"
 
 
+class CompletionDecision(models.TextChoices):
+    """Owner decision in «إتمام الطلبات»: ✓ completed / ✗ not completed.
+    Empty = still awaiting the owner's decision (order PLACED)."""
+    COMPLETED = "COMPLETED", "Completed"
+    NOT_COMPLETED = "NOT_COMPLETED", "Not completed"
+
+
 class DeliveryMethod(models.TextChoices):
     DELIVERY = "DELIVERY", "Delivery"
     PICKUP = "PICKUP", "Pickup"
@@ -121,6 +128,13 @@ class Order(TimeStampedModel):
     deposit_status = models.CharField(
         max_length=24, choices=DepositStatus.choices,
         default=DepositStatus.PENDING)
+    completion_decision = models.CharField(
+        max_length=16, choices=CompletionDecision.choices, blank=True,
+        default="")
+    completion_decided_at = models.DateTimeField(null=True, blank=True)
+    completion_decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="completion_decisions")
     idempotency_key = models.CharField(max_length=80)
     customer_notes = models.TextField(blank=True)
 

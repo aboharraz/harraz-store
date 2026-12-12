@@ -61,7 +61,8 @@
     "adminCatalogMeta": "التصنيفات والبراندات",
     "adminShipping": "الشحن",
     "adminInsights": "فهم الزبون",
-    "adminAudit": "سجل النشاط"
+    "adminAudit": "سجل النشاط",
+    "adminOrderCompletion": "إتمام الطلبات"
   },
   "notFound": {
     "body": "الصفحة التي تبحث عنها غير موجودة. جرّب البحث أو تصفح التصنيفات.",
@@ -301,7 +302,22 @@
     "kpiNewCustomers7d": "عملاء جدد (آخر ٧ أيام)",
     "kpiProductsArchived": "منتجات مؤرشفة",
     "insTopCartAdds": "أكتر منتجات اتضافت للسلة",
-    "colArchivedCount": "مؤرشف"
+    "colArchivedCount": "مؤرشف",
+    "orderCompletion": "إتمام الطلبات",
+    "completionPending": "طلبات مستنية قرارك",
+    "completionHistory": "سجل القرارات",
+    "completionEmpty": "مفيش طلبات مستنية قرارك دلوقتي.",
+    "completionHistoryEmpty": "لسه مفيش قرارات مسجلة.",
+    "completionHint": "الطلب بيوصلك واتساب وبيتسجل هنا. لو الطلب تم اضغط ✓، ولو ما تمش اضغط ✗.",
+    "completionDone": "✓ تم الطلب",
+    "completionNotDone": "✗ ما تمش",
+    "completionConfirmDone": "تأكيد إن الطلب ده تم؟ هيتأكد ويتخصم من المخزون.",
+    "completionConfirmNotDone": "تأكيد إن الطلب ده ما تمش؟ هيتلغي ويرجع المخزون المحجوز.",
+    "completionResult": "النتيجة",
+    "completionDecidedAt": "وقت القرار",
+    "completionDecidedBy": "قرره",
+    "completionSavedDone": "اتسجل: الطلب تم ✓",
+    "completionSavedNotDone": "اتسجل: الطلب ما تمش ✗"
   },
   "a11y": {
     "skipToContent": "تخطَّ إلى المحتوى",

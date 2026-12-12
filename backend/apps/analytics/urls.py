@@ -3,6 +3,7 @@ from django.urls import path
 from .admin_views import (
     AdminAuditLogView, AdminCatalogMetaView, AdminCustomerListView,
     AdminDashboardView, AdminInsightsView, AdminOrderDetailView,
+    AdminOrderCompletionDecisionView, AdminOrderCompletionListView,
     AdminOrderListView, AdminOrderTransitionView, AdminProductExportView,
     AdminProductListView, AdminProductStatusView,
     AdminShippingFeeListView, AdminShippingFeeUpdateView,
@@ -32,6 +33,8 @@ urlpatterns = [
     path("admin/orders/", AdminOrderListView.as_view(), name="admin-orders"),
     path("admin/orders/<int:pk>/", AdminOrderDetailView.as_view(), name="admin-order-detail"),
     path("admin/orders/<int:pk>/transition/", AdminOrderTransitionView.as_view(), name="admin-order-transition"),
+    path("admin/order-completion/", AdminOrderCompletionListView.as_view(), name="admin-order-completion"),
+    path("admin/orders/<int:pk>/completion/", AdminOrderCompletionDecisionView.as_view(), name="admin-order-completion-decision"),
     path("admin/customers/", AdminCustomerListView.as_view(), name="admin-customers"),
     path("admin/catalog-meta/", AdminCatalogMetaView.as_view(), name="admin-catalog-meta"),
     path("admin/shipping-fees/", AdminShippingFeeListView.as_view(), name="admin-shipping-fees"),

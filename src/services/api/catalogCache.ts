@@ -23,7 +23,7 @@ export interface CachedCatalog {
   at: number;
 }
 
-export const CATALOG_CACHE_VERSION = 1;
+export const CATALOG_CACHE_VERSION = 2; // v2: qualityClass on products
 export const CATALOG_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000; // 24h hard expiry
 const DB_NAME = "harraz-catalog-cache";
 const STORE = "snapshots";

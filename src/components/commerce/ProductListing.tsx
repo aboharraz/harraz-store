@@ -6,6 +6,7 @@ import { EmptyState } from "../ui/States.tsx";
 import { BRANDS, CATEGORIES, loc, visibleCategories } from "../../data/catalog.ts";
 import type { Product } from "../../data/catalog.ts";
 import { ChevronDown, LayoutGrid, List, SlidersHorizontal } from "lucide-react";
+import { QUALITY_CLASSES, matchesQuality, qualityLabel } from "../../domain/quality/quality.ts";
 import "./ProductListing.css";
 // Shared listing engine for Shop / Category / Brand / Search pages.
 // Filter bar adapted from the owner's "After" reference (2026-12-07):
@@ -28,6 +29,7 @@ export function ProductListing({ products, showFilters = true, showCategory = fa
   const [category, setCategory] = useState("");
   const [availability, setAvailability] = useState("");
   const [priceRange, setPriceRange] = useState("");
+  const [quality, setQuality] = useState("");
   const [panelOpen, setPanelOpen] = useState(false);
   const [listView, setListView] = useState(false);
   const visible = useMemo(() => {
@@ -36,14 +38,14 @@ export function ProductListing({ products, showFilters = true, showCategory = fa
       (!brand || p.brand === brand) &&
       (!category || p.category === category) &&
       (!availability || (availability === "in" ? (p.stockStatus === "in_stock" || p.stockStatus === "low") : p.stockStatus === "out")) &&
-      (max == null || p.priceMinor <= max));
+      (max == null || p.priceMinor <= max) && matchesQuality(p.qualityClass, quality));
     if (sort === "price-asc") list = [...list].sort((a, b) => a.priceMinor - b.priceMinor);
     if (sort === "price-desc") list = [...list].sort((a, b) => b.priceMinor - a.priceMinor);
     if (sort === "name") list = [...list].sort((a, b) => a.name[loc(locale)].localeCompare(b.name[loc(locale)]));
     if (sort === "featured") list = [...list].sort((a, b) => Number(b.featured) - Number(a.featured));
     return list;
-  }, [products, brand, category, availability, priceRange, sort, locale]);
-  const clear = () => { setBrand(""); setCategory(""); setAvailability(""); setPriceRange(""); setSort("featured"); };
+  }, [products, brand, category, availability, priceRange, quality, sort, locale]);
+  const clear = () => { setBrand(""); setCategory(""); setAvailability(""); setPriceRange(""); setQuality(""); setSort("featured"); };
   const chipLabel = (base: string, value: string) => (value ? `${base}: ${value}` : base);
   return (
     <div className="listing-layout">
@@ -70,6 +72,13 @@ export function ProductListing({ products, showFilters = true, showCategory = fa
             <select className="side-select" value={priceRange} onChange={(e) => setPriceRange(e.target.value)} aria-label={t("shop.price")}>
               <option value="">{t("shop.viewAll")}</option>
               {PRICE_RANGES.filter((r) => r.value).map((r) => <option key={r.value} value={r.value}>≤ {r.value} {locale === "ar" ? "ج.م" : "EGP"}</option>)}
+            </select>
+          </details>
+          <details open>
+            <summary>{locale === "en" ? "Quality class" : "تصنيف الجودة"}</summary>
+            <select className="side-select" value={quality} onChange={(e) => setQuality(e.target.value)} aria-label={locale === "en" ? "Quality class" : "تصنيف الجودة"}>
+              <option value="">{t("shop.viewAll")}</option>
+              {QUALITY_CLASSES.map((q) => <option key={q} value={q}>{qualityLabel(q, locale)}</option>)}
             </select>
           </details>
           <details open>
@@ -117,6 +126,12 @@ export function ProductListing({ products, showFilters = true, showCategory = fa
               <select value={priceRange} onChange={(e) => setPriceRange(e.target.value)} aria-label={t("shop.price")}>
                 <option value="">{t("shop.viewAll")}</option>
                 {PRICE_RANGES.filter((r) => r.value).map((r) => <option key={r.value} value={r.value}>≤ {r.value} {locale === "ar" ? "ج.م" : "EGP"}</option>)}
+              </select><ChevronDown size={14} aria-hidden="true" className="chip-chevron" />
+            </label>
+            <label className="chip chip-select"><span>{chipLabel(locale === "en" ? "Quality class" : "تصنيف الجودة", quality ? qualityLabel(quality, locale) : "")}</span>
+              <select value={quality} onChange={(e) => setQuality(e.target.value)} aria-label={locale === "en" ? "Quality class" : "تصنيف الجودة"}>
+                <option value="">{t("shop.viewAll")}</option>
+                {QUALITY_CLASSES.map((q) => <option key={q} value={q}>{qualityLabel(q, locale)}</option>)}
               </select><ChevronDown size={14} aria-hidden="true" className="chip-chevron" />
             </label>
             <label className="chip chip-select"><span>{t("shop.availability")}</span>

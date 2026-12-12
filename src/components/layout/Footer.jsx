@@ -10,7 +10,7 @@ import "./Footer.css";
 // deposit channels (Vodafone Cash / InstaPay) live in checkout and
 // the WhatsApp order flow only, never in the footer.
 export function Footer() {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const catalog = useCatalogState(); // re-render when catalog arrives
   return (
     <footer className="site-footer">
@@ -25,6 +25,7 @@ export function Footer() {
           <Link to="/faq">{t("pages.faq")}</Link>
           <Link to="/shipping">{t("pages.shipping")}</Link>
           <Link to="/returns-warranty">{t("pages.returnsWarranty")}</Link>
+          <Link to="/quality">{locale === "en" ? "Quality classification" : "تصنيف الجودة"}</Link>
           <Link to="/track-order">{t("pages.trackOrder")}</Link>
           <Link to="/account">{t("nav.account")}</Link>
           <Link to="/notifications">{t("nav.notifications")}</Link>

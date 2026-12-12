@@ -10,6 +10,7 @@ import { discountPercent } from "../../domain/pricing/pricing.ts";
 import type { Product } from "../../data/catalog.ts";
 import { loc } from "../../data/catalog.ts";
 import { CATEGORY_ICONS } from "../brand/categoryIcons.ts";
+import { QualityBadge } from "./QualityBadge.tsx";
 import "./ProductCard.css";
 /* Product card (v6 Dark Tech): slate media area with cyan halo — a
    professional Lucide category icon as the visual while product imagery is
@@ -62,6 +63,7 @@ export function ProductCard({ product }: { product: Product }) {
       </div>
       <div className="product-card-body">
         <p className="product-card-brand">{product.brand}</p>
+        <p className="product-card-quality"><QualityBadge qualityClass={product.qualityClass} /></p>
         <Link to={`/product/${product.slug}`} className="product-card-name">{name}</Link>
         <p className="product-card-price">
           <strong className="ltr-isolate">{formatEGP(product.priceMinor, locale)}</strong>

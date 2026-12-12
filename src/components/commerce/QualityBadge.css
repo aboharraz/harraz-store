@@ -1,0 +1,24 @@
+/* Quality badge — obsidian/silver/brown identity, centered pill.
+   ECONOMICAL = silver outline; UNVERIFIED = muted dashed (honest,
+   not alarming); ORIGINAL = brown filled; OEM/HIGH_COPY = silver. */
+.quality-badge {
+  display: inline-flex; align-items: center; justify-content: center;
+  gap: 5px; max-width: 100%; box-sizing: border-box;
+  padding: 3px 12px; border-radius: var(--radius-pill, 999px);
+  font-size: var(--text-caption, 0.78rem); font-weight: 700;
+  line-height: 1.5; text-align: center; text-decoration: none;
+  color: #E2E7EE; background: rgba(199, 205, 214, 0.10);
+  border: 1px solid #C7CDD6;
+}
+.quality-badge:hover { text-decoration: none; background: rgba(199, 205, 214, 0.18); }
+.quality-badge svg { flex: none; color: #C7CDD6; }
+.quality-original { background: #4A2C1A; border-color: #A97A56; color: #F5EFE8; }
+.quality-original svg { color: #E2E7EE; }
+.quality-unverified {
+  border-style: dashed; border-color: rgba(199, 205, 214, 0.55);
+  color: var(--color-text-muted, #A8B0BC); background: transparent;
+  font-weight: 600;
+}
+.quality-unverified svg { color: var(--color-text-muted, #A8B0BC); }
+.product-card-quality { width: 100%; display: flex; justify-content: center;
+  text-align: center; padding-inline: var(--space-2); box-sizing: border-box; }

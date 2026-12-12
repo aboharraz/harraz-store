@@ -11,6 +11,8 @@ import { QuantitySelector } from "../../components/ui/QuantitySelector.tsx";
 import { Badge } from "../../components/ui/Badge.jsx";
 import { Breadcrumb } from "../../components/ui/Breadcrumb.jsx";
 import { ProductCard } from "../../components/commerce/ProductCard.tsx";
+import { QualityBadge } from "../../components/commerce/QualityBadge.tsx";
+import { qualityExplain, qualityLabel } from "../../domain/quality/quality.ts";
 import { EmptyState } from "../../components/ui/States.tsx";
 import { formatEGP } from "../../i18n/formatters.js";
 import { flyToCart } from "../../utils/flyToCart.ts";
@@ -95,6 +97,7 @@ export function ProductDetailsPage() {
             aria-label={t("shop.wishlistToggle")} onClick={() => shop.toggleWishlist(product.slug)}>
 <Heart size={18} aria-hidden="true" fill={shop.isWished(product.slug) ? "currentColor" : "none"} />
           </button>
+          <p className="gallery-illustrative-note">{locale === "en" ? "Illustrative product images" : "صور توضيحية للمنتج"}</p>
         </div>
         <div className="product-info">
           <h1>{product.name[loc(locale)]}</h1>
@@ -105,6 +108,7 @@ export function ProductDetailsPage() {
             {out && <Badge tone="error">✕ {t("uikit.outOfStock")}</Badge>}
             {product.stockStatus === "unknown" && <Badge>{t("shop.stockUnknown")}</Badge>}
             {pct > 0 && <Badge>{t("shop.off").replace("{n}", String(pct))}</Badge>}
+            <QualityBadge qualityClass={product.qualityClass} />
           </div>
           <p className="product-price"><strong className="ltr-isolate">{formatEGP(unit, locale)}</strong>
             {product.compareAtMinor != null && product.compareAtMinor > product.priceMinor && pricing.appliedMode === "retail" && <s className="text-muted ltr-isolate">{formatEGP(product.compareAtMinor, locale)}</s>}
@@ -158,6 +162,13 @@ export function ProductDetailsPage() {
           <section className="info-block">
             <h2 className="info-block-title">{t("shop.deliveryTitle")}</h2>
             <p className="text-muted">{t("shop.deliveryNote")}</p>
+          </section>
+          <section className="info-block">
+            <h2 className="info-block-title">{locale === "en" ? "Quality class & warranty" : "تصنيف الجودة والضمان"}</h2>
+            <p><QualityBadge qualityClass={product.qualityClass} /></p>
+            <p className="text-muted">{qualityLabel(product.qualityClass, locale)} — {qualityExplain(product.qualityClass, locale)}{" "}
+              <Link to="/quality">{locale === "en" ? "What do the classes mean?" : "يعني إيه كل تصنيف؟"}</Link></p>
+            <p>{locale === "en" ? "2-year warranty against manufacturing defects" : "ضمان سنتين ضد عيوب الصناعة"}</p>
           </section>
           <section className="info-block">
             <h2 className="info-block-title">{t("shop.desc")}</h2>

@@ -6,6 +6,7 @@ import {
 } from "../../services/api/adminApi.ts";
 import { AdminTitle, AdminState, Money, Num, Pagination, ProductStatus, TableWrap } from "./adminShared.jsx";
 import { dash } from "./adminHelpers.ts";
+import { QUALITY_CLASSES, qualityLabel } from "../../domain/quality/quality.ts";
 
 // المنتجات — full admin table over GET /admin/products/ (search /
 // status / category / brand filters, sort, server pagination), CSV
@@ -19,7 +20,7 @@ const SORTS = [
   ["name", "admin.sortNameAsc"], ["-name", "admin.sortNameDesc"],
   ["sku", "admin.colSku"],
 ];
-const emptyForm = { name: "", name_ar: "", slug: "", sku: "", category: "", brand: "", description: "", base_price: "", wholesale_price: "", compare_at_price: "", min_wholesale_qty: 30, status: "DRAFT", is_featured: false };
+const emptyForm = { name: "", name_ar: "", slug: "", sku: "", category: "", brand: "", description: "", base_price: "", wholesale_price: "", compare_at_price: "", min_wholesale_qty: 30, status: "DRAFT", is_featured: false, quality_class: "UNVERIFIED" };
 const nameOf = (v, locale) => {
   if (v && typeof v === "object") return (locale === "ar" && v.name_ar) || v.name || v.slug || "—";
   return dash(v);
@@ -27,7 +28,7 @@ const nameOf = (v, locale) => {
 
 export function AdminProductsPage() {
   const { t, locale } = useLocale();
-  const [params, setParams] = useState({ q: "", status: "", category: "", brand: "", sort: "-created_at", page: 1 });
+  const [params, setParams] = useState({ q: "", status: "", category: "", brand: "", quality: "", sort: "-created_at", page: 1 });
   const [draftQ, setDraftQ] = useState("");
   const [data, setData] = useState(null);
   const [meta, setMeta] = useState({ categories: [], brands: [] });
@@ -67,6 +68,20 @@ export function AdminProductsPage() {
     finally { busyRef.current = false; setBusy(false); }
   };
 
+  const changeQuality = async (row, quality_class) => {
+    if (busyRef.current || quality_class === row.quality_class) return;
+    busyRef.current = true; setBusy(true); setError(null); setNotice(null);
+    try {
+      // Staff-only catalog PATCH; server validates the choice.
+      await apiFetch(`/catalog/products/${encodeURIComponent(String(row.id))}/`, {
+        method: "PATCH", body: JSON.stringify({ quality_class }),
+      });
+      setData((d) => d && ({ ...d, results: d.results.map((r) => (r.id === row.id ? { ...r, quality_class } : r)) }));
+      setNotice(t("admin.saved"));
+    } catch (e) { setError(t(errorMessageKey(e))); load(); }
+    finally { busyRef.current = false; setBusy(false); }
+  };
+
   const exportCsv = async () => {
     setExporting(true); setError(null);
     try { await downloadAdminProductsCsv(params); }
@@ -83,7 +98,7 @@ export function AdminProductsPage() {
         category: p.category ?? "", brand: p.brand ?? "", description: p.description ?? "",
         base_price: p.base_price ?? "", wholesale_price: p.wholesale_price ?? "",
         compare_at_price: p.compare_at_price ?? "", min_wholesale_qty: p.min_wholesale_qty ?? 30,
-        status: p.status ?? "DRAFT", is_featured: !!p.is_featured,
+        status: p.status ?? "DRAFT", is_featured: !!p.is_featured, quality_class: p.quality_class ?? "UNVERIFIED",
       });
     } catch (e) { setError(t(errorMessageKey(e))); }
   };
@@ -107,7 +122,7 @@ export function AdminProductsPage() {
       category: Number(form.category), brand: form.brand ? Number(form.brand) : null,
       description: form.description, base_price: form.base_price,
       wholesale_price: form.wholesale_price || null, compare_at_price: form.compare_at_price || null,
-      min_wholesale_qty: Number(form.min_wholesale_qty), status: form.status, is_featured: form.is_featured,
+      min_wholesale_qty: Number(form.min_wholesale_qty), status: form.status, is_featured: form.is_featured, quality_class: form.quality_class || "UNVERIFIED",
     };
     try {
       await apiFetch(form.id ? `/catalog/products/${encodeURIComponent(String(form.id))}/` : "/catalog/products/", {
@@ -150,6 +165,12 @@ export function AdminProductsPage() {
             {meta.brands.map((b) => <option key={b.id ?? b.slug ?? b.name} value={b.slug ?? b.id ?? b.name}>{locale === "ar" && b.name_ar ? b.name_ar : b.name}</option>)}
           </select>
         </label>
+        <label>{locale === "en" ? "Quality class" : "تصنيف الجودة"}
+          <select value={params.quality} onChange={(e) => setParam("quality", e.target.value)}>
+            <option value="">{t("admin.all")}</option>
+            {QUALITY_CLASSES.map((q) => <option key={q} value={q}>{qualityLabel(q, locale)}</option>)}
+          </select>
+        </label>
         <label>{t("admin.sort")}
           <select value={params.sort} onChange={(e) => setParam("sort", e.target.value)}>
             {SORTS.map(([v, k]) => <option key={v || "default"} value={v}>{t(k)}</option>)}
@@ -188,6 +209,10 @@ export function AdminProductsPage() {
               <option value="ACTIVE">{t("admin.statusActive")}</option>
               <option value="ARCHIVED">{t("admin.statusArchived")}</option>
             </select></label>
+          <label>{locale === "en" ? "Quality class" : "تصنيف الجودة"}
+            <select value={form.quality_class ?? "UNVERIFIED"} onChange={set("quality_class")}>
+              {QUALITY_CLASSES.map((q) => <option key={q} value={q}>{qualityLabel(q, locale)}</option>)}
+            </select></label>
           <label>Description<textarea value={form.description} onChange={set("description")} rows={3} /></label>
           <div className="admin-toolbar" style={{ justifyContent: "center" }}>
             <button type="submit" className="btn btn-primary btn-md" disabled={busy}>{form.id ? t("admin.save") : t("admin.create")}</button>
@@ -204,7 +229,7 @@ export function AdminProductsPage() {
               <th>{t("admin.colSku")}</th><th>{t("admin.colName")}</th><th>{t("admin.colCategory")}</th><th>{t("admin.colBrand")}</th>
               <th>{t("admin.colCost")}</th><th>{t("admin.colWholesale")}</th><th>{t("admin.colPrice")}</th><th>{t("admin.colCompareAt")}</th>
               <th>{t("admin.colDiscount")}</th><th>{t("admin.colMoq")}</th><th>{t("admin.colStock")}</th>
-              <th>{t("admin.colImages")}</th><th>{t("admin.colVariants")}</th><th>{t("admin.colStatus")}</th><th>{t("admin.actions")}</th>
+              <th>{t("admin.colImages")}</th><th>{t("admin.colVariants")}</th><th>{locale === "en" ? "Quality" : "الجودة"}</th><th>{t("admin.colStatus")}</th><th>{t("admin.actions")}</th>
             </tr></thead>
             <tbody>{rows.map((p) => (
               <tr key={p.id ?? p.sku}>
@@ -221,6 +246,14 @@ export function AdminProductsPage() {
                 <td>{p.track_stock === false ? t("admin.no") : <Num value={p.stock ?? p.stock_quantity} />}</td>
                 <td><Num value={p.images_count} /></td>
                 <td><Num value={p.variants_count} /></td>
+                <td>
+                  <select className="admin-inline-select" disabled={busy}
+                    aria-label={locale === "en" ? "Quality class" : "تصنيف الجودة"}
+                    value={String(p.quality_class ?? "UNVERIFIED").toUpperCase()}
+                    onChange={(e) => changeQuality(p, e.target.value)}>
+                    {QUALITY_CLASSES.map((q) => <option key={q} value={q}>{qualityLabel(q, locale)}</option>)}
+                  </select>
+                </td>
                 <td>
                   <span className={`admin-badge${String(p.status).toUpperCase() === "ACTIVE" ? " admin-badge-silver" : ""}`}>
                     <ProductStatus code={p.status} />

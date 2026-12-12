@@ -4,6 +4,7 @@ import { useLocale } from "../../context/LocaleContext.tsx";
 import { useCatalogState } from "../../context/CatalogContext.tsx";
 import { whatsappLink } from "../../utils/whatsappLink.js";
 import { loc } from "../../data/catalog.ts";
+import { QUALITY_CLASSES, QUALITY_INFO } from "../../domain/quality/quality.ts";
 // Static information pages (footer «الدعم» + «الشركة», 2026-12-12):
 // real Arabic/English content stating only what the store actually
 // does. Known rules: Egypt only, mobile accessories retail +
@@ -86,6 +87,11 @@ function bodyFor(pathname: string, demo: boolean): { ar: string[]; en: string[] 
         "Orders are completed via WhatsApp: opening WhatsApp or sending the message does not mean payment or a confirmed reservation. A reservation is confirmed only after the store verifies the 50% deposit of the total including shipping, with the rest paid on delivery. Cash on Delivery is available; Fawry is not activated yet.",
         "Wholesale prices are available only to wholesale accounts approved by the store administration and apply when a single product's quantity reaches its minimum (30 pieces of the same product) — quantities of different products never combine. The final total including shipping is confirmed by the store system when the order is placed.",
         "All products carry a 2-year warranty against manufacturing defects. The full legal Terms & Conditions are published by the store owner; what is written here summarises what actually applies in the store."] };
+    case "/quality": return {
+      ar: ["في حراز ستور بنصنف جودة كل منتج بصراحة، والتصنيف ظاهر على كارت المنتج وصفحته. لو مش متأكدين من المصدر بنكتب «غير موثق» — مش بندّعي حاجة مش متأكدين منها.",
+        "كل منتجاتنا عليها ضمان سنتين ضد عيوب الصناعة، وصور المنتجات صور توضيحية للمنتج. المواصفات المعروضة هي كما وردتنا من غير إضافة تقييمات أو أرقام مبيعات وهمية."],
+      en: ["At HARRAZ STORE we classify every product's quality honestly, and the class is shown on the product card and page. If we are not sure of the source we write “Unverified” — we never claim what we have not verified.",
+        "All our products carry a 2-year warranty against manufacturing defects, and product photos are illustrative product images. Specifications are shown as received, with no invented ratings or sales figures."] };
     default: return { ar: [], en: [] };
   }
 }
@@ -98,7 +104,7 @@ export function StaticPage() {
   const ar = loc(locale) === "ar";
   return (
     <section className="container page-shell">
-      <h1>{t(KEYS[pathname] ?? "pages.about")}</h1>
+      <h1>{pathname === "/quality" ? (ar ? "تصنيف الجودة" : "Quality classification") : t(KEYS[pathname] ?? "pages.about")}</h1>
       <div style={{ maxWidth: 760, marginInline: "auto", paddingInline: "var(--space-2)" }}>
         {paragraphs.length
           ? paragraphs.map((p, i) => <p key={i} style={{ marginTop: i ? 14 : 0 }}>{p}</p>)
@@ -124,6 +130,20 @@ export function StaticPage() {
                   </li>
                 ))}
               </ul>
+            </article>
+          </div>
+        )}
+        {pathname === "/quality" && (
+          <div style={{ marginTop: 26, display: "grid", gap: 14, textAlign: "center" }}>
+            {QUALITY_CLASSES.map((code) => (
+              <article key={code} style={{ padding: "18px 16px", borderRadius: 16, background: "var(--surface, rgba(255,255,255,0.04))", border: "1px solid rgba(199,205,214,0.35)" }}>
+                <h2 style={{ margin: "0 0 8px", fontSize: "1.15rem" }}>{QUALITY_INFO[code].label[loc(locale)]}</h2>
+                <p className="text-muted" style={{ margin: 0 }}>{QUALITY_INFO[code].explain[loc(locale)]}</p>
+              </article>
+            ))}
+            <article style={{ padding: "18px 16px", borderRadius: 16, background: "#4A2C1A" }}>
+              <h2 style={{ margin: "0 0 8px", fontSize: "1.15rem", color: "#F5EFE8" }}>{ar ? "الضمان" : "Warranty"}</h2>
+              <p style={{ margin: 0, color: "#F5EFE8" }}>{ar ? "ضمان سنتين ضد عيوب الصناعة على كل المنتجات." : "2-year warranty against manufacturing defects on all products."}</p>
             </article>
           </div>
         )}

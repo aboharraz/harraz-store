@@ -49,6 +49,7 @@ const storeChildren = [
   { path: "/returns-warranty", element: page(() => import("../pages/store/StaticPage.tsx"), "StaticPage") },
   { path: "/privacy", element: page(() => import("../pages/store/StaticPage.tsx"), "StaticPage") },
   { path: "/terms", element: page(() => import("../pages/store/StaticPage.tsx"), "StaticPage") },
+  { path: "/quality", element: page(() => import("../pages/store/StaticPage.tsx"), "StaticPage") },
 ];
 if (import.meta.env.DEV) {
   storeChildren.push({ path: "/ui-kit", element: page(() => import("../pages/UiKitPage.jsx"), "UiKitPage") });

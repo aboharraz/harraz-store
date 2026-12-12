@@ -41,6 +41,24 @@ class ProductStatus(models.TextChoices):
     ARCHIVED = "ARCHIVED", "Archived"
 
 
+class QualityClass(models.TextChoices):
+    """Honest quality classification (2026-12-13, Ahmed).
+
+    ORIGINAL is claimed ONLY with a verified source (agent/distributor
+    documentation); OEM = manufactured for a brand; HIGH_COPY = high
+    quality imitation declared explicitly as such; ECONOMICAL = a
+    practical budget tier with no global-brand claim; UNVERIFIED = the
+    source has not been verified yet, so nothing is claimed. The
+    default is UNVERIFIED — never guess a stronger class.
+    """
+
+    ORIGINAL = "ORIGINAL", "أصلي"
+    OEM = "OEM", "OEM"
+    HIGH_COPY = "HIGH_COPY", "هاي كوبي"
+    ECONOMICAL = "ECONOMICAL", "اقتصادي"
+    UNVERIFIED = "UNVERIFIED", "غير موثق"
+
+
 class Product(TimeStampedModel):
     """A mobile accessory / electronics product.
 
@@ -89,10 +107,19 @@ class Product(TimeStampedModel):
     # untracked product can never fail checkout for missing stock.
     track_stock = models.BooleanField(default=False)
     is_featured = models.BooleanField(default=False)
+    quality_class = models.CharField(
+        max_length=16, choices=QualityClass.choices,
+        default=QualityClass.UNVERIFIED, db_index=True,
+        help_text="Honest quality class shown publicly. Default "
+                  "UNVERIFIED; ORIGINAL/OEM/HIGH_COPY only with "
+                  "verified evidence, never guessed.",
+    )
 
     class Meta:
         ordering = ["name"]
-        indexes = [models.Index(fields=["status", "is_featured"])]
+        indexes = [models.Index(fields=["status", "is_featured"]),
+                   models.Index(fields=["status", "quality_class"],
+                                name="catalog_pro_status_quality_idx")]
 
     def __str__(self):
         return f"{self.name} ({self.sku})"

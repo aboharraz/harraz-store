@@ -16,6 +16,8 @@
 // replaces them and every existing importer sees the swap.
 // subscribeCatalog() lets React (CatalogContext) re-render consumers
 // when the catalog arrives or changes source.
+import type { QualityClass } from "../domain/quality/quality.ts";
+
 export type LocaleCode = "ar" | "en";
 export interface LocalizedText { ar: string; en: string }
 export type StockStatus = "in_stock" | "low" | "out" | "unknown"; // unknown = API exposes no availability (CT-10) — never presented as in-stock
@@ -38,6 +40,8 @@ export interface Product {
   apiId?: number; sku?: string;
   /** API variants (empty/absent when the product has none). */
   variants?: ProductVariant[];
+  /** Honest quality class from the API; absent/unknown = UNVERIFIED. */
+  qualityClass?: QualityClass;
 }
 export const loc = (locale: string): LocaleCode => (locale === "en" ? "en" : "ar");
 

@@ -99,7 +99,8 @@ class ProductSerializer(_WholesaleGatedSerializer):
             "id", "name", "name_ar", "slug", "sku", "category", "category_slug",
             "brand", "brand_name", "description", "base_price",
             "compare_at_price", "wholesale_price", "min_wholesale_qty",
-            "status", "is_featured", "track_stock", "availability",
+            "status", "is_featured", "track_stock", "quality_class",
+            "availability",
             "variants", "images", "specifications",
         ]
 
@@ -135,7 +136,7 @@ class ProductWriteSerializer(serializers.ModelSerializer):
             "name", "name_ar", "slug", "sku", "category", "brand",
             "description", "base_price", "compare_at_price",
             "wholesale_price", "cost_price", "min_wholesale_qty",
-            "status", "is_featured", "track_stock",
+            "status", "is_featured", "track_stock", "quality_class",
         ]
 
 

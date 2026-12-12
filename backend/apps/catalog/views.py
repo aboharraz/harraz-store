@@ -14,7 +14,7 @@ from apps.accounts.permissions import IsStaffRole
 from apps.audit.services import record_audit
 
 from .models import (
-    Brand, Category, Product, ProductStatus, ProductVariant,
+    Brand, Category, Product, ProductStatus, ProductVariant, QualityClass,
     Specification, UsedIPhone,
 )
 from .serializers import (
@@ -119,6 +119,14 @@ class ProductViewSet(_PublicReadUnthrottled, viewsets.ModelViewSet):
             qs = qs.filter(brand__slug=params["brand"])
         if params.get("featured") in ("1", "true"):
             qs = qs.filter(is_featured=True)
+        quality = params.get("quality")
+        if quality:
+            value = quality.strip().upper()
+            if value not in QualityClass.values:
+                raise ValidationError(
+                    {"quality": "Unknown quality class. Use one of: "
+                                + ", ".join(QualityClass.values) + "."})
+            qs = qs.filter(quality_class=value)
         if params.get("search"):
             qs = qs.filter(name__icontains=params["search"])
         ordering = params.get("ordering")

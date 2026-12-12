@@ -21,7 +21,7 @@ const HERO_CATEGORIES = [
   { slug: "smartwatch", name: { ar: "إكسسوارات ساعة ذكية", en: "Smartwatch Accessories" } },
   { slug: "car-accessories", name: { ar: "إكسسوارات سيارة", en: "Car Accessories" } },
 ];
-import { CATEGORY_ICONS } from "../brand/categoryIcons.ts";
+import { CATEGORY_COLORS, CATEGORY_ICONS } from "../brand/categoryIcons.ts";
 import "./VideoRibbonHero.css";
 
 /* ── HARRAZ STORE hero — rebuilt from scratch 2026-12-11 (owner request).
@@ -162,6 +162,7 @@ export function VideoRibbonHero() {
                 ref={(el) => { cardRefs.current[i] = el; }}
                 style={{
                   transform: `translate(-50%,-50%) translate(${ix}vw,${iy}vh)`,
+                  ["--cat-color" as string]: CATEGORY_COLORS[cat.slug] ?? "#C7CDD6",
                 }}
                 aria-label={cat.name[loc(locale)]}
               >

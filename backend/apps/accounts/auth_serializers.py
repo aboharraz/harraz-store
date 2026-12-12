@@ -9,7 +9,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
-from apps.customers.models import validate_egyptian_phone
+from apps.customers.models import normalize_egyptian_phone, validate_egyptian_phone
 
 from .models import User
 from .services import register_wholesale_customer
@@ -57,12 +57,11 @@ class WholesaleRegisterSerializer(serializers.Serializer):
         return email
 
     def validate_phone(self, value):
-        value = value.strip()
         try:
             validate_egyptian_phone(value)
         except DjangoValidationError as exc:
             raise serializers.ValidationError(exc.messages) from None
-        return value
+        return normalize_egyptian_phone(value)
 
     def validate(self, attrs):
         candidate = User(email=attrs["email"],

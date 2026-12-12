@@ -18,8 +18,11 @@
   transition: transform var(--transition), border-color var(--transition), box-shadow var(--transition); }
 .category-card:hover { transform: translateY(-4px); border-color: var(--color-cyan-10); box-shadow: var(--shadow-raised), var(--shadow-glow); text-decoration: none; }
 .category-card-icon { display: grid; place-items: center; width: 72px; height: 72px; border-radius: 50%;
-  background: radial-gradient(circle at 50% 40%, var(--color-glow), var(--color-blue-soft) 72%); border: 1px solid var(--color-ribbon-ring); color: var(--color-ribbon-icon); box-shadow: 0 0 28px var(--color-glow-soft); }
-.category-card-name { font-weight: 700; color: var(--color-text); }
+  background: color-mix(in srgb, var(--cat-color, #C7CDD6) 13%, transparent);
+  border: 1px solid color-mix(in srgb, var(--cat-color, #C7CDD6) 50%, transparent);
+  color: var(--cat-color, #C7CDD6); }
+.category-card-name { font-weight: 700; color: var(--color-text); max-width: 100%;
+  line-height: 1.4; text-wrap: balance; overflow-wrap: break-word; }
 .category-card-count { font-size: var(--text-caption); }
 .rw-grid { display: grid; grid-template-columns: 1fr; gap: var(--space-4); }
 @media (min-width: 768px) { .rw-grid { grid-template-columns: 1fr 1fr; } }
@@ -39,4 +42,15 @@
   .section-head h2, .home-section > h2 { font-size: 1.3rem; }
   .category-card { padding: var(--space-5) var(--space-2); }
   .category-card-icon { width: 60px; height: 60px; }
+}
+.cats-more { align-self: center; min-height: 48px; padding-inline: 32px; border-radius: 999px; font-weight: 700; }
+/* Compact category cards (Ahmed 2026-12-12: no giant empty boxes) */
+.category-card { min-height: 0; }
+.category-grid .category-card { padding: var(--space-4) var(--space-2); gap: var(--space-2); }
+.category-grid .category-card-icon { width: 56px; height: 56px; }
+.category-grid .category-card-name { font-size: 0.95rem; }
+@media (max-width: 640px) {
+  .category-grid .category-card { padding: var(--space-3) var(--space-2); }
+  .category-grid .category-card-icon { width: 48px; height: 48px; }
+  .category-grid .category-card-name { font-size: 0.88rem; }
 }

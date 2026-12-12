@@ -3,6 +3,7 @@ import { useLocale } from "../../context/LocaleContext.tsx";
 import { useCatalogState } from "../../context/CatalogContext.tsx";
 import { CATEGORIES, loc } from "../../data/catalog.ts";
 import { Breadcrumb } from "../../components/ui/Breadcrumb.jsx";
+import { CATEGORY_COLORS, CATEGORY_ICONS } from "../../components/brand/categoryIcons.ts";
 import "./HomePage.css";
 export function CategoriesPage() {
   const { t, locale } = useLocale();
@@ -12,13 +13,17 @@ export function CategoriesPage() {
       <Breadcrumb ariaLabel={t("uikit.breadcrumb")} items={[{ label: t("nav.home"), to: "/" }, { label: t("shop.categoriesTitle") }]} />
       <h1>{t("shop.categoriesTitle")}</h1>
       <div className="category-grid">
-        {CATEGORIES.map((c) => (
-          <Link key={c.slug} to={`/category/${c.slug}`} className="category-card">
-            <img src={c.image} alt="" loading="lazy" width="800" height="800" />
+        {CATEGORIES.map((c) => {
+          const Icon = CATEGORY_ICONS[c.slug];
+          return (
+          <Link key={c.slug} to={`/category/${c.slug}`} className="category-card"
+            style={{ ["--cat-color" as string]: CATEGORY_COLORS[c.slug] ?? "#C7CDD6" }}>
+            <span className="category-card-icon" aria-hidden="true">{Icon && <Icon size={34} strokeWidth={1.6} />}</span>
             <span className="category-card-name">{c.name[loc(locale)]}</span>
             <span className="text-muted">{c.blurb[loc(locale)]}</span>
           </Link>
-        ))}
+          );
+        })}
       </div>
     </section>
   );

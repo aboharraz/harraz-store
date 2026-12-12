@@ -1,22 +1,62 @@
 import {
   Smartphone, ShieldCheck, PlugZap, Cable, BatteryCharging, Headphones, Watch, Car,
+  Plug, AudioLines, Battery, CarFront, MemoryStick, Earbuds, Speaker, Fan, Lightbulb,
+  Zap, Snowflake, Camera, Video, Usb, Radio, Sun, Wind, WandSparkles,
+  Package, Layers, Aperture, Focus, Music,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
-/* Professional Lucide line icons for the eight store categories (identity
-   v4). DOM surfaces use the lucide-react components; the WebGL ribbon cards
-   draw the SAME real Lucide path data onto their CanvasTexture via Path2D
-   (node data extracted verbatim from the installed lucide-react package). */
+/* Professional Lucide line icons for EVERY store category (all 31 live
+   slugs + hero aliases) — no empty circles anywhere (Ahmed 2026-12-12). */
 export const CATEGORY_ICONS: Record<string, LucideIcon> = {
-  "cases-covers": Smartphone,
-  "screen-protectors": ShieldCheck,
+  // hero aliases
+  "cases-covers": Smartphone, "cables": Cable, "power-banks": BatteryCharging,
+  "audio": Headphones, "smartwatch": Watch, "car-accessories": Car,
+  // all 31 live categories
+  "adapters-accessories": Plug,
+  "audio-adapters-cables": AudioLines,
+  "audio-cables": Music,
+  "batteries": Battery,
+  "car-chargers": CarFront,
+  "card-readers": MemoryStick,
   "chargers": PlugZap,
-  "cables": Cable,
-  "power-banks": BatteryCharging,
-  "audio": Headphones,
-  "smartwatch": Watch,
-  "car-accessories": Car,
+  "charging-accessories": Zap,
+  "charging-cables": Cable,
+  "earbud-cases": Package,
+  "earbuds": Earbuds,
+  "headphones": Headphones,
+  "holders-tripods": Focus,
+  "led-lights": Lightbulb,
+  "laser-pointer": WandSparkles,
+  "neck-fans": Wind,
+  "neckband-earphones": Radio,
+  "otg-adapters": Usb,
+  "phone-accessories": Smartphone,
+  "phone-cooling": Snowflake,
+  "photography-lighting": Aperture,
+  "portable-fans": Fan,
+  "screen-protectors": ShieldCheck,
+  "selfie-lights": Sun,
+  "selfie-sticks": Camera,
+  "speakers": Speaker,
+  "straps-phone-accessories": Layers,
+  "video-kits": Video,
+  "watch-accessories": Watch,
+  "watch-straps": Watch,
+  "wired-earphones": Headphones,
 };
+
+/* Muted, eye-comfortable category colours (Ahmed 2026-12-12: coloured
+   icons, clean and desaturated — never garish/neon). Harmonious dusty
+   tones on Obsidian/Graphite beside silver + dark brown. */
+const PALETTE = ["#8FA8C3", "#93B29A", "#C9A86A", "#7FA8A0", "#C08A6E", "#B08FA8", "#A3A8C3", "#A8A88A"];
+export const CATEGORY_COLORS: Record<string, string> = Object.fromEntries(
+  Object.keys(CATEGORY_ICONS).map((slug, i) => [slug, PALETTE[i % PALETTE.length]]),
+);
+CATEGORY_COLORS["screen-protectors"] = "#93B29A";
+CATEGORY_COLORS["chargers"] = "#C9A86A";
+CATEGORY_COLORS["charging-cables"] = "#7FA8A0";
+CATEGORY_COLORS["speakers"] = "#B08FA8";
 
 type IconNode = [string, Record<string, string>][];
 export const CATEGORY_ICON_NODES: Record<string, IconNode> = {

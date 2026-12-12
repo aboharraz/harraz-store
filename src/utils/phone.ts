@@ -8,7 +8,7 @@ export function normalizeDigits(input: string): string {
   });
 }
 export function normalizeEgyptianPhone(input: string): string | null {
-  let s = normalizeDigits(input).replace(/[\s\-().]/g, "");
+  let s = normalizeDigits(input).replace(/[^0-9+]/g, "");
   if (s.startsWith("+20")) s = "0" + s.slice(3);
   else if (s.startsWith("0020")) s = "0" + s.slice(4);
   else if (/^20(1[0125]\d{8})$/.test(s)) s = "0" + s.slice(2);

@@ -146,14 +146,14 @@
   --font-weight-regular: 400; --font-weight-medium: 500;
   --font-weight-semibold: 600; --font-weight-bold: 700;
   --font-weight-extrabold: 800;
-  --text-hero: 2rem; --text-h1: 1.75rem; --text-h2: 1.375rem;
-  --text-h3: 1.125rem; --text-body: 1rem; --text-small: 0.875rem;
-  --text-caption: 0.75rem; --text-price: 1.3rem;
+  --text-hero: 1.75rem; --text-h1: 1.5rem; --text-h2: 1.25rem;
+  --text-h3: 1.05rem; --text-body: 0.9375rem; --text-small: 0.8125rem;
+  --text-caption: 0.75rem; --text-price: 1.15rem;
   --leading-body: 1.6; --leading-heading: 1.25; --leading-tight: 1.15;
   --tracking-display: -0.02em; --tracking-label: 0.04em;
 
-  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px;
-  --space-6: 24px; --space-8: 32px; --space-10: 40px; --space-12: 48px; --space-16: 64px;
+  --space-1: 3px; --space-2: 6px; --space-3: 10px; --space-4: 14px; --space-5: 18px;
+  --space-6: 20px; --space-8: 26px; --space-10: 34px; --space-12: 40px; --space-16: 52px;
 
   --radius-sm: 10px; --radius-md: 14px; --radius-lg: 18px; --radius-pill: 999px;
   --shadow-card: 0 4px 18px rgba(0, 0, 0, 0.40);
@@ -162,7 +162,7 @@
   --shadow-nav: 0 10px 30px rgba(0, 0, 0, 0.65);
 
   --container-max: 1280px;
-  --header-height: 64px;
+  --header-height: 56px;
   --frosted-nav-height: 64px;
   --touch-min: 44px;
   --motion-micro: 180ms;
@@ -173,5 +173,5 @@
   --transition: var(--motion-micro) var(--ease-standard);
 }
 @media (min-width: 768px) {
-  :root { --text-hero: 2.75rem; --text-h1: 2rem; --text-h2: 1.625rem; }
+  :root { --text-hero: 2.4rem; --text-h1: 1.8rem; --text-h2: 1.45rem; }
 }

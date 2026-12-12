@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useLocale } from "../../context/LocaleContext.tsx";
 import { useShop } from "../../context/ShopContext.tsx";
@@ -6,7 +6,7 @@ import { useCatalogState } from "../../context/CatalogContext.tsx";
 import { CATEGORIES, PRODUCTS, getProduct, loc } from "../../data/catalog.ts";
 import { VideoRibbonHero } from "../../components/commerce/VideoRibbonHero.tsx";
 import { ProductCard } from "../../components/commerce/ProductCard.tsx";
-import { CATEGORY_ICONS } from "../../components/brand/categoryIcons.ts";
+import { CATEGORY_COLORS, CATEGORY_ICONS } from "../../components/brand/categoryIcons.ts";
 import { Check } from "lucide-react";
 import { discountPercent } from "../../domain/pricing/pricing.ts";
 import "./HomePage.css";
@@ -30,6 +30,14 @@ export function HomePage() {
     ? { category: spotlightCat.c, products: PRODUCTS.filter((p) => p.category === spotlightCat.c.slug).slice(0, 8) }
     : null;
   const recent = recentlyViewed.map(getProduct).filter((p): p is NonNullable<typeof p> => Boolean(p));
+  // Categories: show only the 4 most important first (by real product
+  // count; screen protectors/speakers/cables/chargers lead the catalog),
+  // rest behind «عرض المزيد» (Ahmed 2026-12-12 — not all at once).
+  const [catsExpanded, setCatsExpanded] = useState(false);
+  const sortedCats = [...CATEGORIES].sort((a, b) =>
+    PRODUCTS.filter((p) => p.category === b.slug).length -
+    PRODUCTS.filter((p) => p.category === a.slug).length);
+  const visibleCats = catsExpanded ? sortedCats : sortedCats.slice(0, 4);
   const homeRef = useRef<HTMLDivElement>(null);
   // Scroll reveal: sections rise in once (transform/opacity only).
   // Reduced-motion users get everything visible immediately.
@@ -71,16 +79,24 @@ export function HomePage() {
       <section className="container home-section reveal" id="home-store" aria-labelledby="cat-title">
         <div className="section-head"><h2 id="cat-title">{t("shop.categories")}</h2><Link to="/categories">{t("shop.viewAll")}</Link></div>
         <div className="category-grid">
-          {CATEGORIES.map((c) => {
+          {visibleCats.map((c) => {
             const Icon = CATEGORY_ICONS[c.slug];
             return (
-            <Link key={c.slug} to={`/category/${c.slug}`} className="category-card">
+            <Link key={c.slug} to={`/category/${c.slug}`} className="category-card"
+              style={{ ["--cat-color" as string]: CATEGORY_COLORS[c.slug] ?? "#C7CDD6" }}>
               <span className="category-card-icon" aria-hidden="true">{Icon && <Icon size={34} strokeWidth={1.6} />}</span>
               <span className="category-card-name">{c.name[loc(locale)]}</span>
             </Link>
             );
           })}
         </div>
+        {sortedCats.length > 4 && (
+          <button type="button" className="btn btn-secondary btn-md cats-more"
+            aria-expanded={catsExpanded} onClick={() => setCatsExpanded((v) => !v)}>
+            {catsExpanded ? (locale === "ar" ? "عرض أقل" : "Show less")
+                          : (locale === "ar" ? "عرض المزيد" : "Show more")}
+          </button>
+        )}
       </section>
 
       <section className="container home-section reveal" id="home-products" aria-labelledby="feat-title">

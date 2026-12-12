@@ -15,7 +15,7 @@ import { WHATSAPP_NUMBER, depositPreview, fawryConfig } from "../../config/check
 import { apiEnabled, errorMessageKey } from "../../services/api/client.ts";
 import { getGovernorates, getShippingRates, createAddress, syncServerCart, checkoutApi, storeOrderFromApi } from "../../services/api/ordersApi.ts";
 import type { ApiGovernorate, ShippingRate } from "../../services/api/ordersApi.ts";
-import { getMe, login, register } from "../../services/api/authApi.ts";
+import { getMe } from "../../services/api/authApi.ts";
 import type { ApiUser } from "../../services/api/authApi.ts";
 import { Input } from "../../components/ui/Input.tsx";
 import { Select } from "../../components/ui/Select.tsx";
@@ -54,11 +54,9 @@ export function CheckoutPage() {
   const navigate = useNavigate();
   const [form, setForm] = useState({ name: "", phone: "", gov: "", city: "", address: "", notes: "" });
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [method, setMethod] = useState<Method>("cod");
+  const [method] = useState<Method>("whatsapp"); // ALL orders via WhatsApp (Ahmed 2026-12-12), no login required
   const [submitting, setSubmitting] = useState(false);
   const submitGuard = useRef(false); // FE-25: synchronous, not state
-  const authGuard = useRef(false);
-  const [authBusy, setAuthBusy] = useState(false);
   const [orderError, setOrderError] = useState<string | null>(null);
   const [handoff, setHandoff] = useState<{ order: StoreOrder; url: string; message: string } | null>(null);
   const [copied, setCopied] = useState(false);
@@ -66,8 +64,6 @@ export function CheckoutPage() {
   const [apiGovs, setApiGovs] = useState<ApiGovernorate[] | null>(null);
   const [govError, setGovError] = useState(false);
   const [rates, setRates] = useState<ShippingRate[]>([]);
-  const [auth, setAuth] = useState({ email: "", password: "", name: "" });
-  const [authError, setAuthError] = useState<string | null>(null);
   useEffect(() => {
     if (!apiEnabled) return;
     let cancelled = false;
@@ -78,15 +74,6 @@ export function CheckoutPage() {
     getShippingRates().then((r) => { if (!cancelled) setRates(r); }).catch(() => { /* estimate unavailable — labelled */ });
     return () => { cancelled = true; };
   }, []);
-  const doLogin = async (mode: "login" | "register") => {
-    if (authGuard.current) return;
-    authGuard.current = true; setAuthBusy(true); setAuthError(null);
-    try {
-      if (mode === "register") await register(auth.email, auth.password, auth.name || form.name);
-      setApiUser(await login(auth.email, auth.password));
-    } catch (e) { setAuthError(t(errorMessageKey(e))); }
-    finally { authGuard.current = false; setAuthBusy(false); }
-  };
 
   if (handoff) {
     const { order, url, message } = handoff;
@@ -147,7 +134,6 @@ export function CheckoutPage() {
     if (unavailable.length) errs.cart = t("shop.unavailableLines");
     setErrors(errs);
     if (Object.keys(errs).length || !phone) return;
-    if (apiEnabled && !apiUser) { setAuthError(t("shop.loginRequired")); return; }
     submitGuard.current = true;
     setSubmitting(true);
     setOrderError(null);
@@ -160,7 +146,7 @@ export function CheckoutPage() {
     storeAttempt(attempt);
     try {
       let order: StoreOrder;
-      if (apiEnabled) {
+      if (apiEnabled && apiUser) {
         if (!selectedGov || !selectedCity) throw new Error("governorate");
         const apiLines = lines.map((l) => {
           if (!l.product.apiId) throw new Error(`no-api-id:${l.slug}`);
@@ -178,7 +164,7 @@ export function CheckoutPage() {
       } else {
         const result = createOrderIdempotent({
           lines: shop.cart,
-          customer: { name: form.name, phone, governorate: form.gov, address: form.address, notes: form.notes },
+          customer: { name: form.name, phone, governorate: [govName, cityName].filter(Boolean).join(" — ") || form.gov, address: form.address, notes: form.notes },
           method, attemptKey: attempt.key, isWholesaleAccount: isWholesale,
         });
         if (!result.ok) {
@@ -189,11 +175,7 @@ export function CheckoutPage() {
       }
       storeAttempt(null); // attempt complete — repeat order gets a new key
       shop.clearCart();
-      if (method === "whatsapp") {
-        setHandoff({ order, url: buildWhatsAppUrl(order, locale), message: buildWhatsAppMessage(order, locale) });
-      } else {
-        navigate(`/checkout/success/${encodeURIComponent(order.ref)}`);
-      }
+      setHandoff({ order, url: buildWhatsAppUrl(order, locale), message: buildWhatsAppMessage(order, locale) });
     } catch (err) {
       setOrderError(t(errorMessageKey(err))); // attempt kept for retry
     } finally {
@@ -223,23 +205,6 @@ export function CheckoutPage() {
             <Input id="co-name" label={t("shop.name")} required autoComplete="name" maxLength={100} value={form.name} onChange={set("name")} error={errors.name} />
             <Input id="co-phone" label={t("shop.phone")} required inputMode="tel" autoComplete="tel" dir="ltr" maxLength={20} value={form.phone} onChange={set("phone")} error={errors.phone} placeholder="01xxxxxxxxx" />
           </fieldset>
-          {apiEnabled && (
-            <fieldset className="pay-methods">
-              <legend>{t("shop.login")}</legend>
-              {apiUser
-                ? <p role="status">{t("shop.loggedInAs")}: <strong>{apiUser.email}</strong> ({apiUser.role})</p>
-                : <>
-                    <p className="text-muted">{t("shop.loginRequired")}</p>
-                    <Input id="co-email" label={t("shop.email")} type="email" autoComplete="email" dir="ltr" value={auth.email} onChange={(e: { target: { value: string } }) => setAuth((a) => ({ ...a, email: e.target.value }))} />
-                    <Input id="co-password" label={t("shop.password")} type="password" autoComplete="current-password" dir="ltr" value={auth.password} onChange={(e: { target: { value: string } }) => setAuth((a) => ({ ...a, password: e.target.value }))} />
-                    {authError && <p className="moq-note" role="alert">! {authError}</p>}
-                    <p className="wa-actions">
-                      <Button type="button" loading={authBusy} onClick={() => doLogin("login")}>{t("shop.login")}</Button>
-                      <Button type="button" loading={authBusy} onClick={() => doLogin("register")}>{t("shop.register")}</Button>
-                    </p>
-                  </>}
-            </fieldset>
-          )}
           <fieldset className="co-group">
             <legend>{t("shop.deliveryInfo")}</legend>
             {apiEnabled ? (
@@ -266,11 +231,7 @@ export function CheckoutPage() {
           <fieldset className="pay-methods">
             <legend>{t("shop.payMethod")}</legend>
             <label className="pay-option">
-              <input type="radio" name="pay-method" value="cod" checked={method === "cod"} onChange={() => setMethod("cod")} />
-              <span><strong>{t("shop.payCod")}</strong> — {t("uikit.codDesc")}</span>
-            </label>
-            <label className="pay-option">
-              <input type="radio" name="pay-method" value="whatsapp" checked={method === "whatsapp"} onChange={() => setMethod("whatsapp")} />
+              <input type="radio" name="pay-method" value="whatsapp" checked readOnly />
               <span><strong>{t("shop.payWhatsapp")}</strong> — {t("shop.payWhatsappDesc")}</span>
             </label>
             <label className="pay-option pay-option--disabled">

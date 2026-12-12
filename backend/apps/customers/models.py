@@ -9,11 +9,25 @@ from apps.shipping.models import City, Governorate
 
 # Egyptian mobile numbers: 010 / 011 / 012 / 015 + 8 digits,
 # optionally prefixed with +2 or 002.
-EGYPTIAN_PHONE_RE = re.compile(r"^(\+?2|002)?01[0125][0-9]{8}$")
+EGYPTIAN_PHONE_RE = re.compile(r"^01[0125][0-9]{8}$")
+_AR_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+
+
+def normalize_egyptian_phone(value: str) -> str | None:
+    """Canonical 01xxxxxxxxx from 01…, +201…, 201…, 00201…, with
+    spaces/dashes/Arabic-Indic digits tolerated. None if invalid."""
+    s = re.sub(r"[^0-9+]", "", str(value or "").translate(_AR_DIGITS))
+    if s.startswith("+20"):
+        s = "0" + s[3:]
+    elif s.startswith("0020"):
+        s = "0" + s[4:]
+    elif re.fullmatch(r"201[0125][0-9]{8}", s):
+        s = "0" + s[2:]
+    return s if EGYPTIAN_PHONE_RE.match(s) else None
 
 
 def validate_egyptian_phone(value: str) -> None:
-    if not EGYPTIAN_PHONE_RE.match(value or ""):
+    if normalize_egyptian_phone(value) is None:
         raise ValidationError(
             "Enter a valid Egyptian mobile number (e.g. 01012345678)."
         )

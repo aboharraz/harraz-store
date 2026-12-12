@@ -71,6 +71,8 @@ test("phone normalization: Arabic-Indic, +20, 0020, spaces; prefixes enforced", 
   assert.equal(normalizeEgyptianPhone("۰۱۱۱۲۳۴۵۶۷۸"), "01112345678");
   assert.equal(normalizeEgyptianPhone("+20 101 234 5678"), "01012345678");
   assert.equal(normalizeEgyptianPhone("00201012345678"), "01012345678");
+  assert.equal(normalizeEgyptianPhone("001012345678"), "01012345678"); // 00 + local (Ahmed 2026-12-13)
+  assert.equal(normalizeEgyptianPhone("+20 (0)1012345678"), "01012345678");
   assert.equal(normalizeEgyptianPhone("201512345678"), "01512345678");
   assert.equal(normalizeEgyptianPhone("010-1234-5678"), "01012345678");
   assert.equal(normalizeEgyptianPhone("01312345678"), null); // non-existent prefix

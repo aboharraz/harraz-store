@@ -82,6 +82,7 @@ export function CheckoutPage() {
   const [areaError, setAreaError] = useState(false);
   const [areaId, setAreaId] = useState("");
   const [areaQuery, setAreaQuery] = useState("");
+  const [loadTick, setLoadTick] = useState(0);
   // Event tracking: checkout_start once, only with items in the cart.
   useEffect(() => { if (shop.cart.length > 0) trackEvent("checkout_start"); }, []); // eslint-disable-line
   useEffect(() => {
@@ -92,7 +93,7 @@ export function CheckoutPage() {
       .catch(() => { if (!cancelled) { setApiGovs([]); setGovError(true); } });
     getShippingRates().then((r) => { if (!cancelled) setRates(r); }).catch(() => { /* estimate unavailable — labelled */ });
     return () => { cancelled = true; };
-  }, []);
+  }, [loadTick]); // eslint-disable-line
   useEffect(() => {
     if (!apiEnabled || !form.gov) return;
     const govId = Number(form.gov);
@@ -103,7 +104,7 @@ export function CheckoutPage() {
       .catch(() => { if (!cancelled) { setAreas([]); setAreasGovId(govId); setAreaError(true); } })
       .finally(() => { if (!cancelled) setAreasLoading(false); });
     return () => { cancelled = true; };
-  }, [form.gov]);
+  }, [form.gov, loadTick]);
 
   if (handoff) {
     const { order, url, message, previewTotalMinor } = handoff;
@@ -179,13 +180,13 @@ export function CheckoutPage() {
     if (submitGuard.current) return;
     const phone = normalizeEgyptianPhone(form.phone);
     const errs: Record<string, string> = {};
-    if (!form.name.trim()) errs.name = t("shop.required");
+    if (!form.name.trim()) errs.name = t("shop.nameRequired");
     if (!phone) errs.phone = t("shop.phoneError");
-    if (!form.gov) errs.gov = t("shop.required");
+    if (!form.gov) errs.gov = t("shop.govRequired");
     if (apiEnabled && form.gov && !selectedGov) errs.gov = t("shop.govLoadError");
     if (hasAreas && !selectedArea) errs.area = t("shop.deliveryAreaRequired");
     if (apiEnabled && selectedGov && areasLoading) errs.area = t("shop.deliveryAreaLoading");
-    if (!form.address.trim()) errs.address = t("shop.required");
+    if (!form.address.trim()) errs.address = t("shop.addressRequired");
     if (unavailable.length) errs.cart = t("shop.unavailableLines");
     // Session state unknown (checking / network failure) with no
     // verified user: we cannot tell guest from signed-in wholesale,
@@ -198,7 +199,19 @@ export function CheckoutPage() {
       return;
     }
     setErrors(errs);
-    if (Object.keys(errs).length || !phone) return;
+    if (Object.keys(errs).length || !phone) {
+      // Ahmed 2026-12-13: submit looked dead when fields were empty —
+      // errors rendered off-screen. Scroll to + focus the first one.
+      const firstId = errs.name ? "co-name" : errs.phone ? "co-phone"
+        : errs.gov ? "co-gov" : errs.area ? "co-area"
+        : errs.address ? "co-address" : null;
+      if (firstId) requestAnimationFrame(() => {
+        const el = document.getElementById(firstId);
+        el?.scrollIntoView({ behavior: "smooth", block: "center" });
+        el?.focus({ preventScroll: true });
+      });
+      return;
+    }
     submitGuard.current = true;
     setSubmitting(true);
     setOrderError(null);
@@ -334,7 +347,7 @@ export function CheckoutPage() {
                   <option value="" disabled>{apiGovs === null ? t("shop.catalogLoading") : t("shop.choose")}</option>
                   {(apiGovs ?? []).map((g) => <option key={g.id} value={String(g.id)}>{locale === "ar" ? g.name_ar || g.name : g.name}</option>)}
                 </Select>
-                {govError && <p className="moq-note" role="alert">! {t("shop.govLoadError")}</p>}
+                {govError && <p className="moq-note" role="alert">! {t("shop.govLoadError")}{" "}<button type="button" className="btn btn-secondary btn-md" onClick={() => { setGovError(false); setApiGovs(null); setLoadTick((n) => n + 1); }}>{t("shop.retry")}</button></p>}
               </>
             ) : (
               <Select id="co-gov" label={t("shop.gov")} required value={form.gov} onChange={set("gov")} error={errors.gov}>
@@ -346,7 +359,8 @@ export function CheckoutPage() {
               <p className="text-muted" role="status">{t("shop.deliveryAreaLoading")}</p>
             )}
             {apiEnabled && selectedGov && areaError && (
-              <p className="moq-note" role="alert">! {t("shop.deliveryAreaLoadError")}</p>
+              <p className="moq-note" role="alert">! {t("shop.deliveryAreaFallback")}{" "}
+                <button type="button" className="btn btn-secondary btn-md" onClick={() => { setAreaError(false); setLoadTick((n) => n + 1); }}>{t("shop.retry")}</button></p>
             )}
             {hasAreas && (
               <>
@@ -425,6 +439,7 @@ export function CheckoutPage() {
           {method === "cod" && <p className="text-muted">{t("uikit.cod")} — {t("uikit.codDesc")}</p>}
           {apiEnabled && <p className="text-muted">{t("shop.serverTotalFinal")}</p>}
           {totals.hasProblems && <p className="moq-note" role="alert">! {t("shop.moqWarning")}</p>}
+          {Object.keys(errors).length > 0 && <p className="moq-note" role="alert">! {t("shop.fixFields")}</p>}
           <Button type="submit" size="lg" loading={submitting} className="cart-checkout">
             {method === "whatsapp" ? t("shop.placeOrderWhatsapp") : t("shop.placeOrder")}
           </Button>

@@ -17,11 +17,17 @@ def normalize_egyptian_phone(value: str) -> str | None:
     """Canonical 01xxxxxxxxx from 01…, +201…, 201…, 00201…, with
     spaces/dashes/Arabic-Indic digits tolerated. None if invalid."""
     s = re.sub(r"[^0-9+]", "", str(value or "").translate(_AR_DIGITS))
-    if s.startswith("+20"):
+    s = re.sub(r"(?!^)\+", "", s)
+    if s.startswith("+0020"):
+        s = "0" + s[5:]
+    elif s.startswith("+20"):
         s = "0" + s[3:]
     elif s.startswith("0020"):
         s = "0" + s[4:]
     elif re.fullmatch(r"201[0125][0-9]{8}", s):
+        s = "0" + s[2:]
+    # Trunk zero kept after country code / 00 prefix: 0010… -> 010…
+    if re.fullmatch(r"001[0125][0-9]{8}", s):
         s = "0" + s[2:]
     return s if EGYPTIAN_PHONE_RE.match(s) else None
 

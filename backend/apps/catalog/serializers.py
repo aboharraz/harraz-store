@@ -70,7 +70,20 @@ class ProductVariantSerializer(_WholesaleGatedSerializer):
 
 
 class ProductSerializer(_WholesaleGatedSerializer):
+    availability = serializers.SerializerMethodField()
     variants = ProductVariantSerializer(many=True, read_only=True)
+
+    def get_availability(self, obj):
+        """Honest availability: untracked products have unknown stock
+        (confirmed manually on order) — never a fabricated quantity.
+        Tracked products report summed available (quantity-reserved)."""
+        if not obj.track_stock:
+            return {"state": "confirm_on_order", "track_stock": False,
+                    "available_quantity": None}
+        levels = obj.stock_levels.all()
+        available = sum(max(level.available, 0) for level in levels)
+        return {"state": "in_stock" if available > 0 else "out_of_stock",
+                "track_stock": True, "available_quantity": available}
     images = ProductImageSerializer(many=True, read_only=True)
     specifications = SpecificationSerializer(many=True, read_only=True)
     category_slug = serializers.SlugRelatedField(
@@ -86,7 +99,8 @@ class ProductSerializer(_WholesaleGatedSerializer):
             "id", "name", "name_ar", "slug", "sku", "category", "category_slug",
             "brand", "brand_name", "description", "base_price",
             "compare_at_price", "wholesale_price", "min_wholesale_qty",
-            "status", "is_featured", "variants", "images", "specifications",
+            "status", "is_featured", "track_stock", "availability",
+            "variants", "images", "specifications",
         ]
 
 
@@ -121,7 +135,7 @@ class ProductWriteSerializer(serializers.ModelSerializer):
             "name", "name_ar", "slug", "sku", "category", "brand",
             "description", "base_price", "compare_at_price",
             "wholesale_price", "cost_price", "min_wholesale_qty",
-            "status", "is_featured",
+            "status", "is_featured", "track_stock",
         ]
 
 

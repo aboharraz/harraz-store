@@ -71,6 +71,13 @@ def mark_cod_collected(*, actor, attempt: PaymentAttempt) -> PaymentAttempt:
         return attempt
     if attempt.order.status != OrderStatus.DELIVERED:
         raise ValidationError("COD is collected on delivery.")
+    if (attempt.order.deposit_status == DepositStatus.VERIFIED
+            and attempt.amount > attempt.order.remaining_amount):
+        # Deposit already paid separately: collecting the full-total
+        # attempt would double-charge. Collect the remainder instead.
+        raise ValidationError(
+            "Deposit already verified; collect the remaining balance "
+            "via collect-remaining, not the full COD attempt.")
     attempt.status = AttemptStatus.CONFIRMED
     attempt.save(update_fields=["status", "updated_at"])
     PaymentTransaction.objects.create(
@@ -366,3 +373,58 @@ def process_mock_webhook(*, raw_body: bytes, signature: str) -> tuple[int, dict]
     event.processed = True
     event.save(update_fields=["processed", "updated_at"])
     return 200, {"status": "processed"}
+
+
+@transaction.atomic
+def collect_remaining_balance(*, actor, order):
+    """Record the remaining COD cash collected on delivery.
+
+    Minimal safe completion path: staff-only, order DELIVERED,
+    shipping fee known (total not provisional), and the deposit must
+    already be VERIFIED — FULLY_PAID is reached only from that
+    verified deposit plus this verified collection attempt/transaction
+    for exactly remaining_amount. Idempotent: a repeat returns the
+    same confirmed attempt and records no second transaction.
+    Returns the PaymentAttempt, or None when nothing remained.
+    """
+    if actor.role not in _STAFF:
+        raise PermissionDenied("Only staff may record cash collection.")
+    from apps.orders.models import Order
+    order = Order.objects.select_for_update().get(pk=order.pk)
+    existing = PaymentAttempt.objects.filter(
+        idempotency_key=f"remaining-balance-{order.pk}").first()
+    if order.deposit_status == DepositStatus.FULLY_PAID:
+        return existing
+    if order.status != OrderStatus.DELIVERED:
+        raise ValidationError("Remaining balance is collected on delivery.")
+    if not order.shipping_fee_known:
+        raise ValidationError(
+            "Shipping fee is not known yet; the total is provisional.")
+    if order.deposit_status != DepositStatus.VERIFIED:
+        raise ValidationError(
+            "Deposit must be verified before collecting the remainder.")
+    if order.remaining_amount <= 0:
+        order.deposit_status = DepositStatus.FULLY_PAID
+        order.save(update_fields=["deposit_status", "updated_at"])
+        return existing
+    attempt, _ = PaymentAttempt.objects.get_or_create(
+        idempotency_key=f"remaining-balance-{order.pk}",
+        defaults={"order": order, "method": PaymentMethod.COD,
+                  "amount": order.remaining_amount})
+    if attempt.order_id != order.pk or attempt.amount != order.remaining_amount:
+        raise ValidationError("Remaining-balance attempt mismatch.")
+    if attempt.status != AttemptStatus.CONFIRMED:
+        attempt.status = AttemptStatus.CONFIRMED
+        attempt.save(update_fields=["status", "updated_at"])
+        PaymentTransaction.objects.get_or_create(
+            provider=PaymentMethod.COD,
+            provider_transaction_id=f"cod-remaining-{attempt.pk}",
+            defaults={"attempt": attempt, "type": TransactionType.CHARGE,
+                      "status": TransactionStatus.SUCCESS,
+                      "amount": attempt.amount})
+        record_audit(actor=actor, action="REMAINING_BALANCE_COLLECTED",
+                     target_type="PaymentAttempt", target_id=attempt.pk,
+                     metadata={"order": order.number})
+    order.deposit_status = DepositStatus.FULLY_PAID
+    order.save(update_fields=["deposit_status", "updated_at"])
+    return attempt

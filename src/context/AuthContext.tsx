@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { apiEnabled } from "../services/api/client.ts";
+import { apiEnabled, httpStatus } from "../services/api/client.ts";
 import {
   applyWholesale as apiApplyWholesale,
   getMe, isStaffRole, isVerificationRequired, isWholesaleUser,
@@ -14,6 +14,7 @@ import type {
   ApiUser, RegisterInput, RegisterResult, WholesaleApplyInput,
   WholesaleRegisterInput, WholesaleStatus,
 } from "../services/api/authApi.ts";
+import { authFailureStatus } from "../routes/authRedirect.ts";
 import type { AuthStatus } from "../routes/authRedirect.ts";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -32,6 +33,10 @@ import type { AuthStatus } from "../routes/authRedirect.ts";
 //                   wholesale): signed in (account page available), but
 //                   the operations console is unavailable
 //   anonymous     — no valid session (401/403 from /auth/me/, or logged out)
+//   unknown       — /auth/me/ failed for a non-auth reason (network,
+//                   timeout, 5xx): session state is NOT known. The last
+//                   verified user (if any) is KEPT so wholesale pricing
+//                   is not silently downgraded; UI shows retry.
 //   offline       — API not configured in this build (apiEnabled === false)
 //
 // Email OTP: register/registerWholesale may answer
@@ -103,10 +108,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(me);
       setStatus(statusFor(me));
       return me;
-    } catch {
+    } catch (err) {
       if (mine !== seq.current) return null;
-      setUser(null);
-      setStatus("anonymous");
+      if (authFailureStatus(httpStatus(err)) === "anonymous") {
+        setUser(null);
+        setStatus("anonymous");
+      } else {
+        // Network/5xx: do NOT clear the user or announce an auth
+        // change (that would purge wholesale prices from the catalog
+        // and silently downgrade the account). Mark unknown + retry.
+        setStatus("unknown");
+      }
       return null;
     }
   }, []);

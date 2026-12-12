@@ -21,7 +21,7 @@ import { CATEGORY_ICONS } from "../../components/brand/categoryIcons.ts";
 import "./ProductDetailsPage.css";
 export function ProductDetailsPage() {
   const { slug } = useParams();
-  useCatalogState(); // re-render when the async catalog (API/demo fixture) arrives
+  const catalog = useCatalogState(); // re-render when the async catalog (API/demo fixture) arrives
   const { t, locale } = useLocale();
   const shop = useShop();
   const { isWholesale } = useAuth();
@@ -29,8 +29,17 @@ export function ProductDetailsPage() {
   const toast = useToast();
   const product = slug ? getProduct(slug) : undefined;
   const [qty, setQty] = useState(1);
-  useEffect(() => { if (product) shop.pushRecent(product.slug); setQty(1); }, [slug]); // eslint-disable-line
+  const [variantId, setVariantId] = useState<number | null>(null);
+  useEffect(() => { if (product) shop.pushRecent(product.slug); setQty(1); setVariantId(null); }, [slug]); // eslint-disable-line
+  // Still loading: honest loading state, never "no results" (FE-09).
+  if (!product && catalog.source === "api-loading") return <section className="container page-shell"><EmptyState title={t("shop.catalogLoading")} body="" /></section>;
+  if (!product && catalog.source === "api-error") return <section className="container page-shell"><EmptyState title={t("shop.catalogError")} body="" actionLabel={t("shop.retry")} onAction={catalog.retry} /></section>;
   if (!product) return <section className="container page-shell"><EmptyState title={t("shop.noResults")} body={t("shop.noResultsBody")} actionLabel={t("shop.backToShop")} onAction={() => navigate("/shop")} /></section>;
+  // Variants (FE-13): real API options, selectable, priced from the
+  // variant itself. Default = first variant so a variant product is
+  // never silently ordered as the base product.
+  const variants = product.variants ?? [];
+  const selectedVariant = variants.find((v) => v.id === variantId) ?? variants[0];
   const category = getCategory(product.category);
   const out = product.stockStatus === "out";
   const pct = discountPercent(product);
@@ -41,12 +50,14 @@ export function ProductDetailsPage() {
   // from that total, never from a manual mode toggle.
   const cartQtyOfProduct = shop.cart.filter((l) => l.slug === product.slug).reduce((n, l) => n + l.qty, 0);
   const pricing = resolveProductPricing(product, cartQtyOfProduct + qty, isWholesale);
-  const unit = pricing.unitMinor;
+  const unit = selectedVariant
+    ? (pricing.unlocked && selectedVariant.wholesalePriceMinor != null ? selectedVariant.wholesalePriceMinor : selectedVariant.priceMinor)
+    : pricing.unitMinor;
   const addMode: PriceMode = pricing.unlocked ? "wholesale" : "retail";
   const related = productsInCategory(product.category).filter((p) => p.slug !== slug).slice(0, 4);
   const brandSlug = product.brand.toLowerCase().replace(/\s+/g, "-");
   const addToCart = (e: { currentTarget: HTMLElement }) => {
-    const added = shop.addToCart(product.slug, qty, addMode);
+    const added = shop.addToCart(product.slug, qty, addMode, selectedVariant?.id);
     if (added > 0) flyToCart(document.querySelector(".product-gallery-card img"), e.currentTarget);
     toast.push({ message: added > 0 ? t("uikit.toastOk") : t("shop.stockLimitReached") });
   };
@@ -55,7 +66,7 @@ export function ProductDetailsPage() {
     // architecture: ensure the line is in the cart (same add path, same
     // pricing), then go straight to checkout. No parallel checkout, no
     // order is created until the customer submits the checkout form.
-    shop.addToCart(product.slug, qty, addMode);
+    shop.addToCart(product.slug, qty, addMode, selectedVariant?.id);
     navigate("/checkout");
   };
   return (
@@ -100,13 +111,13 @@ export function ProductDetailsPage() {
           <h2 className="info-block-title">{t("shop.pricingTitle")}</h2>
           {isWholesale && product.wholesalePriceMinor != null ? (
           <div className="dual-prices">
-            <p className="dual-price-row"><span>{t("shop.retail")}</span><strong className="ltr-isolate">{formatEGP(product.priceMinor, locale)}</strong></p>
-            <p className="dual-price-row"><span>{t("shop.wholesaleMode")}</span><strong className="ltr-isolate">{formatEGP(product.wholesalePriceMinor, locale)}</strong></p>
+            <p className="dual-price-row"><span>{t("shop.retail")}</span><strong className="ltr-isolate">{formatEGP(selectedVariant?.priceMinor ?? product.priceMinor, locale)}</strong></p>
+            <p className="dual-price-row"><span>{t("shop.wholesaleMode")}</span><strong className="ltr-isolate">{formatEGP(selectedVariant?.wholesalePriceMinor ?? product.wholesalePriceMinor, locale)}</strong></p>
             <p className="text-muted dual-price-note">{t("shop.wholesaleAtQty").replace("{n}", String(product.moq))}</p>
           </div>
           ) : (
           <div className="dual-prices">
-            <p className="dual-price-row"><span>{t("shop.retail")}</span><strong className="ltr-isolate">{formatEGP(product.priceMinor, locale)}</strong></p>
+            <p className="dual-price-row"><span>{t("shop.retail")}</span><strong className="ltr-isolate">{formatEGP(selectedVariant?.priceMinor ?? product.priceMinor, locale)}</strong></p>
 
           </div>
           )}
@@ -116,6 +127,20 @@ export function ProductDetailsPage() {
             ? <p className="moq-note ok" role="status">✓ {t("shop.moqOk").replace("{n}", String(product.moq))}</p>
             : <p className="moq-note" role="status">{t("shop.piecesToUnlock").replace("{n}", String(pricing.remainingToUnlock))}{cartQtyOfProduct > 0 && <> {t("shop.countingCartQty").replace("{n}", String(cartQtyOfProduct))}</>}</p>)}
           </section>
+          {variants.length > 0 && (
+            <div className="variant-picker" role="radiogroup" aria-label={t("shop.chooseVariant")}>
+              <p className="variant-picker-title">{t("shop.variant")}{selectedVariant ? `: ${selectedVariant.name}` : ""}</p>
+              <div className="variant-options">
+                {variants.map((v) => (
+                  <button key={v.id} type="button" role="radio" aria-checked={selectedVariant?.id === v.id}
+                    className={`btn btn-md ${selectedVariant?.id === v.id ? "btn-primary" : "btn-secondary"}`}
+                    onClick={() => setVariantId(v.id)}>
+                    {v.name} — <span className="ltr-isolate">{formatEGP(pricing.unlocked && v.wholesalePriceMinor != null ? v.wholesalePriceMinor : v.priceMinor, locale)}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <QuantitySelector value={qty} onChange={setQty} min={1} max={product.stockCap == null ? 1000 : Math.max(1, product.stockCap - cartQtyOfProduct)} disabled={out}
             label={t("shop.qty")} decreaseLabel={t("uikit.qtyDecrease")} increaseLabel={t("uikit.qtyIncrease")} />
           <div className="product-actions">

@@ -40,7 +40,14 @@ def _record(level, type_, qty_delta, reserved_delta, reason, reference, actor):
 @transaction.atomic
 def adjust_stock(*, actor, product, variant=None, warehouse=None,
                  delta: int, reason: str = "") -> StockLevel:
-    """Manual stock in/out/adjustment by staff. Cannot go negative."""
+    """Manual stock in/out/adjustment by staff. Cannot go negative.
+
+    Adjusting stock is an explicit opt-in to tracking: it enables
+    Product.track_stock, so reserve/commit/release apply from then on.
+    Products never adjusted stay untracked (confirm-on-order)."""
+    if not product.track_stock:
+        product.track_stock = True
+        product.save(update_fields=["track_stock", "updated_at"])
     level = get_or_create_level(product=product, variant=variant, warehouse=warehouse)
     level = _locked_level(level.pk)
     if level.quantity + delta < level.reserved:
@@ -54,7 +61,9 @@ def adjust_stock(*, actor, product, variant=None, warehouse=None,
 
 @transaction.atomic
 def reserve_stock(*, product, variant=None, warehouse=None, quantity: int,
-                  reference: str = "") -> StockLevel:
+                  reference: str = "") -> StockLevel | None:
+    if not product.track_stock:
+        return None  # untracked: availability confirmed manually
     if quantity <= 0:
         raise ValidationError("Reservation quantity must be positive.")
     level = get_or_create_level(product=product, variant=variant, warehouse=warehouse)
@@ -72,7 +81,9 @@ def reserve_stock(*, product, variant=None, warehouse=None, quantity: int,
 
 @transaction.atomic
 def release_stock(*, product, variant=None, warehouse=None, quantity: int,
-                  reference: str = "") -> StockLevel:
+                  reference: str = "") -> StockLevel | None:
+    if not product.track_stock:
+        return None
     level = get_or_create_level(product=product, variant=variant, warehouse=warehouse)
     level = _locked_level(level.pk)
     release = min(quantity, level.reserved)
@@ -84,8 +95,10 @@ def release_stock(*, product, variant=None, warehouse=None, quantity: int,
 
 @transaction.atomic
 def commit_stock(*, product, variant=None, warehouse=None, quantity: int,
-                 reference: str = "") -> StockLevel:
+                 reference: str = "") -> StockLevel | None:
     """Convert a reservation into a sale: quantity and reserved drop."""
+    if not product.track_stock:
+        return None
     level = get_or_create_level(product=product, variant=variant, warehouse=warehouse)
     level = _locked_level(level.pk)
     if level.reserved < quantity or level.quantity < quantity:

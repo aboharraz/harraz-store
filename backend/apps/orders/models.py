@@ -78,8 +78,18 @@ class Order(TimeStampedModel):
     """
 
     number = models.CharField(max_length=24, unique=True, editable=False)
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
-                             related_name="orders")
+    # Null for persistent guest orders (identified by phone +
+    # guest_lookup_token_hash, never by a fabricated account).
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
+                             on_delete=models.PROTECT, related_name="orders")
+    # SHA-256 hash of the guest lookup token; the token itself is
+    # derived (HMAC) and returned to the guest, never stored raw.
+    guest_lookup_token_hash = models.CharField(max_length=64, blank=True,
+                                               default="")
+    # False when no ShippingRate is configured for the governorate:
+    # shipping_fee is then 0 and total/deposit are PROVISIONAL (known
+    # subtotal only) — a fee is never invented.
+    shipping_fee_known = models.BooleanField(default=True)
     status = models.CharField(max_length=16, choices=OrderStatus.choices,
                               default=OrderStatus.PLACED)
     stock_state = models.CharField(max_length=16, choices=StockState.choices,
@@ -119,6 +129,11 @@ class Order(TimeStampedModel):
         constraints = [
             models.UniqueConstraint(
                 fields=["user", "idempotency_key"], name="uniq_order_idempotency"
+            ),
+            models.UniqueConstraint(
+                fields=["phone", "idempotency_key"],
+                condition=models.Q(user__isnull=True),
+                name="uniq_guest_order_idempotency",
             )
         ]
 

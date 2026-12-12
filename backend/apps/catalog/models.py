@@ -83,6 +83,11 @@ class Product(TimeStampedModel):
     min_wholesale_qty = models.PositiveIntegerField(default=1)
     status = models.CharField(max_length=16, choices=ProductStatus.choices,
                               default=ProductStatus.DRAFT)
+    # Imported catalog products have no StockLevel rows: stock is NOT
+    # tracked (availability confirmed manually on order) until staff
+    # explicitly enable tracking / adjust stock. Default False so an
+    # untracked product can never fail checkout for missing stock.
+    track_stock = models.BooleanField(default=False)
     is_featured = models.BooleanField(default=False)
 
     class Meta:

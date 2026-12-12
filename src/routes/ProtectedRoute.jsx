@@ -11,13 +11,26 @@ import "../layouts/AdminLayout.css";
 // session; the backend independently enforces roles on every admin API,
 // so this guard is presentation/UX, never the security boundary.
 export function ProtectedRoute({ children }) {
-  const { status, logout } = useAuth();
+  const { status, logout, refreshUser } = useAuth();
   const { t } = useLocale();
   const location = useLocation();
   const decision = protectedRouteDecision(status);
 
   if (decision === "checking") {
     return <div className="admin-gate"><p role="status">{t("admin.checkingSession")}</p></div>;
+  }
+  if (decision === "unknown") {
+    // Session check failed (network/5xx) — not signed out. Offer retry
+    // instead of bouncing a possibly-signed-in admin to login.
+    return (
+      <div className="admin-gate">
+        <p role="alert">{t("shop.authUnknown")}</p>
+        <button type="button" className="btn btn-primary btn-md" onClick={() => void refreshUser()}>
+          {t("shop.retry")}
+        </button>
+        <LanguageToggle />
+      </div>
+    );
   }
   if (decision === "offline") {
     return (

@@ -11,6 +11,7 @@ import { getMyOrders } from "../../services/api/ordersApi.ts";
 import type { ApiOrder } from "../../services/api/ordersApi.ts";
 import { minorFromDecimal } from "../../services/api/catalogApi.ts";
 import { formatDate, formatEGP } from "../../i18n/formatters.js";
+import { orderStatusLabelKey } from "../../domain/orders/statusLabels.ts";
 import { WholesaleApply } from "./WholesaleApply.tsx";
 import "./AccountPage.css";
 
@@ -21,7 +22,7 @@ import "./AccountPage.css";
 // — ordering without an account on WhatsApp stays available.
 export function AccountPage() {
   const { t, locale } = useLocale();
-  const { user, status, isStaff, isWholesale, wholesaleStatus, logout } = useAuth();
+  const { user, status, isStaff, isWholesale, wholesaleStatus, logout, refreshUser } = useAuth();
   const [orders, setOrders] = useState<ApiOrder[] | null>(null);
   const [ordersError, setOrdersError] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
@@ -73,7 +74,13 @@ export function AccountPage() {
 
         {status === "checking" && !user && <p role="status">{t("account.checking")}</p>}
 
-        {!user && status !== "checking" && (
+        {status === "unknown" && !user && (
+          <p role="alert">{t("shop.authUnknown")}{" "}
+            <button type="button" className="btn btn-secondary btn-md" onClick={() => void refreshUser()}>{t("shop.retry")}</button>
+          </p>
+        )}
+
+        {!user && status !== "checking" && status !== "unknown" && (
           <>
             <h2>{t("account.guestTitle")}</h2>
             <p className="text-muted">{status === "offline" ? t("account.offline") : t("account.guestBody")}</p>
@@ -140,7 +147,7 @@ export function AccountPage() {
                 <li key={o.id} className="account-order">
                   <div className="account-order-head">
                     <span className="account-order-ref ltr-isolate">{o.number}</span>
-                    <span className="account-order-status">{o.status}</span>
+                    <span className="account-order-status">{t(orderStatusLabelKey(o.status))}</span>
                     {o.is_wholesale && <span className="account-badge">{t("account.wholesaleBadge")}</span>}
                   </div>
                   <div className="account-order-meta">

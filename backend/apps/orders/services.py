@@ -9,17 +9,27 @@ Checkout is the trust boundary of the whole system:
 - an idempotency key per user makes duplicate submissions return
   the original order instead of creating a second one.
 """
+import hashlib
+import hmac
+from datetime import timedelta
 from decimal import ROUND_CEILING, Decimal
 
+from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import transaction
+from django.db import IntegrityError, transaction
+from django.utils import timezone
 
-from apps.catalog.models import ProductStatus
+from apps.audit.services import record_audit
+from apps.catalog.models import Product, ProductStatus, ProductVariant
 from apps.catalog.pricing import product_quantities, resolve_unit_price
+from apps.customers.models import normalize_egyptian_phone
 from apps.inventory import services as stock
-from apps.shipping.models import ShippingRate
+from apps.shipping.models import Governorate, ShippingRate
 
-from .models import Cart, CartItem, DeliveryMethod, Order, OrderItem, OrderStatus, StockState
+from .models import (
+    Cart, CartItem, DeliveryMethod, DepositStatus, Order, OrderItem,
+    OrderStatus, StockState,
+)
 
 ALLOWED_TRANSITIONS = {
     OrderStatus.PLACED: {OrderStatus.CONFIRMED, OrderStatus.CANCELLED},
@@ -69,8 +79,25 @@ def add_to_cart(*, user, product, variant=None, quantity: int) -> CartItem:
     return item
 
 
-@transaction.atomic
 def checkout(*, user, idempotency_key: str, delivery_method: str,
+             address=None, customer_notes: str = "") -> tuple[Order, bool]:
+    """Idempotent checkout; a concurrent duplicate that loses the
+    unique-constraint race returns the winner's order, not a 500."""
+    try:
+        return _checkout_atomic(
+            user=user, idempotency_key=idempotency_key,
+            delivery_method=delivery_method, address=address,
+            customer_notes=customer_notes)
+    except IntegrityError:
+        existing = Order.objects.filter(
+            user=user, idempotency_key=idempotency_key).first()
+        if existing is None:
+            raise
+        return existing, False
+
+
+@transaction.atomic
+def _checkout_atomic(*, user, idempotency_key: str, delivery_method: str,
              address=None, customer_notes: str = "") -> tuple[Order, bool]:
     """Returns (order, created). Duplicate keys return the original."""
     existing = Order.objects.filter(user=user,
@@ -141,7 +168,12 @@ def checkout(*, user, idempotency_key: str, delivery_method: str,
         is_wholesale=any_wholesale,
         idempotency_key=idempotency_key,
         customer_notes=customer_notes,
-        stock_state=StockState.RESERVED,
+        # Untracked products hold no reservation: stock_state NONE and
+        # availability is confirmed manually. Mixed carts reserve only
+        # their tracked lines (state RESERVED).
+        stock_state=(StockState.RESERVED
+                     if any(i.product.track_stock for i, _, _ in priced_items)
+                     else StockState.NONE),
     )
     for item, unit_price, line_total in priced_items:
         OrderItem.objects.create(
@@ -154,8 +186,9 @@ def checkout(*, user, idempotency_key: str, delivery_method: str,
             unit_price=unit_price, quantity=item.quantity,
             line_total=line_total,
         )
-        # Atomic reservation; raises ValidationError on insufficient
-        # stock, which rolls back the whole checkout transaction.
+        # Atomic reservation (tracked products only; inventory service
+        # also gates); raises ValidationError on insufficient stock,
+        # which rolls back the whole checkout transaction.
         stock.reserve_stock(
             product=item.product, variant=item.variant,
             quantity=item.quantity, reference=order.number,
@@ -181,19 +214,21 @@ def transition_order(*, actor, order: Order, new_status: str) -> Order:
                 and order.status == OrderStatus.PLACED):
             raise PermissionDenied("Customers cannot perform this transition.")
 
+    tracked_items = [i for i in order.items.select_related("product").all()
+                     if i.product.track_stock]
     if new_status == OrderStatus.CONFIRMED and order.stock_state == StockState.RESERVED:
-        for item in order.items.all():
+        for item in tracked_items:
             stock.commit_stock(product=item.product, variant=item.variant,
                                quantity=item.quantity, reference=order.number)
         order.stock_state = StockState.COMMITTED
     elif new_status == OrderStatus.CANCELLED:
         if order.stock_state == StockState.RESERVED:
-            for item in order.items.all():
+            for item in tracked_items:
                 stock.release_stock(product=item.product, variant=item.variant,
                                     quantity=item.quantity, reference=order.number)
             order.stock_state = StockState.RELEASED
         elif order.stock_state == StockState.COMMITTED:
-            for item in order.items.all():
+            for item in tracked_items:
                 stock.adjust_stock(actor=actor, product=item.product,
                                    variant=item.variant, delta=item.quantity,
                                    reason=f"Restock from cancelled {order.number}")
@@ -201,3 +236,187 @@ def transition_order(*, actor, order: Order, new_status: str) -> Order:
     order.status = new_status
     order.save(update_fields=["status", "stock_state", "updated_at"])
     return order
+
+
+# ---------------------------------------------------------------------------
+# Persistent guest checkout + guest tracking
+# ---------------------------------------------------------------------------
+
+def derive_guest_lookup_token(order: Order) -> str:
+    """Deterministic HMAC token for a guest order. Only its SHA-256
+    hash is stored; the token is re-derived on idempotent retry, so
+    the guest never loses it to a dropped first response. Rotating
+    SECRET_KEY invalidates outstanding tokens (documented tradeoff)."""
+    msg = f"guest-order:{order.pk}:{order.phone}:{order.idempotency_key}"
+    return hmac.new(settings.SECRET_KEY.encode(), msg.encode(),
+                    hashlib.sha256).hexdigest()
+
+
+def _token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def guest_checkout(*, idempotency_key: str, recipient_name: str, phone: str,
+                   governorate_id: int, address: str, notes: str = "",
+                   items: list[dict]) -> tuple[Order, bool, str]:
+    """Returns (order, created, guest_lookup_token)."""
+    normalized = normalize_egyptian_phone(phone)
+    if normalized is None:
+        raise ValidationError(
+            "Enter a valid Egyptian mobile number (e.g. 01012345678).")
+    try:
+        order, created = _guest_checkout_atomic(
+            idempotency_key=idempotency_key, recipient_name=recipient_name,
+            phone=normalized, governorate_id=governorate_id,
+            address=address, notes=notes, items=items)
+    except IntegrityError:
+        existing = Order.objects.filter(
+            user__isnull=True, phone=normalized,
+            idempotency_key=idempotency_key).first()
+        if existing is None:
+            raise
+        order, created = existing, False
+    return order, created, derive_guest_lookup_token(order)
+
+
+@transaction.atomic
+def _guest_checkout_atomic(*, idempotency_key, recipient_name, phone,
+                           governorate_id, address, notes, items):
+    existing = Order.objects.filter(
+        user__isnull=True, phone=phone,
+        idempotency_key=idempotency_key).first()
+    if existing is not None:
+        return existing, False
+    if not items or len(items) > 50:
+        raise ValidationError("Between 1 and 50 item lines are required.")
+    governorate = Governorate.objects.filter(
+        pk=governorate_id, is_active=True).first()
+    if governorate is None:
+        raise ValidationError("Unknown governorate.")
+    products = {p.pk: p for p in Product.objects.filter(
+        pk__in=[i["product_id"] for i in items])}
+    variant_ids = [i["variant_id"] for i in items if i.get("variant_id")]
+    variants = {v.pk: v for v in ProductVariant.objects.filter(
+        pk__in=variant_ids)}
+    priced = []
+    subtotal = Decimal("0")
+    for line in items:
+        quantity = line["quantity"]
+        if not 1 <= quantity <= 1000:
+            raise ValidationError("Quantity must be between 1 and 1000.")
+        product = products.get(line["product_id"])
+        if product is None or product.status != ProductStatus.ACTIVE:
+            raise ValidationError("A product is not available for purchase.")
+        variant = None
+        if line.get("variant_id"):
+            variant = variants.get(line["variant_id"])
+            if variant is None or variant.product_id != product.pk:
+                raise ValidationError(
+                    "Variant does not belong to this product.")
+        # Guests are ALWAYS retail, at any quantity (user=None can
+        # never be an approved wholesale account).
+        unit_price, wholesale = resolve_unit_price(
+            user=None, product=product, variant=variant, quantity=quantity)
+        assert not wholesale
+        line_total = unit_price * quantity
+        subtotal += line_total
+        priced.append((product, variant, quantity, unit_price, line_total))
+    rate = ShippingRate.objects.filter(
+        governorate=governorate, is_active=True).first()
+    shipping_fee_known = rate is not None
+    shipping_fee = rate.fee if rate else Decimal("0")
+    total = subtotal + shipping_fee
+    deposit_amount, remaining_amount = deposit_split_for(total)
+    order = Order.objects.create(
+        user=None, delivery_method=DeliveryMethod.DELIVERY,
+        recipient_name=recipient_name.strip(), phone=phone,
+        governorate_name=governorate.name, street=address.strip(),
+        subtotal=subtotal, shipping_fee=shipping_fee, total=total,
+        shipping_fee_known=shipping_fee_known,
+        deposit_amount=deposit_amount, remaining_amount=remaining_amount,
+        is_wholesale=False, idempotency_key=idempotency_key,
+        customer_notes=notes,
+        stock_state=(StockState.RESERVED
+                     if any(p.track_stock for p, *_ in priced)
+                     else StockState.NONE),
+    )
+    order.guest_lookup_token_hash = _token_hash(
+        derive_guest_lookup_token(order))
+    order.save(update_fields=["guest_lookup_token_hash", "updated_at"])
+    for product, variant, quantity, unit_price, line_total in priced:
+        OrderItem.objects.create(
+            order=order, product=product, variant=variant,
+            sku_snapshot=variant.sku if variant else product.sku,
+            name_snapshot=(f"{product.name} — {variant.name}"
+                           if variant else product.name),
+            unit_price=unit_price, quantity=quantity, line_total=line_total)
+        stock.reserve_stock(product=product, variant=variant,
+                            quantity=quantity, reference=order.number)
+    return order, True
+
+
+def get_guest_order(*, order_number: str, guest_lookup_token: str,
+                    phone: str = "") -> Order | None:
+    """Token-authenticated guest tracking lookup. Generic None on any
+    mismatch (unknown number, wrong token, wrong phone) — no oracle."""
+    order = Order.objects.filter(
+        number=order_number.strip(), user__isnull=True).prefetch_related(
+        "items").first()
+    if order is None or not order.guest_lookup_token_hash:
+        return None
+    if not hmac.compare_digest(order.guest_lookup_token_hash,
+                               _token_hash(guest_lookup_token.strip())):
+        return None
+    if phone:
+        normalized = normalize_egyptian_phone(phone)
+        if normalized is None or normalized != order.phone:
+            return None
+    return order
+
+
+# ---------------------------------------------------------------------------
+# Reservation expiry
+# ---------------------------------------------------------------------------
+
+def expire_reservations(*, hours: int | None = None, dry_run: bool = False,
+                        now=None) -> list[str]:
+    """Cancel PLACED orders still holding a reservation past the
+    expiry window, releasing tracked stock. Idempotent (cancelled
+    orders no longer match). Orders with a verified/fully-paid
+    deposit or evidence under review are NEVER auto-cancelled.
+    Returns expired order numbers. Schedule via the
+    expire_reservations management command (external cron)."""
+    if hours is None:
+        hours = settings.ORDER_RESERVATION_EXPIRY_HOURS
+    cutoff = (now or timezone.now()) - timedelta(hours=hours)
+    candidate_ids = list(Order.objects.filter(
+        status=OrderStatus.PLACED, stock_state=StockState.RESERVED,
+        created_at__lt=cutoff,
+        deposit_status__in=(DepositStatus.PENDING, DepositStatus.REJECTED),
+    ).values_list("pk", flat=True))
+    expired = []
+    for pk in candidate_ids:
+        with transaction.atomic():
+            order = Order.objects.select_for_update().get(pk=pk)
+            if not (order.status == OrderStatus.PLACED
+                    and order.stock_state == StockState.RESERVED
+                    and order.created_at < cutoff
+                    and order.deposit_status in (
+                        DepositStatus.PENDING, DepositStatus.REJECTED)):
+                continue
+            if dry_run:
+                expired.append(order.number)
+                continue
+            for item in order.items.select_related("product").all():
+                if item.product.track_stock:
+                    stock.release_stock(
+                        product=item.product, variant=item.variant,
+                        quantity=item.quantity, reference=order.number)
+            order.status = OrderStatus.CANCELLED
+            order.stock_state = StockState.RELEASED
+            order.save(update_fields=["status", "stock_state", "updated_at"])
+            record_audit(action="ORDER_RESERVATION_EXPIRED",
+                         target_type="Order", target_id=order.pk,
+                         metadata={"number": order.number, "hours": hours})
+            expired.append(order.number)
+    return expired

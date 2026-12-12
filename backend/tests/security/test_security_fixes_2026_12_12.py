@@ -74,7 +74,12 @@ def test_stored_html_content_type_served_as_attachment(api_client):
 
 def test_inactive_category_hidden_from_public(api_client):
     Category.objects.create(name="Hidden", slug="hidden-cat", is_active=False)
-    Category.objects.create(name="Shown", slug="shown-cat", is_active=True)
+    shown = Category.objects.create(name="Shown", slug="shown-cat", is_active=True)
+    # Empty categories are hidden from the public by design (Ahmed's
+    # rule): the shown category needs an ACTIVE product to render.
+    Product.objects.create(name="P", slug="shown-p", sku="SHOWN-1",
+                           category=shown, base_price="10.00",
+                           status="ACTIVE")
     slugs = [c["slug"] for c in api_client.get(
         "/api/v1/catalog/categories/").data["results"]]
     assert "shown-cat" in slugs and "hidden-cat" not in slugs

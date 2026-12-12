@@ -8,13 +8,13 @@
 // Only the UUID + identity hash are stored — no customer PII (FE-29).
 export interface CheckoutAttemptRecord { key: string; identityHash: string }
 export interface AttemptIdentityInput {
-  lines: { slug: string; qty: number; mode: string }[];
+  lines: { slug: string; qty: number; mode: string; variantId?: number }[];
   method: string; name: string; phone: string;
   governorate: string; address: string; notes: string;
 }
 export function attemptIdentity(input: AttemptIdentityInput): string {
   return JSON.stringify({
-    l: [...input.lines].sort((a, b) => `${a.slug}|${a.mode}`.localeCompare(`${b.slug}|${b.mode}`)).map((l) => [l.slug, l.qty, l.mode]),
+    l: [...input.lines].sort((a, b) => `${a.slug}|${a.mode}|${a.variantId ?? ""}`.localeCompare(`${b.slug}|${b.mode}|${b.variantId ?? ""}`)).map((l) => [l.slug, l.qty, l.mode, l.variantId ?? null]),
     m: input.method, n: input.name.trim().toLowerCase(), p: input.phone.trim(),
     g: input.governorate.trim(),
     a: input.address.trim().toLowerCase(), o: input.notes.trim(),

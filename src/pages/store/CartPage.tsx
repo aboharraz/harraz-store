@@ -35,18 +35,18 @@ export function CartPage() {
             <div role="alert">
               <p className="moq-note">! {t("shop.unavailableLines")}</p>
               {unavailable.map((l) => (
-                <p key={l.slug + l.mode}>{l.slug} × {l.qty}{" "}
-                  <button type="button" className="btn btn-ghost btn-md" onClick={() => shop.removeLine(l.slug, l.mode)}>{t("shop.remove")}</button>
+                <p key={l.slug + l.mode + (l.variantId ?? "")}>{l.slug} × {l.qty}{" "}
+                  <button type="button" className="btn btn-ghost btn-md" onClick={() => shop.removeLine(l.slug, l.mode, l.variantId)}>{t("shop.remove")}</button>
                 </p>
               ))}
             </div>
           )}
           <ul>
           {totals.lines.map((l) => (
-            <li key={l.slug + l.mode} className="cart-line">
+            <li key={l.slug + l.mode + (l.variantId ?? "")} className="cart-line">
               {l.product.images[0] && <img src={l.product.images[0]} alt="" width="800" height="800" loading="lazy" />}
               <div className="cart-line-main">
-                <Link to={`/product/${l.slug}`} className="cart-line-name">{l.product.name[loc(locale)]}</Link>
+                <Link to={`/product/${l.slug}`} className="cart-line-name">{l.product.name[loc(locale)]}{l.variantName ? ` — ${l.variantName}` : ""}</Link>
                 {/* The badge states the price ACTUALLY applied to this line
                     and why: wholesale only when this product's own total
                     quantity reached its own MOQ (see pricing.ts). */}
@@ -55,9 +55,9 @@ export function CartPage() {
                 {!l.ok && <p className="moq-note">! {t("shop.belowMoq").replace("{n}", String(l.product.moq))}</p>}
                 <p className="ltr-isolate">{formatEGP(l.unitMinor, locale)} × {l.qty} = <strong>{formatEGP(l.totalMinor, locale)}</strong></p>
               </div>
-              <QuantitySelector value={l.qty} onChange={(q) => shop.setLineQty(l.slug, l.mode, q)} min={1} max={l.product.stockCap == null ? 1000 : Math.max(1, l.product.stockCap)}
+              <QuantitySelector value={l.qty} onChange={(q) => shop.setLineQty(l.slug, l.mode, q, l.variantId)} min={1} max={l.product.stockCap == null ? 1000 : Math.max(1, l.product.stockCap)}
                 label={t("shop.qty")} decreaseLabel={t("uikit.qtyDecrease")} increaseLabel={t("uikit.qtyIncrease")} />
-              <button type="button" className="btn btn-ghost btn-md" onClick={() => shop.removeLine(l.slug, l.mode)}>{t("shop.remove")}</button>
+              <button type="button" className="btn btn-ghost btn-md" onClick={() => shop.removeLine(l.slug, l.mode, l.variantId)}>{t("shop.remove")}</button>
             </li>
           ))}
           </ul>

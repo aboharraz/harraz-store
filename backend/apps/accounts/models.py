@@ -82,6 +82,16 @@ class User(AbstractUser):
 
     def save(self, *args, **kwargs):
         self.email = normalize_email_address(self.email)
+        # Role is the single source of truth; Django flags derive from
+        # it on every save (least privilege): staff roles get admin-site
+        # access, only OWNER is superuser. Demotion revokes both.
+        self.is_staff = self.role in (Role.STAFF, Role.ADMINISTRATOR,
+                                      Role.OWNER)
+        self.is_superuser = self.role == Role.OWNER
+        update_fields = kwargs.get("update_fields")
+        if update_fields is not None:
+            kwargs["update_fields"] = list(
+                dict.fromkeys([*update_fields, "is_staff", "is_superuser"]))
         super().save(*args, **kwargs)
 
     def __str__(self) -> str:

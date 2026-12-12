@@ -33,7 +33,11 @@ const LS_KEY = "harraz.apiCatalog.idbFallback.v1";
 /** Public-fields-only copy: wholesale price can never enter the cache. */
 export function stripForCache(data: { products: Product[]; categories: Category[] }): { products: Product[]; categories: Category[] } {
   return {
-    products: data.products.map((p) => ({ ...p, wholesalePriceMinor: null })),
+    products: data.products.map((p) => ({
+      ...p,
+      wholesalePriceMinor: null,
+      variants: (p.variants ?? []).map((v) => ({ ...v, wholesalePriceMinor: null })),
+    })),
     categories: data.categories,
   };
 }

@@ -1,6 +1,7 @@
 from rest_framework import serializers
 
 from apps.catalog.pricing import product_quantities, resolve_unit_price
+from apps.customers.models import normalize_egyptian_phone
 
 from .models import Cart, CartItem, Order, OrderItem
 
@@ -86,7 +87,7 @@ class OrderSerializer(serializers.ModelSerializer):
             "id", "number", "status", "stock_state", "is_wholesale", "items",
             "delivery_method", "recipient_name", "phone", "governorate_name",
             "city_name", "street", "building", "apartment", "landmark",
-            "subtotal", "shipping_fee", "total",
+            "subtotal", "shipping_fee", "shipping_fee_known", "total",
             "deposit_amount", "remaining_amount", "deposit_status",
             "customer_notes",
             "created_at", "updated_at",
@@ -98,3 +99,51 @@ class TransitionSerializer(serializers.Serializer):
         choices=["CONFIRMED", "PREPARING", "SHIPPED", "DELIVERED",
                  "CANCELLED", "RETURNED"]
     )
+
+
+class GuestCheckoutItemSerializer(serializers.Serializer):
+    product_id = serializers.IntegerField()
+    variant_id = serializers.IntegerField(required=False, allow_null=True)
+    quantity = serializers.IntegerField(min_value=1, max_value=1000)
+
+
+class GuestCheckoutSerializer(serializers.Serializer):
+    """Guest payload: no prices/totals accepted — server pricing only."""
+    idempotency_key = serializers.CharField(max_length=80)
+    recipient_name = serializers.CharField(max_length=120)
+    phone = serializers.CharField(max_length=25)
+    governorate_id = serializers.IntegerField()
+    address = serializers.CharField(max_length=200)
+    notes = serializers.CharField(required=False, allow_blank=True,
+                                  max_length=1000, default="")
+    items = GuestCheckoutItemSerializer(many=True)
+
+    def validate_phone(self, value):
+        normalized = normalize_egyptian_phone(value)
+        if normalized is None:
+            raise serializers.ValidationError(
+                "Enter a valid Egyptian mobile number (e.g. 01012345678).")
+        return normalized
+
+    def validate_recipient_name(self, value):
+        if not value.strip():
+            raise serializers.ValidationError("Recipient name is required.")
+        return value.strip()
+
+    def validate_address(self, value):
+        if not value.strip():
+            raise serializers.ValidationError("Address is required.")
+        return value.strip()
+
+    def validate_items(self, value):
+        if not 1 <= len(value) <= 50:
+            raise serializers.ValidationError(
+                "Between 1 and 50 item lines are required.")
+        return value
+
+
+class GuestTrackSerializer(serializers.Serializer):
+    order_number = serializers.CharField(max_length=24)
+    guest_lookup_token = serializers.CharField(max_length=128)
+    phone = serializers.CharField(required=False, allow_blank=True,
+                                  max_length=25, default="")

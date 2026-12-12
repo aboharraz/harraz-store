@@ -10,14 +10,20 @@ export type AuthStatus =
   | "authenticated"
   | "anonymous"
   | "denied"
-  | "offline";
+  | "offline"
+  // getMe failed for a non-auth reason (network/timeout/5xx): the
+  // session state is UNKNOWN, not anonymous (FE-11). UI must show a
+  // retry state and must not silently downgrade the user (e.g. a
+  // wholesale account losing wholesale pricing / guest checkout).
+  | "unknown";
 
 export type ProtectedRouteDecision =
   | "checking"
   | "offline"
   | "login"
   | "denied"
-  | "allow";
+  | "allow"
+  | "unknown";
 
 /** What the guard renders for each AuthContext status. "authenticated"
  *  means a verified STAFF session; an authenticated non-staff account is
@@ -29,6 +35,7 @@ export function protectedRouteDecision(status: AuthStatus): ProtectedRouteDecisi
     case "anonymous": return "login";
     case "denied": return "denied";
     case "authenticated": return "allow";
+    case "unknown": return "unknown";
     default: return "login";
   }
 }
@@ -98,6 +105,13 @@ export function nextPathFromState(state: unknown): string {
     }
   }
   return ADMIN_HOME;
+}
+
+/** Pure classification of a getMe() failure (FE-11): only a real
+ *  401/403 means "anonymous". Network/timeout/5xx/429 means the
+ *  session state is unknown and must be retried, not downgraded. */
+export function authFailureStatus(httpStatusCode: number | null): "anonymous" | "unknown" {
+  return httpStatusCode === 401 || httpStatusCode === 403 ? "anonymous" : "unknown";
 }
 
 export const ACCOUNT_HOME = "/account";

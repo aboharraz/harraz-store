@@ -14,7 +14,7 @@ import { depositSplit } from "../../config/checkout.config.ts";
 import { minorFromDecimal } from "./catalogApi.ts";
 
 export interface ApiGovernorate { id: number; name: string; name_ar: string; cities: { id: number; name: string; name_ar: string }[] }
-export interface ApiOrderItem { id: number; product: number; variant: number | null; sku_snapshot: string; name_snapshot: string; quantity: number; unit_price: string; line_total: string; is_wholesale?: boolean }
+export interface ApiOrderItem { id: number; product: number; variant: number | null; sku_snapshot: string; name_snapshot: string; quantity: number; unit_price: string; line_total: string; is_wholesale?: boolean; variant_name_snapshot?: string | null; variant_name?: string | null }
 export interface ApiOrder {
   id: number; number: string; status: string; stock_state: string; is_wholesale: boolean;
   items: ApiOrderItem[]; delivery_method: string; recipient_name: string; phone: string;
@@ -24,6 +24,10 @@ export interface ApiOrder {
   // server computes and stores these at checkout — the frontend must
   // present THESE values, never its own split, for API orders.
   deposit_amount?: string; remaining_amount?: string; deposit_status?: string;
+  // Guest checkout (2026-12-12 contract): a lookup token for the
+  // guest's own order, and whether the server could confirm the
+  // shipping fee for the chosen governorate.
+  guest_lookup_token?: string; shipping_fee_known?: boolean;
 }
 
 const minor = (d: string | number): number => minorFromDecimal(d) ?? 0;
@@ -54,19 +58,63 @@ export async function createAddress(input: { recipientName: string; phone: strin
 export const getMyOrders = (): Promise<ApiOrder[]> => fetchAllPages<ApiOrder>("/orders/");
 
 interface ServerCartItem { id: number }
-export async function syncServerCart(lines: { apiId: number; qty: number }[]): Promise<void> {
+export async function syncServerCart(lines: { apiId: number; qty: number; variantId?: number }[]): Promise<void> {
   const cart = await apiFetch<{ id: number; items: ServerCartItem[] }>("/cart/");
   for (const item of cart.items) {
     await apiFetch(`/cart/items/${encodeURIComponent(String(item.id))}/`, { method: "DELETE" });
   }
-  // Aggregate duplicate product lines (retail + wholesale intent) into one
-  // server line — quantity alone decides wholesale pricing server-side.
-  const aggregated = new Map<number, number>();
-  for (const l of lines) aggregated.set(l.apiId, (aggregated.get(l.apiId) ?? 0) + l.qty);
-  for (const [apiId, qty] of aggregated) {
-    await apiFetch("/cart/items/", { method: "POST", body: JSON.stringify({ product: apiId, quantity: qty }) });
+  // Aggregate duplicate lines (retail + wholesale intent) into one
+  // server line per product+variant — variants stay distinct lines.
+  const aggregated = new Map<string, { apiId: number; variantId?: number; qty: number }>();
+  for (const l of lines) {
+    const key = `${l.apiId}|${l.variantId ?? ""}`;
+    const prev = aggregated.get(key);
+    aggregated.set(key, { apiId: l.apiId, variantId: l.variantId, qty: (prev?.qty ?? 0) + l.qty });
+  }
+  for (const { apiId, variantId, qty } of aggregated.values()) {
+    await apiFetch("/cart/items/", {
+      method: "POST",
+      body: JSON.stringify({
+        product: apiId, quantity: qty,
+        // Send the variant under both conventional field names; the
+        // serializer reads the one it declares and ignores the other.
+        ...(variantId != null ? { variant: variantId, variant_id: variantId } : {}),
+      }),
+    });
   }
 }
+
+/** Guest checkout (2026-12-12 contract): a guest order is a REAL
+ *  persisted server order, created in one atomic call — never a
+ *  local/demo fallback. The server re-prices, checks stock, computes
+ *  shipping + deposit, and returns the authoritative order plus a
+ *  guest_lookup_token and shipping_fee_known. Same idempotency key
+ *  on retry returns the original order. */
+export interface GuestCheckoutInput {
+  idempotencyKey: string; recipientName: string; phone: string;
+  governorateId: number; address: string; notes: string;
+  items: { productId: number; variantId?: number | null; quantity: number }[];
+}
+export function guestCheckoutPayload(input: GuestCheckoutInput): Record<string, unknown> {
+  return {
+    idempotency_key: input.idempotencyKey,
+    recipient_name: input.recipientName,
+    phone: input.phone,
+    governorate_id: input.governorateId,
+    address: input.address,
+    notes: input.notes,
+    items: input.items.map((i) => ({
+      product_id: i.productId,
+      variant_id: i.variantId ?? null,
+      quantity: i.quantity,
+    })),
+  };
+}
+export const guestCheckoutApi = (input: GuestCheckoutInput): Promise<ApiOrder> =>
+  apiFetch<ApiOrder>("/orders/guest-checkout/", {
+    method: "POST",
+    body: JSON.stringify(guestCheckoutPayload(input)),
+  });
 
 export type ApiPaymentMethod = "COD" | "WHATSAPP_DEPOSIT";
 export const checkoutApi = (input: { idempotencyKey: string; addressId: number; notes: string; paymentMethod: ApiPaymentMethod }): Promise<ApiOrder> =>
@@ -137,14 +185,20 @@ export function storeOrderFromApi(o: ApiOrder, method: "cod" | "whatsapp"): Stor
       slug: i.sku_snapshot.toLowerCase(), sku: i.sku_snapshot, name: { ar: i.name_snapshot, en: i.name_snapshot },
       mode: (i.is_wholesale ?? o.is_wholesale) ? "wholesale" : "retail", qty: i.quantity,
       unitMinor: minor(i.unit_price), totalMinor: minor(i.line_total),
+      ...(i.variant != null ? { variantId: i.variant } : {}),
+      ...((i.variant_name_snapshot || i.variant_name) ? { variantName: i.variant_name_snapshot || i.variant_name || undefined } : {}),
     })),
     subtotalMinor: minor(o.subtotal), // server subtotal (pre-shipping); total = subtotal + shipping_fee
     discountMinor: 0, // the public order contract carries no compare-at discount field
-    shippingMinor: minor(o.shipping_fee),
+    // shipping_fee_known === false: the fee is NOT confirmed — show
+    // TBD, never a possibly-zero fee as if it were final.
+    shippingMinor: o.shipping_fee_known === false ? null : minor(o.shipping_fee),
     totalMinor,
     depositMinor: split?.depositMinor ?? null,
     remainingMinor: split?.remainingMinor ?? null,
     depositStatus: o.deposit_status,
+    ...(o.guest_lookup_token ? { guestLookupToken: o.guest_lookup_token } : {}),
+    ...(typeof o.shipping_fee_known === "boolean" ? { shippingFeeKnown: o.shipping_fee_known } : {}),
     fingerprint: "",
     warnings: [],
   };

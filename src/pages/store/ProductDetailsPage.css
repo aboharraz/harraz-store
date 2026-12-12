@@ -67,3 +67,8 @@
   .purchase-bar { left: var(--space-2); right: var(--space-2); padding-inline: var(--space-3); }
   .spec-table th, .spec-table td { padding-inline: var(--space-3); }
 }
+
+/* Variant picker (FE-13): centered options, existing silver/brown buttons. */
+.variant-picker { width: 100%; text-align: center; display: flex; flex-direction: column; gap: var(--space-2); align-items: center; }
+.variant-picker-title { font-weight: 700; text-align: center; }
+.variant-options { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: center; }

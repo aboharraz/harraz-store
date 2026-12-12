@@ -15,7 +15,7 @@ import "../../layouts/AdminLayout.css";
 // /store-ops paths only), defaulting to /store-ops.
 export function LoginPage() {
   const { t } = useLocale();
-  const { status, login, logout } = useAuth();
+  const { status, login, logout, refreshUser } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -30,6 +30,17 @@ export function LoginPage() {
 
   if (status === "checking") {
     return <div className="admin-gate"><p role="status">{t("admin.checkingSession")}</p></div>;
+  }
+  if (status === "unknown") {
+    return (
+      <div className="admin-gate">
+        <p role="alert">{t("shop.authUnknown")}</p>
+        <button type="button" className="btn btn-primary btn-md" onClick={() => void refreshUser()}>
+          {t("shop.retry")}
+        </button>
+        <LanguageToggle />
+      </div>
+    );
   }
   if (status === "offline") {
     return (

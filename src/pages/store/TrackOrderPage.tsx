@@ -5,6 +5,7 @@ import { apiEnabled, ApiError, errorMessageKey } from "../../services/api/client
 import { trackOrder } from "../../services/api/ordersApi.ts";
 import type { TrackedOrder } from "../../services/api/ordersApi.ts";
 import { normalizeEgyptianPhone } from "../../utils/phone.ts";
+import { orderStatusLabelKey, depositStatusLabelKey } from "../../domain/orders/statusLabels.ts";
 import { Input } from "../../components/ui/Input.tsx";
 import { Button } from "../../components/ui/Button.jsx";
 import { formatEGP } from "../../i18n/formatters.js";
@@ -55,8 +56,8 @@ export function TrackOrderPage() {
       {result && (
         <div role="status" style={{ marginTop: 16 }}>
           <p>{t("shop.trackOrderNumber")}: <strong className="ltr-isolate">{result.number}</strong></p>
-          <p>{t("shop.orderStatus")}: <strong>{result.status}</strong></p>
-          {result.depositStatus && <p>{t("shop.awaitingDeposit")}: <strong>{result.depositStatus}</strong></p>}
+          <p>{t("shop.orderStatus")}: <strong>{t(orderStatusLabelKey(result.status))}</strong></p>
+          {result.depositStatus && <p>{t("shop.awaitingDeposit")}: <strong>{t(depositStatusLabelKey(result.depositStatus))}</strong></p>}
           {result.totalMinor != null && <p>{t("shop.total")}: <strong className="ltr-isolate">{formatEGP(result.totalMinor, locale)}</strong></p>}
         </div>
       )}

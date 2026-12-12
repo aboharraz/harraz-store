@@ -3,7 +3,10 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
-from rest_framework.permissions import IsAuthenticated
+from django.db import transaction
+from rest_framework.permissions import AllowAny, IsAuthenticated
+
+from apps.accounts.permissions import IsStaffRole
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
@@ -11,14 +14,18 @@ from rest_framework.views import APIView
 from apps.audit.services import record_audit
 from apps.catalog.models import Product, ProductVariant
 from apps.customers.models import Address
-from apps.payments.services import create_payment_attempt
+from apps.payments.services import collect_remaining_balance, create_payment_attempt
 
 from .models import CartItem, Order
 from .serializers import (
-    AddToCartSerializer, CartSerializer, CheckoutSerializer, OrderSerializer,
+    AddToCartSerializer, CartSerializer, CheckoutSerializer,
+    GuestCheckoutSerializer, GuestTrackSerializer, OrderSerializer,
     TransitionSerializer, UpdateCartItemSerializer,
 )
-from .services import add_to_cart, checkout, get_or_create_cart, transition_order
+from .services import (
+    add_to_cart, checkout, get_guest_order, get_or_create_cart, guest_checkout,
+    transition_order,
+)
 
 
 def _drf_errors(exc):
@@ -101,20 +108,23 @@ class CheckoutView(APIView):
             if address is None:
                 raise ValidationError("Address not found.")
         try:
-            order, created = checkout(
-                user=request.user,
-                idempotency_key=data["idempotency_key"],
-                delivery_method=data["delivery_method"],
-                address=address,
-                customer_notes=data.get("customer_notes", ""),
-            )
+            # Order + payment attempt + audit commit together: a retry
+            # can never find an order missing its COD attempt.
+            with transaction.atomic():
+                order, created = checkout(
+                    user=request.user,
+                    idempotency_key=data["idempotency_key"],
+                    delivery_method=data["delivery_method"],
+                    address=address,
+                    customer_notes=data.get("customer_notes", ""),
+                )
+                if created:
+                    create_payment_attempt(order=order, method="COD")
+                    record_audit(actor=request.user, action="ORDER_PLACED",
+                                 target_type="Order", target_id=order.pk,
+                                 metadata={"number": order.number})
         except (DjangoValidationError, DjangoPermissionDenied) as exc:
             _drf_errors(exc)
-        if created:
-            create_payment_attempt(order=order, method="COD")
-            record_audit(actor=request.user, action="ORDER_PLACED",
-                         target_type="Order", target_id=order.pk,
-                         metadata={"number": order.number})
         return Response(
             OrderSerializer(order).data,
             status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
@@ -149,6 +159,25 @@ class OrderViewSet(viewsets.ReadOnlyModelViewSet):
                      metadata={"to": result.status, "number": result.number})
         return Response(OrderSerializer(result).data)
 
+    @action(detail=True, methods=["post"], url_path="collect-remaining",
+            permission_classes=[IsStaffRole])
+    def collect_remaining(self, request, pk=None):
+        """Staff records remaining COD cash collected on delivery;
+        completes FULLY_PAID only from a verified deposit + this
+        verified collection (see payments.services)."""
+        order = self.get_object()
+        try:
+            attempt = collect_remaining_balance(
+                actor=request.user, order=order)
+        except (DjangoValidationError, DjangoPermissionDenied) as exc:
+            _drf_errors(exc)
+        order.refresh_from_db()
+        data = OrderSerializer(order).data
+        data["remaining_payment_attempt"] = (
+            {"id": attempt.pk, "amount": str(attempt.amount),
+             "status": attempt.status} if attempt else None)
+        return Response(data)
+
     @action(detail=True, methods=["post"], url_path="cancel")
     def cancel(self, request, pk=None):
         order = self.get_object()
@@ -160,3 +189,65 @@ class OrderViewSet(viewsets.ReadOnlyModelViewSet):
         record_audit(actor=request.user, action="ORDER_CANCELLED",
                      target_type="Order", target_id=order.pk)
         return Response(OrderSerializer(result).data)
+
+
+class GuestCheckoutView(APIView):
+    """Persistent guest checkout (no account). AllowAny with
+    authentication_classes=[] so no session identity/CSRF applies —
+    the guest is identified by phone + lookup token only, priced
+    retail server-side, and rate-limited per source."""
+    serializer_class = GuestCheckoutSerializer
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "guest_checkout"
+
+    def post(self, request):
+        serializer = GuestCheckoutSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            with transaction.atomic():
+                order, created, token = guest_checkout(
+                    idempotency_key=data["idempotency_key"],
+                    recipient_name=data["recipient_name"],
+                    phone=data["phone"],
+                    governorate_id=data["governorate_id"],
+                    address=data["address"], notes=data.get("notes", ""),
+                    items=data["items"])
+                if created:
+                    create_payment_attempt(order=order, method="COD")
+                    record_audit(
+                        action="GUEST_ORDER_PLACED", target_type="Order",
+                        target_id=order.pk,
+                        metadata={"number": order.number,
+                                  "shipping_fee_known":
+                                      order.shipping_fee_known})
+        except (DjangoValidationError, DjangoPermissionDenied) as exc:
+            _drf_errors(exc)
+        body = OrderSerializer(order).data
+        body["guest_lookup_token"] = token
+        return Response(
+            body,
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
+
+
+class GuestTrackView(APIView):
+    """Guest order tracking by order number + lookup token."""
+    serializer_class = GuestTrackSerializer
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "guest_tracking"
+
+    def post(self, request):
+        serializer = GuestTrackSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        order = get_guest_order(
+            order_number=data["order_number"],
+            guest_lookup_token=data["guest_lookup_token"],
+            phone=data.get("phone", ""))
+        if order is None:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        return Response(OrderSerializer(order).data)

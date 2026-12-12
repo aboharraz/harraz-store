@@ -12,11 +12,9 @@ import type { StoreOrder } from "../../domain/orders/orders.ts";
 import { resolveAttempt, parseAttemptRecord } from "../../domain/checkout/attempt.ts";
 import { normalizeEgyptianPhone } from "../../utils/phone.ts";
 import { WHATSAPP_NUMBER, depositPreview, fawryConfig } from "../../config/checkout.config.ts";
-import { apiEnabled, errorMessageKey } from "../../services/api/client.ts";
-import { getGovernorates, getShippingRates, createAddress, syncServerCart, checkoutApi, storeOrderFromApi } from "../../services/api/ordersApi.ts";
+import { apiEnabled, errorMessageKey, fieldErrors } from "../../services/api/client.ts";
+import { getGovernorates, getShippingRates, createAddress, syncServerCart, checkoutApi, guestCheckoutApi, storeOrderFromApi } from "../../services/api/ordersApi.ts";
 import type { ApiGovernorate, ShippingRate } from "../../services/api/ordersApi.ts";
-import { getMe } from "../../services/api/authApi.ts";
-import type { ApiUser } from "../../services/api/authApi.ts";
 import { Input } from "../../components/ui/Input.tsx";
 import { Select } from "../../components/ui/Select.tsx";
 import { Textarea } from "../../components/ui/Textarea.tsx";
@@ -28,12 +26,21 @@ import "./CartPage.css";
 import "./CheckoutPage.css";
 
 // Checkout: COD or WhatsApp 50%-deposit (policies in checkout.config.ts).
-// The order is persisted FIRST (backend in API mode, demo store in demo
-// mode) with a per-attempt idempotency UUID (FE-18); only then is the
-// WhatsApp hand-off shown, with the order number + retry link, so a
-// WhatsApp failure never loses the order. Fawry stays unavailable.
-// Deposit preview includes the selected governorate's shipping estimate
-// when known and is labelled an estimate — the server figure is final.
+// The order is persisted FIRST with a per-attempt idempotency UUID
+// (FE-18); only then is the WhatsApp hand-off shown, with the order
+// number + retry link, so a WhatsApp failure never loses the order.
+// Fawry stays unavailable. Deposit preview includes the selected
+// governorate's shipping estimate when known and is labelled an
+// estimate — the server figure is final, and any difference from the
+// preview is shown on the hand-off (price revalidation, FE-08).
+//
+// API mode (2026-12-12): signed-in customers use address + server
+// cart + /checkout/; GUESTS use POST /orders/guest-checkout/ — a real
+// persisted server order with server totals in the WhatsApp message.
+// There is NO local/demo fallback in API mode: an API failure is an
+// honest error with retry (cart + attempt key kept), never a fake
+// "saved" order. The local createOrderIdempotent path runs ONLY when
+// the API is disabled (labelled demo mode).
 type Method = "cod" | "whatsapp";
 const ATTEMPT_KEY = "harraz.checkoutAttempt.v1";
 function loadAttempt() {
@@ -47,7 +54,7 @@ function storeAttempt(record: { key: string; identityHash: string } | null) {
 }
 
 export function CheckoutPage() {
-  const { isWholesale } = useAuth();
+  const { isWholesale, user: apiUser, status: authStatus, refreshUser } = useAuth();
   const { t, locale } = useLocale();
   useCatalogState(); // re-render when the async catalog (API/demo fixture) arrives
   const shop = useShop();
@@ -58,16 +65,14 @@ export function CheckoutPage() {
   const [submitting, setSubmitting] = useState(false);
   const submitGuard = useRef(false); // FE-25: synchronous, not state
   const [orderError, setOrderError] = useState<string | null>(null);
-  const [handoff, setHandoff] = useState<{ order: StoreOrder; url: string; message: string } | null>(null);
+  const [handoff, setHandoff] = useState<{ order: StoreOrder; url: string; message: string; previewTotalMinor: number } | null>(null);
   const [copied, setCopied] = useState(false);
-  const [apiUser, setApiUser] = useState<ApiUser | null | undefined>(apiEnabled ? undefined : null);
   const [apiGovs, setApiGovs] = useState<ApiGovernorate[] | null>(null);
   const [govError, setGovError] = useState(false);
   const [rates, setRates] = useState<ShippingRate[]>([]);
   useEffect(() => {
     if (!apiEnabled) return;
     let cancelled = false;
-    getMe().then((u) => { if (!cancelled) setApiUser(u); }).catch(() => { if (!cancelled) setApiUser(null); });
     getGovernorates()
       .then((g) => { if (!cancelled) setApiGovs(Array.isArray(g) ? g : []); })
       .catch(() => { if (!cancelled) { setApiGovs([]); setGovError(true); } });
@@ -76,15 +81,32 @@ export function CheckoutPage() {
   }, []);
 
   if (handoff) {
-    const { order, url, message } = handoff;
+    const { order, url, message, previewTotalMinor } = handoff;
     const copy = async () => {
       try { await navigator.clipboard.writeText(message); setCopied(true); } catch { setCopied(false); }
     };
     return (
       <section className="container page-shell">
         <h1>{t("shop.whatsappReadyTitle")}</h1>
-        <p role="status">{t("shop.whatsappReadyBody").replace("{ref}", order.ref)}</p>
-        <p role="status">{t("shop.orderSavedNote").replace("{ref}", order.ref)}</p>
+        {apiEnabled ? (
+          <>
+            <p role="status">{t("shop.whatsappReadyBody").replace("{ref}", order.ref)}</p>
+            <p role="status">{t("shop.orderSavedNote").replace("{ref}", order.ref)}</p>
+          </>
+        ) : (
+          <p role="status">{t("shop.demoOrderNote")}</p>
+        )}
+        {apiEnabled && order.totalMinor !== previewTotalMinor && (
+          <p className="moq-note" role="status">{t("shop.serverTotalDiffers")
+            .replace("{server}", formatEGP(order.totalMinor, locale))
+            .replace("{preview}", formatEGP(previewTotalMinor, locale))}</p>
+        )}
+        {order.shippingFeeKnown === false && (
+          <p className="moq-note" role="status">{t("shop.shippingFeeUnknown")}</p>
+        )}
+        {order.guestLookupToken && (
+          <p>{t("shop.guestLookupToken")}: <strong className="ltr-isolate">{order.guestLookupToken}</strong></p>
+        )}
         <p>{t("shop.awaitingDeposit")}: <strong>{order.ref}</strong></p>
         {order.depositMinor != null && order.remainingMinor != null && (
           <p>{t("shop.depositAmount")}: <strong className="ltr-isolate">{formatEGP(order.depositMinor, locale)}</strong>
@@ -130,6 +152,16 @@ export function CheckoutPage() {
     if (apiEnabled && form.gov && !selectedGov) errs.gov = t("shop.govLoadError");
     if (!form.address.trim()) errs.address = t("shop.required");
     if (unavailable.length) errs.cart = t("shop.unavailableLines");
+    // Session state unknown (checking / network failure) with no
+    // verified user: we cannot tell guest from signed-in wholesale,
+    // so do NOT silently guest-checkout (FE-11) — ask for a retry of
+    // the session check first. A retained verified user (unknown
+    // after a transient failure) proceeds on the signed-in flow.
+    if (apiEnabled && !apiUser && (authStatus === "checking" || authStatus === "unknown")) {
+      setOrderError(t("shop.authUnknown"));
+      void refreshUser();
+      return;
+    }
     setErrors(errs);
     if (Object.keys(errs).length || !phone) return;
     submitGuard.current = true;
@@ -144,10 +176,11 @@ export function CheckoutPage() {
     try {
       let order: StoreOrder;
       if (apiEnabled && apiUser) {
+        // Signed-in flow (unchanged): address → server cart → checkout.
         if (!selectedGov) throw new Error("governorate");
         const apiLines = lines.map((l) => {
           if (!l.product.apiId) throw new Error(`no-api-id:${l.slug}`);
-          return { apiId: l.product.apiId, qty: l.qty };
+          return { apiId: l.product.apiId, qty: l.qty, ...(l.variantId != null ? { variantId: l.variantId } : {}) };
         });
         const address = await createAddress({ recipientName: form.name.trim(), phone, governorateId: selectedGov.id, street: form.address.trim() });
         await syncServerCart(apiLines);
@@ -158,7 +191,30 @@ export function CheckoutPage() {
         order = storeOrderFromApi(apiOrder, method);
         order.attemptKey = attempt.key;
         saveOrder(order);
+      } else if (apiEnabled) {
+        // Guest flow: ONE atomic server call creating a real persisted
+        // order (2026-12-12 contract). Server totals/deposit feed the
+        // WhatsApp message. Failure throws to the honest-error path
+        // below — no local fallback, cart + attempt key are kept.
+        if (!selectedGov) throw new Error("governorate");
+        const items = lines.map((l) => {
+          if (!l.product.apiId) throw new Error(`no-api-id:${l.slug}`);
+          return { productId: l.product.apiId, variantId: l.variantId ?? null, quantity: l.qty };
+        });
+        const apiOrder = await guestCheckoutApi({
+          idempotencyKey: attempt.key,
+          recipientName: form.name.trim(),
+          phone,
+          governorateId: selectedGov.id,
+          address: form.address.trim(),
+          notes: form.notes.trim(),
+          items,
+        });
+        order = storeOrderFromApi(apiOrder, method);
+        order.attemptKey = attempt.key;
+        saveOrder(order);
       } else {
+        // Demo mode only (API disabled): labelled local demo order.
         const result = createOrderIdempotent({
           lines: shop.cart,
           customer: { name: form.name, phone, governorate: govName || form.gov, address: form.address, notes: form.notes },
@@ -170,11 +226,33 @@ export function CheckoutPage() {
         }
         order = result.order;
       }
+      if (apiEnabled) {
+        // The order serializer carries variant id + SKU snapshot but no
+        // variant name; fill it from the cart line for the WhatsApp
+        // message (display only — totals stay the server's).
+        for (const ol of order.lines) {
+          if (ol.variantId != null && !ol.variantName) {
+            const cartLine = lines.find((l) => l.variantId === ol.variantId);
+            ol.variantName = cartLine?.product.variants?.find((v) => v.id === ol.variantId)?.name;
+          }
+        }
+      }
       storeAttempt(null); // attempt complete — repeat order gets a new key
       shop.clearCart();
-      setHandoff({ order, url: buildWhatsAppUrl(order, locale), message: buildWhatsAppMessage(order, locale) });
+      setHandoff({ order, url: buildWhatsAppUrl(order, locale), message: buildWhatsAppMessage(order, locale), previewTotalMinor: preview.totalMinor });
     } catch (err) {
-      setOrderError(t(errorMessageKey(err))); // attempt kept for retry
+      // Honest failure: nothing was saved, cart + attempt key kept so
+      // retry is safe and idempotent. Map server field errors to the
+      // form fields (generic localized copy — never raw server text).
+      const fe = fieldErrors(err);
+      const fieldMap: Record<string, string> = {
+        recipient_name: "name", phone: "phone", governorate_id: "gov",
+        governorate: "gov", address: "address", street: "address", notes: "notes",
+      };
+      const mapped: Record<string, string> = {};
+      for (const k of Object.keys(fe)) if (fieldMap[k]) mapped[fieldMap[k]] = t("auth.fieldInvalid");
+      if (Object.keys(mapped).length) setErrors(mapped);
+      setOrderError(`${t(errorMessageKey(err))} ${t("shop.orderNotSavedRetry")}`);
     } finally {
       submitGuard.current = false;
       setSubmitting(false);
@@ -191,8 +269,8 @@ export function CheckoutPage() {
             <div role="alert">
               <p className="moq-note">! {t("shop.unavailableLines")}</p>
               {unavailable.map((l) => (
-                <p key={l.slug + l.mode}>{l.slug} × {l.qty}{" "}
-                  <button type="button" className="btn btn-ghost btn-md" onClick={() => shop.removeLine(l.slug, l.mode)}>{t("shop.remove")}</button>
+                <p key={l.slug + l.mode + (l.variantId ?? "")}>{l.slug} × {l.qty}{" "}
+                  <button type="button" className="btn btn-ghost btn-md" onClick={() => shop.removeLine(l.slug, l.mode, l.variantId)}>{t("shop.remove")}</button>
                 </p>
               ))}
             </div>
@@ -232,11 +310,16 @@ export function CheckoutPage() {
               <span><strong>{t("shop.payFawry")}</strong> — {t("shop.fawryUnavailable")}</span>
             </label>
           </fieldset>
+          {apiEnabled && !apiUser && (authStatus === "checking" || authStatus === "unknown") && (
+            <p className="moq-note" role="alert">! {t("shop.authUnknown")}{" "}
+              <button type="button" className="btn btn-secondary btn-md" onClick={() => void refreshUser()}>{t("shop.retry")}</button>
+            </p>
+          )}
           {orderError && <p className="moq-note" role="alert">! {orderError}</p>}
         </div>
         <aside className="cart-summary">
           <h2>{t("shop.orderSummary")}</h2>
-          {totals.lines.map((l) => <p key={l.slug + l.mode}>{l.product.name[loc(locale)]} × {l.qty} — <span className="ltr-isolate">{formatEGP(l.totalMinor, locale)}</span></p>)}
+          {totals.lines.map((l) => <p key={l.slug + l.mode + (l.variantId ?? "")}>{l.product.name[loc(locale)]}{l.variantName ? ` — ${l.variantName}` : ""} × {l.qty} — <span className="ltr-isolate">{formatEGP(l.totalMinor, locale)}</span></p>)}
           <p>{t("shop.subtotal")}: <strong className="ltr-isolate">{formatEGP(totals.compareTotalMinor, locale)}</strong></p>
           {totals.savingsMinor > 0 && <p>{t("shop.discounts")}: <strong className="ltr-isolate">-{formatEGP(totals.savingsMinor, locale)}</strong></p>}
           {preview.shippingMinor != null
@@ -253,6 +336,7 @@ export function CheckoutPage() {
             </>
           )}
           {method === "cod" && <p className="text-muted">{t("uikit.cod")} — {t("uikit.codDesc")}</p>}
+          {apiEnabled && <p className="text-muted">{t("shop.serverTotalFinal")}</p>}
           {totals.hasProblems && <p className="moq-note" role="alert">! {t("shop.moqWarning")}</p>}
           <Button type="submit" size="lg" loading={submitting} className="cart-checkout">
             {method === "whatsapp" ? t("shop.placeOrderWhatsapp") : t("shop.placeOrder")}

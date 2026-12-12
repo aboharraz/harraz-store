@@ -13,7 +13,7 @@ import type { Category, Product, StockStatus } from "../../data/catalog.ts";
 interface ApiCategory { id: number; name: string; name_ar: string; slug: string; description?: string; is_active: boolean }
 interface ApiImage { id: number; image: string; alt_text: string; sort_order: number }
 interface ApiSpec { key: string; value: string }
-interface ApiVariant { id: number; sku: string; name: string; price: string; wholesale_price?: string | null }
+interface ApiVariant { id: number; sku: string; name: string; name_ar?: string; price: string; wholesale_price?: string | null }
 interface ApiProduct {
   id: number; name: string; name_ar: string; slug: string; sku: string;
   category: number; category_slug: string; brand: number | null; brand_name: string | null;
@@ -77,6 +77,16 @@ export function mapApiProduct(p: ApiProduct): Product {
     specs: (p.specifications ?? []).map((s) => ({ k: { ar: s.key, en: s.key }, v: { ar: s.value, en: s.value } })),
     apiId: p.id,
     sku: p.sku,
+    // Variants are real purchasable options (FE-13) — map them, never
+    // drop them. A malformed variant (no id / no price) is skipped
+    // rather than invented; wholesale stays null unless sent.
+    variants: (p.variants ?? [])
+      .filter((v) => v && typeof v.id === "number" && minor(v.price) != null)
+      .map((v) => ({
+        id: v.id, sku: v.sku ?? "", name: v.name_ar || v.name || v.sku || "",
+        priceMinor: minor(v.price) ?? priceMinor,
+        wholesalePriceMinor: minor(v.wholesale_price),
+      })),
   };
 }
 

@@ -21,6 +21,13 @@ export interface LocalizedText { ar: string; en: string }
 export type StockStatus = "in_stock" | "low" | "out" | "unknown"; // unknown = API exposes no availability (CT-10) — never presented as in-stock
 export interface Category { slug: string; name: LocalizedText; image: string; blurb: LocalizedText }
 export interface ProductSpec { k: LocalizedText; v: LocalizedText }
+/** A purchasable variant as provided by the API (FE-13: variants were
+ *  silently dropped by the mapper). wholesalePriceMinor is null unless
+ *  the API sent it — same wholesale-visibility rule as the product. */
+export interface ProductVariant {
+  id: number; sku: string; name: string;
+  priceMinor: number; wholesalePriceMinor: number | null;
+}
 export interface Product {
   slug: string; category: string; brand: string;
   priceMinor: number; /** null unless the API sent it — wholesale prices exist only for wholesale accounts (2026-12-12). */ wholesalePriceMinor: number | null; moq: number;
@@ -29,6 +36,8 @@ export interface Product {
   images: string[]; name: LocalizedText; description: LocalizedText; specs: ProductSpec[];
   /** Phase 2 (API mode only): the Django product id + real SKU. Absent in demo data. */
   apiId?: number; sku?: string;
+  /** API variants (empty/absent when the product has none). */
+  variants?: ProductVariant[];
 }
 export const loc = (locale: string): LocaleCode => (locale === "en" ? "en" : "ar");
 

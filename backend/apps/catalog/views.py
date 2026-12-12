@@ -101,7 +101,8 @@ class ProductViewSet(_PublicReadUnthrottled, viewsets.ModelViewSet):
     def get_queryset(self):
         qs = (
             Product.objects.select_related("category", "brand")
-            .prefetch_related("variants", "images", "specifications")
+            .prefetch_related("variants", "images", "specifications",
+                              "stock_levels")
             .order_by("name")
         )
         user = self.request.user

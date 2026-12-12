@@ -34,6 +34,7 @@ export interface OrderCustomer { name: string; phone: string; governorate: strin
 export interface OrderLineSnapshot {
   slug: string; sku: string; name: { ar: string; en: string }; mode: PriceMode;
   qty: number; unitMinor: number; totalMinor: number;
+  variantId?: number; variantName?: string;
 }
 export interface StoreOrder {
   ref: string; createdAt: string; method: OrderMethod; status: OrderStatus;
@@ -49,12 +50,18 @@ export interface StoreOrder {
   /** API orders only: the server-stored deposit status
    *  (PENDING / EVIDENCE_SUBMITTED / VERIFIED / REJECTED / FULLY_PAID). */
   depositStatus?: string;
+  /** Guest checkout only: server-issued lookup token for this order.
+   *  Memory-only (never persisted, never put in the WhatsApp message). */
+  guestLookupToken?: string;
+  /** Guest checkout only: false = server could not confirm the
+   *  shipping fee; shippingMinor is null and the fee is TBD. */
+  shippingFeeKnown?: boolean;
   fingerprint: string; warnings: string[];
   attemptKey?: string;
   compareTotalMinor?: number;
 }
 
-export interface CartInputLine { slug: string; qty: number; mode: PriceMode }
+export interface CartInputLine { slug: string; qty: number; mode: PriceMode; variantId?: number }
 
 // ── Order references ─────────────────────────────────────────────────────────
 const REF_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"; // Crockford base32, no look-alikes
@@ -107,7 +114,7 @@ export function buildOrder(input: {
   if (!customer.governorate.trim()) errors.push("governorate_required");
   if (!customer.address.trim()) errors.push("address_required");
 
-  const resolved: { slug: string; product: Product; qty: number; mode: PriceMode }[] = [];
+  const resolved: { slug: string; product: Product; qty: number; mode: PriceMode; variantId?: number }[] = [];
   const aggregatedQty = new Map<string, number>();
   for (const l of input.lines) aggregatedQty.set(l.slug, (aggregatedQty.get(l.slug) ?? 0) + (Number.isInteger(l.qty) ? l.qty : 0));
   for (const l of input.lines) {
@@ -122,7 +129,7 @@ export function buildOrder(input: {
         && !errors.includes(`qty_exceeds_stock:${l.slug}`)) {
       errors.push(`qty_exceeds_stock:${l.slug}`); continue;
     }
-    resolved.push({ slug: l.slug, product, qty: l.qty, mode: l.mode });
+    resolved.push({ slug: l.slug, product, qty: l.qty, mode: l.mode, ...(l.variantId != null ? { variantId: l.variantId } : {}) });
   }
   if (errors.length) return { ok: false, errors };
 
@@ -139,10 +146,15 @@ export function buildOrder(input: {
     method: input.method,
     status: input.method === "whatsapp" ? "awaiting_deposit_verification" : "placed",
     customer: { name: customer.name.trim(), phone: normalizedPhone ?? customer.phone.trim(), governorate: customer.governorate, address: customer.address.trim(), notes: customer.notes.trim() },
-    lines: totals.lines.map((l) => ({
-      slug: l.slug, sku: l.slug.toUpperCase(), name: l.product.name, mode: l.mode,
-      qty: l.qty, unitMinor: l.unitMinor, totalMinor: l.totalMinor,
-    })),
+    lines: totals.lines.map((l) => {
+      const variant = l.variantId != null ? (l.product.variants ?? []).find((v) => v.id === l.variantId) : undefined;
+      return {
+        slug: l.slug, sku: variant?.sku || l.slug.toUpperCase(), name: l.product.name, mode: l.mode,
+        qty: l.qty, unitMinor: l.unitMinor, totalMinor: l.totalMinor,
+        ...(l.variantId != null ? { variantId: l.variantId } : {}),
+        ...(variant ? { variantName: variant.name } : {}),
+      };
+    }),
     subtotalMinor: totals.subtotalMinor,
     compareTotalMinor: totals.compareTotalMinor,
     discountMinor: totals.savingsMinor,
@@ -243,10 +255,11 @@ export function buildWhatsAppMessage(order: StoreOrder, locale: string): string 
   const render = (compact: boolean, notes: string): string => {
     const out: string[] = [t.title, "", `${t.ref}: ${order.ref}`, "", `${t.customer}: ${oneLine(order.customer.name)}`, `${t.phone}: ${oneLine(order.customer.phone)}`, "", t.items];
     for (const l of order.lines) {
+      const variantSuffix = l.variantName ? ` — ${oneLine(l.variantName)}` : "";
       if (compact) {
-        out.push(`• ${l.name[code]} (${l.sku}) — ${t.qty}: ${l.qty} × ${money(l.unitMinor)} = ${money(l.totalMinor)}`);
+        out.push(`• ${l.name[code]}${variantSuffix} (${l.sku}) — ${t.qty}: ${l.qty} × ${money(l.unitMinor)} = ${money(l.totalMinor)}`);
       } else {
-        out.push(l.name[code], `${t.sku}: ${l.sku}`, `${t.option}: ${l.mode === "wholesale" ? t.wholesale : t.retail}`, `${t.qty}: ${l.qty}`, `${t.unit}: ${money(l.unitMinor)}`, `${t.itemTotal}: ${money(l.totalMinor)}`, "");
+        out.push(`${l.name[code]}${variantSuffix}`, `${t.sku}: ${l.sku}`, `${t.option}: ${l.mode === "wholesale" ? t.wholesale : t.retail}`, `${t.qty}: ${l.qty}`, `${t.unit}: ${money(l.unitMinor)}`, `${t.itemTotal}: ${money(l.totalMinor)}`, "");
       }
     }
     out.push(`${t.subtotal}: ${money(order.compareTotalMinor ?? order.subtotalMinor + order.discountMinor)}`);

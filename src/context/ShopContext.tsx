@@ -4,13 +4,13 @@ import { storageGet, storageSet } from "../utils/storage.js";
 import { getProduct } from "../data/catalog.ts";
 import type { PriceMode } from "../domain/pricing/pricing.ts";
 import { sanitizeCart, sanitizeSlugList, addableQty, MAX_LINE_QTY } from "../domain/cart/cartValidation.ts";
-export interface CartLine { slug: string; qty: number; mode: PriceMode }
+export interface CartLine { slug: string; qty: number; mode: PriceMode; variantId?: number }
 interface ShopContextValue {
   cart: CartLine[]; wishlist: string[]; compare: string[]; recentlyViewed: string[]; cartCount: number;
   /** Returns how many were actually added (0 at stock cap — FE-14). */
-  addToCart: (slug: string, qty?: number, mode?: PriceMode) => number;
-  setLineQty: (slug: string, mode: PriceMode, qty: number) => void;
-  removeLine: (slug: string, mode: PriceMode) => void;
+  addToCart: (slug: string, qty?: number, mode?: PriceMode, variantId?: number) => number;
+  setLineQty: (slug: string, mode: PriceMode, qty: number, variantId?: number) => void;
+  removeLine: (slug: string, mode: PriceMode, variantId?: number) => void;
   clearCart: () => void;
   toggleWishlist: (slug: string) => void; toggleCompare: (slug: string) => void; pushRecent: (slug: string) => void;
   isWished: (slug: string) => boolean; isCompared: (slug: string) => boolean;
@@ -52,32 +52,32 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("storage", onStorage);
   }, []);
 
-  const addToCart = useCallback((slug: string, qty = 1, mode: PriceMode = "retail"): number => {
+  const addToCart = useCallback((slug: string, qty = 1, mode: PriceMode = "retail", variantId?: number): number => {
     const product = getProduct(slug);
     if (!product || product.stockStatus === "out") return 0;
     const added = addableQty(cartRef.current, slug, qty, product.stockCap);
     if (added < 1) return 0;
     setCart((prev) => {
-      const i = prev.findIndex((l) => l.slug === slug && l.mode === mode);
+      const i = prev.findIndex((l) => l.slug === slug && l.mode === mode && (l.variantId ?? null) === (variantId ?? null));
       return i >= 0
         ? prev.map((l, j) => (j === i ? { ...l, qty: l.qty + added } : l))
-        : [...prev, { slug, qty: added, mode }];
+        : [...prev, { slug, qty: added, mode, ...(variantId != null ? { variantId } : {}) }];
     });
     return added;
   }, []);
-  const setLineQty = useCallback((slug: string, mode: PriceMode, qty: number) => {
+  const setLineQty = useCallback((slug: string, mode: PriceMode, qty: number, variantId?: number) => {
     if (!Number.isFinite(qty)) return;
     setCart((prev) => {
       const product = getProduct(slug);
       const cap = product ? product.stockCap : null;
-      const others = prev.filter((l) => l.slug === slug && l.mode !== mode).reduce((n, l) => n + l.qty, 0);
+      const others = prev.filter((l) => l.slug === slug && !(l.mode === mode && (l.variantId ?? null) === (variantId ?? null))).reduce((n, l) => n + l.qty, 0);
       const limit = cap == null ? MAX_LINE_QTY : Math.max(0, Math.floor(cap));
       const clamped = Math.max(1, Math.min(Math.floor(qty), Math.max(1, limit - others)));
-      return prev.map((l) => (l.slug === slug && l.mode === mode ? { ...l, qty: clamped } : l));
+      return prev.map((l) => (l.slug === slug && l.mode === mode && (l.variantId ?? null) === (variantId ?? null) ? { ...l, qty: clamped } : l));
     });
   }, []);
-  const removeLine = useCallback((slug: string, mode: PriceMode) => {
-    setCart((prev) => prev.filter((l) => !(l.slug === slug && l.mode === mode)));
+  const removeLine = useCallback((slug: string, mode: PriceMode, variantId?: number) => {
+    setCart((prev) => prev.filter((l) => !(l.slug === slug && l.mode === mode && (l.variantId ?? null) === (variantId ?? null))));
   }, []);
   const clearCart = useCallback(() => setCart([]), []);
   const toggleWishlist = useCallback((slug: string) => {

@@ -66,7 +66,7 @@ export function Header() {
         <div className="header-search">
           <SearchBar value={query} onChange={setQuery}
             onSubmit={(v) => navigate(`/search?q=${encodeURIComponent(v ?? query)}`)}
-            suggestions={searchProducts(PRODUCTS, visibleCategories(), debouncedQuery).slice(0, 6).map((p) => ({ id: p.slug, label: p.name[locale], hint: p.brand, value: p.name.en }))}
+            suggestions={searchProducts(PRODUCTS, visibleCategories(), debouncedQuery).slice(0, 6).map((p) => ({ id: p.slug, label: p.name[locale] ?? p.name.en, hint: [p.brand, p.sku].filter(Boolean).join(" · "), value: p.sku ?? p.name[locale] ?? p.name.en }))}
             placeholder={t("nav.search")} searchLabel={t("uikit.searchLabel")} suggestionsLabel={t("uikit.suggestions")} />
         </div>
         <nav className="header-actions" aria-label={t("a11y.mainNav")}>
@@ -77,7 +77,7 @@ export function Header() {
           {isStaff && (
             <NavLink to="/store-ops" className="header-action"><ShieldCheck size={ICON.header} aria-hidden="true" /><span>{t("nav.admin")}</span></NavLink>
           )}
-          <NavLink to="/account" className="header-action"><User size={ICON.header} aria-hidden="true" /><span>{user || status === "checking" || status === "offline" ? t("nav.account") : t("auth.login")}</span></NavLink>
+          <NavLink to="/account" className="header-action"><User size={ICON.header} aria-hidden="true" /><span>{user || status === "checking" || status === "unknown" || status === "offline" ? t("nav.account") : t("auth.login")}</span></NavLink>
           <LanguageToggle />
         </nav>
       </div>

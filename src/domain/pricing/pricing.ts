@@ -2,6 +2,7 @@ import type { Product } from "../../data/catalog.ts";
 export type PriceMode = "retail" | "wholesale";
 export interface PricedLine {
   slug: string; product: Product; qty: number; mode: PriceMode;
+  variantId?: number; variantName?: string;
   /** The price actually applied to this line, decided ONLY by the total
    *  quantity of THIS product (see cartTotals) — never by the line mode. */
   appliedMode: PriceMode;
@@ -55,7 +56,7 @@ export function discountPercent(product: Product): number {
   if (!product.compareAtMinor || product.compareAtMinor <= product.priceMinor) return 0;
   return Math.round((1 - product.priceMinor / product.compareAtMinor) * 100);
 }
-export function cartTotals(lines: { slug: string; product: Product; qty: number; mode: PriceMode }[], isWholesaleAccount = false): { lines: PricedLine[]; subtotalMinor: number; compareTotalMinor: number; savingsMinor: number; hasProblems: boolean } {
+export function cartTotals(lines: { slug: string; product: Product; qty: number; mode: PriceMode; variantId?: number }[], isWholesaleAccount = false): { lines: PricedLine[]; subtotalMinor: number; compareTotalMinor: number; savingsMinor: number; hasProblems: boolean } {
   // Aggregate the quantity per product across ALL of that product's lines
   // (any mode — modes are intent labels, and a product's variant lines are
   // separate lines of the same product). Different products are keyed
@@ -65,13 +66,23 @@ export function cartTotals(lines: { slug: string; product: Product; qty: number;
   let subtotal = 0; let compareTotal = 0; const priced: PricedLine[] = lines.map((l) => {
     const totalQty = aggregated.get(l.product.slug) ?? l.qty;
     const resolved = resolveProductPricing(l.product, totalQty, isWholesaleAccount);
-    const lineTotal = resolved.unitMinor * l.qty;
+    // A selected variant prices from ITS OWN price (FE-13); wholesale
+    // variant price only when unlocked AND the API sent it. A stale
+    // variant id (variant gone from the catalog) falls back to the
+    // product price for display — the server re-prices at checkout
+    // and its total is final (shown as a diff on the hand-off).
+    const variant = l.variantId != null ? (l.product.variants ?? []).find((v) => v.id === l.variantId) : undefined;
+    const unitMinor = variant
+      ? (resolved.unlocked && variant.wholesalePriceMinor != null ? variant.wholesalePriceMinor : variant.priceMinor)
+      : resolved.unitMinor;
+    const lineTotal = unitMinor * l.qty;
     subtotal += lineTotal;
     // Baseline ("was") total: compareAt counts only when it actually
     // exceeds the live price — the same guard discountPercent uses for
     // display. (Phase 1c fix: previously a compareAt below the price
     // silently dragged the baseline under the real total.)
-    const baselineUnit = l.product.compareAtMinor && l.product.compareAtMinor > l.product.priceMinor ? l.product.compareAtMinor : l.product.priceMinor;
+    const baselineUnit = variant ? Math.max(variant.priceMinor, unitMinor)
+      : l.product.compareAtMinor && l.product.compareAtMinor > l.product.priceMinor ? l.product.compareAtMinor : l.product.priceMinor;
     compareTotal += baselineUnit * l.qty;
     // A wholesale-INTENT line whose product has not reached its MOQ yet is
     // a problem line: it is priced at retail until the product qualifies
@@ -80,7 +91,8 @@ export function cartTotals(lines: { slug: string; product: Product; qty: number;
     return {
       ...l,
       appliedMode: resolved.appliedMode, wholesaleUnlocked: resolved.unlocked,
-      unitMinor: resolved.unitMinor, totalMinor: lineTotal,
+      ...(variant ? { variantName: variant.name } : {}),
+      unitMinor, totalMinor: lineTotal,
       ok, reason: ok ? null : "below_moq",
     };
   });

@@ -183,6 +183,12 @@ EMAIL_OTP_REQUIRED = env.bool("EMAIL_OTP_REQUIRED", default=False)
 # calls in this environment.
 MOCK_WEBHOOK_SECRET = env("MOCK_WEBHOOK_SECRET", default="")
 
+# PLACED orders holding a stock reservation expire after this many
+# hours (apps.orders.services.expire_reservations / management
+# command expire_reservations; schedule it externally, e.g. cron).
+ORDER_RESERVATION_EXPIRY_HOURS = env.int(
+    "ORDER_RESERVATION_EXPIRY_HOURS", default=48)
+
 SPECTACULAR_SETTINGS = {
     "TITLE": "HARRAZ STORE API",
     "DESCRIPTION": "Backend API for HARRAZ STORE (Egypt, EGP).",
@@ -253,6 +259,8 @@ REST_FRAMEWORK = {
         "email_otp_verify": "10/hour",
         "email_otp_resend": "5/hour",
         "checkout": "30/hour",
+        "guest_checkout": "10/hour",
+        "guest_tracking": "30/hour",
         # Staff catalog attach endpoints (images/variants/specs):
         # a full catalog import attaches thousands of images, far
         # above the generic 1000/day user throttle. Staff-only

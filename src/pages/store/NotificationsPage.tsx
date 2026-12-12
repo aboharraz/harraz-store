@@ -7,6 +7,7 @@ import { EmptyState } from "../../components/ui/States.tsx";
 import { apiEnabled } from "../../services/api/client.ts";
 import { getMyOrders } from "../../services/api/ordersApi.ts";
 import type { ApiOrder } from "../../services/api/ordersApi.ts";
+import { orderStatusLabelKey, depositStatusLabelKey } from "../../domain/orders/statusLabels.ts";
 import "./AccountPage.css";
 
 // Notification centre. There is NO notification provider connected
@@ -24,10 +25,10 @@ function noticesFromOrders(orders: ApiOrder[], t: (k: string) => string): Notice
   for (const o of orders) {
     out.push({ key: `placed-${o.id}`, at: o.created_at, text: t("admin.notifOrderPlaced").replace("{ref}", o.number) });
     if (o.deposit_status && o.deposit_status !== "PENDING") {
-      out.push({ key: `dep-${o.id}-${o.deposit_status}`, at: o.created_at, text: t("admin.notifDeposit").replace("{ref}", o.number).replace("{status}", o.deposit_status) });
+      out.push({ key: `dep-${o.id}-${o.deposit_status}`, at: o.created_at, text: t("admin.notifDeposit").replace("{ref}", o.number).replace("{status}", t(depositStatusLabelKey(o.deposit_status))) });
     }
     if (o.status && o.status !== "PLACED") {
-      out.push({ key: `st-${o.id}-${o.status}`, at: o.created_at, text: t("admin.notifStatus").replace("{ref}", o.number).replace("{status}", o.status) });
+      out.push({ key: `st-${o.id}-${o.status}`, at: o.created_at, text: t("admin.notifStatus").replace("{ref}", o.number).replace("{status}", t(orderStatusLabelKey(o.status))) });
     }
   }
   return out.sort((a, b) => (a.at < b.at ? 1 : -1));
@@ -35,7 +36,7 @@ function noticesFromOrders(orders: ApiOrder[], t: (k: string) => string): Notice
 
 export function NotificationsPage() {
   const { t, locale } = useLocale();
-  const { user, status } = useAuth();
+  const { user, status, refreshUser } = useAuth();
   const [notices, setNotices] = useState<Notice[] | null>(null);
   const [loadError, setLoadError] = useState(false);
 
@@ -51,7 +52,8 @@ export function NotificationsPage() {
     return () => { cancelled = true; };
   }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const signedOut = !user && status !== "checking";
+  // Unknown (network failure) is NOT signed out (FE-11).
+  const signedOut = !user && (status === "anonymous" || status === "offline");
 
   return (
     <section className="container page-shell">
@@ -59,6 +61,11 @@ export function NotificationsPage() {
       {apiEnabled && user && <p className="text-muted">{t("admin.notifDerived")}</p>}
 
       {status === "checking" && !user && <p role="status">{t("account.checking")}</p>}
+      {status === "unknown" && !user && (
+        <p role="alert">{t("shop.authUnknown")}{" "}
+          <button type="button" className="btn btn-secondary btn-md" onClick={() => void refreshUser()}>{t("shop.retry")}</button>
+        </p>
+      )}
 
       {signedOut && (
         <div className="account-card">

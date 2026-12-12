@@ -18,20 +18,28 @@ function editDistance(a: string, b: string): number {
   return d[a.length][b.length];
 }
 export function searchProducts(products: Product[], categories: Category[], query: string): Product[] {
-  const q = normalize(query);
+  const q = normalize(query).replace(/-/g, " ").replace(/\s+/g, " ").trim(); // SKU hyphens: "HZ-0001" == "hz 0001"
   if (!q) return [];
   const catName = (slug: string): string => { const c = categories.find((x) => x.slug === slug); return c ? `${c.name.ar} ${c.name.en}` : ""; };
   const expanded = q.split(" ").map((w) => SYNONYMS[w] ?? w).join(" ");
   const terms = [...new Set((q + " " + expanded).split(" ").filter(Boolean))];
   const scored: { product: Product; score: number }[] = [];
   for (const p of products) {
-    const hay = normalize(`${p.name.ar} ${p.name.en} ${p.brand} ${catName(p.category)} ${p.slug.replace(/-/g, " ")}`);
+    // SKU is the store's own identifier (WhatsApp/order reference) —
+    // it must be searchable (FE-12), as must specs and variant
+    // names/SKUs. Hyphens are spaced so "HZ-0001" and "hz 0001" match.
+    const variantText = (p.variants ?? []).map((v) => `${v.name} ${v.sku}`).join(" ");
+    const specText = (p.specs ?? []).map((s) => `${s.k.ar} ${s.k.en} ${s.v.ar} ${s.v.en}`).join(" ");
+    const hay = normalize(`${p.name.ar} ${p.name.en} ${p.brand} ${catName(p.category)} ${p.slug.replace(/-/g, " ")} ${(p.sku ?? "").replace(/-/g, " ")} ${variantText.replace(/-/g, " ")} ${specText}`);
     const words = hay.split(" ");
     let score = 0;
     for (const term of terms) {
       if (hay.includes(term)) score += 3;
       else if (term.length >= 4 && words.some((w) => editDistance(w, term) <= 1)) score += 1;
     }
+    // An exact SKU query (with or without hyphens) ranks first.
+    const skuFlat = normalize(p.sku ?? "").replace(/[^a-z0-9]/g, "");
+    if (skuFlat && skuFlat === q.replace(/[^a-z0-9]/g, "")) score += 100;
     if (score > 0) scored.push({ product: p, score });
   }
   return scored.sort((a, b) => b.score - a.score).map((s) => s.product);

@@ -17,6 +17,10 @@ import "./styles/reset.css";
 import "./styles/base.css";
 import "./styles/utilities.css";
 import "./styles/rtl.css";
+/* Button/pill styles are global: raw .btn markup (hero CTAs, cards,
+   checkout) must be centered even on routes that never import the
+   Button component (2026-12-12 vertical-centering fix). */
+import "./components/ui/Button.css";
 import { registerServiceWorker } from "./sw-register.ts";
 
 createRoot(document.getElementById("root")).render(

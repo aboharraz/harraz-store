@@ -40,3 +40,19 @@
 .btn-sm > svg { inset-inline-end: 12px; }
 .btn-spinner { position: absolute; inset-inline-end: 16px; top: 50%;
   margin-top: -8px; }
+
+/* Vertical exact-center labels (Ahmed 2026-12-12): labels sat near the
+   top edge with empty space below. Force true vertical centering on
+   every pill button site-wide: flex cross-axis center, zero block
+   padding (no asymmetric UA/button padding), tight line-height so the
+   Arabic line box itself centers, icon on the same center line. */
+.btn { display: inline-flex; align-items: center; align-content: center;
+  justify-content: center; padding-block: 0; line-height: 1.2;
+  vertical-align: middle; }
+.btn > svg { top: 50%; transform: translateY(-50%); }
+.btn:active > svg { transform: translateY(-50%); }
+.chip, .language-toggle, .gallery-zoom-toggle, .badge {
+  display: inline-flex; align-items: center; justify-content: center;
+  line-height: 1.2; vertical-align: middle; }
+.chip > svg, .language-toggle > svg, .gallery-zoom-toggle > svg {
+  flex: none; align-self: center; }

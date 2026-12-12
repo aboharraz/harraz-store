@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { createBrowserRouter, ScrollRestoration } from "react-router-dom";
+import { createBrowserRouter } from "react-router-dom";
 import { StoreLayout } from "../layouts/StoreLayout.jsx";
 import { CheckoutLayout } from "../layouts/CheckoutLayout.jsx";
 import { AdminLayout } from "../layouts/AdminLayout.jsx";
@@ -57,7 +57,7 @@ storeChildren.push({ path: "*", element: page(() => import("../pages/NotFoundPag
 
 export const router = createBrowserRouter([
   {
-    element: (<><ScrollRestoration /><StoreLayout /></>),
+    element: <StoreLayout />,
     errorElement: <RouteErrorFallback />,
     children: storeChildren,
   },

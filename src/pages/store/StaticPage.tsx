@@ -26,11 +26,11 @@ function bodyFor(pathname: string, demo: boolean): { ar: string[]; en: string[] 
     case "/about": return {
       ar: ["حراز ستور — متجر مصري متخصص في إكسسوارات الموبايل، يبيع قطاعي للعملاء وجملة لتجار الجملة المسجلين، والتوصيل داخل مصر فقط.",
         "تقدر تطلب من غير حساب: اختر منتجاتك، واملأ اسمك ورقم موبايلك ومحافظتك وعنوانك بالتفصيل، وهيكمل طلبك على واتساب برقم طلب واضح وتفاصيل كاملة. ولو عملت حساب، هتلاقي طلباتك وإشعاراتك ومفضلتك في صفحة «حسابي».",
-        "كل منتجاتنا عليها ضمان سنتين. أسعار الجملة متاحة فقط لحسابات تجار الجملة المعتمدة من إدارة المتجر، وتُطبق عند شراء الحد الأدنى لكل منتج (30 قطعة من نفس المنتج).",
+        "كل منتجاتنا عليها ضمان سنتين ضد عيوب الصناعة. أسعار الجملة متاحة فقط لحسابات تجار الجملة المعتمدة من إدارة المتجر، وتُطبق عند شراء الحد الأدنى لكل منتج (30 قطعة من نفس المنتج).",
         depositAr],
       en: ["HARRAZ STORE is an Egyptian store specialising in mobile accessories, selling retail to customers and wholesale to registered wholesale traders, with delivery inside Egypt only.",
         "You can order without an account: choose your products, enter your name, mobile, governorate and detailed address, and your order continues on WhatsApp with a clear order number and full details. With an account, your orders, notifications and wishlist live on your My Account page.",
-        "All our products carry a 2-year warranty. Wholesale prices are available only to wholesale accounts approved by the store administration and apply at each product's minimum quantity (30 pieces of the same product).",
+        "All our products carry a 2-year warranty against manufacturing defects. Wholesale prices are available only to wholesale accounts approved by the store administration and apply at each product's minimum quantity (30 pieces of the same product).",
         depositEn] };
     case "/contact": return {
       ar: ["للطلبات والدعم وطلبات الجملة، كلمنا على واتساب: 201043374349 — ده رقم الطلبات والدعم على واتساب.",
@@ -43,14 +43,14 @@ function bodyFor(pathname: string, demo: boolean): { ar: string[]; en: string[] 
         depositAr,
         "الشحن بكام وبياخد قد إيه؟ رسوم الشحن وموعد التوصيل بيأكدهما المتجر مع طلبك على واتساب حسب محافظتك — لا نعرض أرقامًا غير مؤكدة هنا.",
         "أسعار الجملة لمين؟ لحسابات تجار الجملة المعتمدة من إدارة المتجر فقط. سجّل طلب جملة باسم متجرك أو قدّم طلبًا من حسابك الحالي، وطلبك هيتراجع ويتوافق عليه من الإدارة. سعر الجملة يُطبق عندما تبلغ كمية المنتج الواحد حدّه الأدنى (30 قطعة من نفس المنتج) — كميات منتجات مختلفة لا تُجمع أبدًا.",
-        "الضمان قد إيه؟ كل المنتجات عليها ضمان سنتين. ولأي استفسار عن الاستبدال أو الضمان كلمنا على واتساب 201043374349 برقم طلبك.",
+        "الضمان قد إيه؟ كل المنتجات عليها ضمان سنتين ضد عيوب الصناعة. ولأي استفسار عن الاستبدال أو الضمان كلمنا على واتساب 201043374349 برقم طلبك.",
         "إزاي أتابع طلبي؟ من صفحة «تتبع الطلب» برقم الطلب ورقم الموبايل المستخدم في الطلب، أو من صفحة «حسابي» لو طلبت وانت مسجل دخول."],
       en: ["How do I order? Add products to your cart, then enter your details (name, mobile, governorate, detailed address) at checkout. WhatsApp opens with your full order: items, quantities, prices, total and the required deposit. You can order without an account, or create one to follow your orders from My Account.",
         "What payment methods are available? Cash on Delivery, or a 50% deposit of the total including shipping paid before the reservation is confirmed, with the rest on delivery. Fawry is not activated yet, so no Fawry payment code can be issued.",
         depositEn,
         "How much is shipping and how long does it take? The store confirms the shipping fee and delivery timing with your order on WhatsApp according to your governorate — no unconfirmed figures are shown here.",
         "Who gets wholesale prices? Wholesale accounts approved by the store administration only. Register a wholesale request with your shop name, or apply from your current account — your request will be reviewed and approved by the administration. The wholesale price applies when one product's quantity reaches its minimum (30 pieces of the same product) — quantities of different products never combine.",
-        "How long is the warranty? All products carry a 2-year warranty. For exchange or warranty questions, message WhatsApp 201043374349 with your order number.",
+        "How long is the warranty? All products carry a 2-year warranty against manufacturing defects. For exchange or warranty questions, message WhatsApp 201043374349 with your order number.",
         "How do I track my order? From the Track Your Order page with your order number and the mobile used for the order, or from My Account if you ordered while signed in."] };
     case "/shipping": return {
       ar: ["التوصيل داخل مصر فقط، لجميع المحافظات. عند إتمام الشراء اختر محافظتك واكتب عنوانك بالتفصيل — لا نطلب مدينة منفصلة، العنوان التفصيلي يكفي مع المحافظة.",
@@ -60,10 +60,10 @@ function bodyFor(pathname: string, demo: boolean): { ar: string[]; en: string[] 
         "The shipping fee depends on your governorate and is shown as an estimate at checkout when available; the final figure is confirmed by the store with your order on WhatsApp. Delivery timing is also confirmed with the order — no unconfirmed fees or timelines are announced here.",
         "The deposit is 50% of the order total including shipping, and the remaining balance is paid on delivery. Please make sure your mobile number and address are correct so the store can reach you to confirm the order and delivery."] };
     case "/returns-warranty": return {
-      ar: ["كل منتجات حراز ستور عليها ضمان سنتين.",
+      ar: ["كل منتجات حراز ستور عليها ضمان سنتين ضد عيوب الصناعة.",
         "لو وصلك منتج فيه عيب أو مشكلة، كلمنا على واتساب 201043374349 برقم طلبك ووصف المشكلة، وهنراجع معاك حالة المنتج والضمان ونقولك الخطوة الجاية بوضوح.",
         "شروط ومدة الاستبدال والاسترجاع النهائية لم تُنشر بعد بصيغة رسمية — اسألنا على واتساب قبل الشراء لو النقطة دي مهمة لطلبك، وهنرد عليك بما هو مطبق فعلًا من غير وعود غير مؤكدة."],
-      en: ["All HARRAZ STORE products carry a 2-year warranty.",
+      en: ["All HARRAZ STORE products carry a 2-year warranty against manufacturing defects.",
         "If a product arrives with a defect or a problem, message WhatsApp 201043374349 with your order number and a description of the problem; we will review the product and warranty status with you and tell you the next step clearly.",
         "The final exchange/returns window and conditions have not been published in official form yet — ask us on WhatsApp before ordering if this matters for your order, and we will answer with what actually applies, without unconfirmed promises."] };
     case "/privacy": return demo ? {
@@ -81,11 +81,11 @@ function bodyFor(pathname: string, demo: boolean): { ar: string[]; en: string[] 
       ar: ["الأسعار بالجنيه المصري، والبيع والتوصيل داخل مصر فقط. المنتجات إكسسوارات موبايل قطاعي وجملة — لا نبيع هواتف.",
         "الطلب يكتمل عبر واتساب: فتح واتساب أو إرسال الرسالة لا يعني الدفع ولا تأكيد الحجز. الحجز يُؤكد فقط بعد ما يتحقق المتجر من عربون 50% من الإجمالي شاملًا الشحن، والمتبقي يُدفع عند الاستلام. الدفع عند الاستلام متاح، وفوري غير مفعّلة حاليًا.",
         "أسعار الجملة متاحة فقط لحسابات تجار الجملة المعتمدة من إدارة المتجر، وتُطبق عند بلوغ كمية المنتج الواحد حدّه الأدنى (30 قطعة من نفس المنتج) — كميات منتجات مختلفة لا تُجمع. الإجمالي النهائي شاملًا الشحن يؤكده نظام المتجر عند تسجيل الطلب.",
-        "كل المنتجات عليها ضمان سنتين. الشروط والأحكام القانونية الكاملة ينشرها مالك المتجر، وما هو مكتوب هنا هو ملخص ما هو مطبق فعلًا في المتجر."],
+        "كل المنتجات عليها ضمان سنتين ضد عيوب الصناعة. الشروط والأحكام القانونية الكاملة ينشرها مالك المتجر، وما هو مكتوب هنا هو ملخص ما هو مطبق فعلًا في المتجر."],
       en: ["Prices are in Egyptian pounds, and sales and delivery are inside Egypt only. Products are mobile accessories, retail and wholesale — we do not sell phones.",
         "Orders are completed via WhatsApp: opening WhatsApp or sending the message does not mean payment or a confirmed reservation. A reservation is confirmed only after the store verifies the 50% deposit of the total including shipping, with the rest paid on delivery. Cash on Delivery is available; Fawry is not activated yet.",
         "Wholesale prices are available only to wholesale accounts approved by the store administration and apply when a single product's quantity reaches its minimum (30 pieces of the same product) — quantities of different products never combine. The final total including shipping is confirmed by the store system when the order is placed.",
-        "All products carry a 2-year warranty. The full legal Terms & Conditions are published by the store owner; what is written here summarises what actually applies in the store."] };
+        "All products carry a 2-year warranty against manufacturing defects. The full legal Terms & Conditions are published by the store owner; what is written here summarises what actually applies in the store."] };
     default: return { ar: [], en: [] };
   }
 }

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { Header } from "../components/layout/Header.jsx";
 import { DesktopNav } from "../components/layout/DesktopNav.jsx";
@@ -10,10 +10,18 @@ import "./StoreLayout.css";
 export function StoreLayout() {
   const { t } = useLocale();
   const catalog = useCatalogState();
-  const { pathname } = useLocation();
+  const { pathname, hash } = useLocation();
   // On product pages the sticky purchase bar replaces the floating bottom
   // nav (owner "After" reference) — the two never overlap.
   const onProductPage = pathname.startsWith("/product/");
+  // Every navigation opens at the TOP of the new page (Ahmed 2026-12-12:
+  // clicking anything landed scrolled at the footer — ScrollRestoration
+  // restored the old scroll position). Intentional hash anchors only
+  // exception. Manual restoration stops the browser interfering.
+  useLayoutEffect(() => {
+    if ("scrollRestoration" in window.history) window.history.scrollRestoration = "manual";
+    if (!hash) window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  }, [pathname, hash]);
   // Staggered text reveal on each page open/navigation (Ahmed 2026-12-12).
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;

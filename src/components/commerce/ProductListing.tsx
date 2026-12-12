@@ -136,7 +136,6 @@ export function ProductListing({ products, showFilters = true, showCategory = fa
         </>
       )}
       <div className="listing-meta">
-        <p className="text-muted" role="status">{t("shop.results").replace("{n}", String(visible.length))}</p>
         <button type="button" className="chip chip-icon" aria-pressed={listView}
           aria-label={listView ? t("shop.gridView") : t("shop.listView")} onClick={() => setListView((v) => !v)}>
 {listView ? <LayoutGrid size={18} aria-hidden="true" /> : <List size={18} aria-hidden="true" />}

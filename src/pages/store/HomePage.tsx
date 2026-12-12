@@ -18,7 +18,9 @@ export function HomePage() {
   const { t, locale } = useLocale();
   const { recentlyViewed } = useShop();
   const featured = PRODUCTS.filter((p) => p.featured);
-  const offers = PRODUCTS.filter((p) => discountPercent(p) > 0);
+  const offers = PRODUCTS.filter((p) => discountPercent(p) > 0)
+    .sort((a, b) => discountPercent(b) - discountPercent(a) || b.priceMinor - a.priceMinor)
+    .slice(0, 12); // Current Offers: highest discount % first (Ahmed 2026-12-12)
   // Second product row (big-store homepage rhythm): a spotlight on the
   // largest real category, with its own section header + view-all route.
   const spotlightCat = CATEGORIES
@@ -75,7 +77,6 @@ export function HomePage() {
             <Link key={c.slug} to={`/category/${c.slug}`} className="category-card">
               <span className="category-card-icon" aria-hidden="true">{Icon && <Icon size={34} strokeWidth={1.6} />}</span>
               <span className="category-card-name">{c.name[loc(locale)]}</span>
-              <span className="text-muted category-card-count">{t("shop.productsCount").replace("{n}", String(PRODUCTS.filter((p) => p.category === c.slug).length))}</span>
             </Link>
             );
           })}

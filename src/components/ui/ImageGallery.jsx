@@ -8,11 +8,13 @@ import "./ImageGallery.css";
 // SKU image mapping is a Phase 1c/1d concern, not this component's.
 export function ImageGallery({ images, labels }) {
   const [index, setIndex] = useState(0);
+  const [direction, setDirection] = useState(1);
   const [viewerOpen, setViewerOpen] = useState(false);
   const [zoomed, setZoomed] = useState(false);
   const touchX = useRef(null);
   const rtl = typeof document !== "undefined" && document.documentElement.dir === "rtl";
   const go = useCallback((dir) => {
+    setDirection(dir);
     setIndex((i) => (i + dir + images.length) % images.length);
     setZoomed(false);
   }, [images.length]);
@@ -34,12 +36,16 @@ export function ImageGallery({ images, labels }) {
           touchX.current = null;
         }}>
         <button type="button" className="gallery-image-btn" onClick={() => setViewerOpen(true)} aria-label={labels.openViewer}>
-          <img src={current.src} alt={current.alt} className={zoomed ? "gallery-img zoomed" : "gallery-img"}
+          {images.map((img, i) => (
+          <img key={img.src + i} src={img.src} alt={i === index ? img.alt : ""} aria-hidden={i !== index}
+            className={`gallery-img${i === index ? " active" : ""}${zoomed && i === index ? " zoomed" : ""}`}
+            style={{ "--gallery-dir": direction }}
             onMouseMove={(e) => {
               if (!zoomed) return;
               const r = e.currentTarget.getBoundingClientRect();
               e.currentTarget.style.transformOrigin = `${((e.clientX - r.left) / r.width) * 100}% ${((e.clientY - r.top) / r.height) * 100}%`;
             }} />
+          ))}
         </button>
         <button type="button" className="gallery-zoom-toggle" aria-pressed={zoomed} onClick={() => setZoomed((z) => !z)}>{zoomed ? labels.zoomOut : labels.zoomIn}</button>
         <span className="gallery-counter ltr-isolate" aria-hidden="true">{index + 1} / {images.length}</span>
@@ -47,7 +53,7 @@ export function ImageGallery({ images, labels }) {
       <div className="gallery-thumbs" role="tablist" aria-label={labels.thumbsLabel}>
         {images.map((img, i) => (
           <button key={img.src + i} type="button" role="tab" aria-selected={i === index} aria-label={`${labels.viewImage} ${i + 1}`}
-            className={`gallery-thumb${i === index ? " active" : ""}`} onClick={() => { setIndex(i); setZoomed(false); }}>
+            className={`gallery-thumb${i === index ? " active" : ""}`} onClick={() => { setDirection(i >= index ? 1 : -1); setIndex(i); setZoomed(false); }}>
             <img src={img.src} alt="" loading="lazy" />
           </button>
         ))}

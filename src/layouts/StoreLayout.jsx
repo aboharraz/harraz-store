@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { Header } from "../components/layout/Header.jsx";
 import { DesktopNav } from "../components/layout/DesktopNav.jsx";
@@ -13,6 +14,26 @@ export function StoreLayout() {
   // On product pages the sticky purchase bar replaces the floating bottom
   // nav (owner "After" reference) — the two never overlap.
   const onProductPage = pathname.startsWith("/product/");
+  // Staggered text reveal on each page open/navigation (Ahmed 2026-12-12).
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const root = document.querySelector(".route-enter");
+    if (!root) return;
+    let order = 0;
+    const arm = (el) => {
+      if (el.dataset.staggered) return;
+      el.dataset.staggered = "1";
+      el.style.setProperty("--stagger-delay", `${Math.min(order++ * 55, 660)}ms`);
+      el.classList.add("stagger-in");
+    };
+    const scan = () => root.querySelectorAll("h1, h2, h3, .section-head, .product-card, .category-card, .rw-card, .trust-list li")
+      .forEach((el) => { if (el.getBoundingClientRect().top < window.innerHeight * 1.15) arm(el); });
+    scan();
+    const mo = new MutationObserver(scan);
+    mo.observe(root, { childList: true, subtree: true });
+    const stop = window.setTimeout(() => mo.disconnect(), 2500);
+    return () => { mo.disconnect(); window.clearTimeout(stop); };
+  }, [pathname]);
   return (
     <div className="store-layout">
       <a className="skip-link" href="#main-content">{t("a11y.skipToContent")}</a>

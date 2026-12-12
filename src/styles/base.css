@@ -40,8 +40,14 @@ a:hover { text-decoration: underline; }
    Route transitions: a subtle fade + 8px rise on page change. The
    wrapper is transform/opacity-only and overflow-guarded so animated
    content can never create horizontal overflow. */
-.route-enter { animation: route-in var(--motion-standard) var(--ease-standard); overflow-x: clip; }
-@keyframes route-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+.route-enter { animation: route-in 460ms var(--ease-out); overflow-x: clip; }
+@keyframes route-in { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+/* Progressive reveal per page (Ahmed 2026-12-12): text lines/cards rise
+   in staggered when a page opens — never everything at once. Delays are
+   assigned in StoreLayout; content is visible by default if JS is off. */
+.stagger-in { animation: stagger-in 560ms var(--ease-out) both; animation-delay: var(--stagger-delay, 0ms); }
+@keyframes stagger-in { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .stagger-in { animation: none; } }
 /* Press feedback shared by buttons, chips and icon buttons. */
 .btn:active, .chip:active, .product-card-wish:active, .gallery-float-btn:active { transform: scale(0.97); }
 .btn, .chip { transition: background var(--transition), border-color var(--transition), color var(--transition), transform var(--transition); }

@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { useLocale } from "../../context/LocaleContext.tsx";
 import { useCatalogState } from "../../context/CatalogContext.tsx";
-import { CATEGORIES, PRODUCTS, loc } from "../../data/catalog.ts";
+import { CATEGORIES, loc } from "../../data/catalog.ts";
 import { Breadcrumb } from "../../components/ui/Breadcrumb.jsx";
 import "./HomePage.css";
 export function CategoriesPage() {
@@ -17,7 +17,6 @@ export function CategoriesPage() {
             <img src={c.image} alt="" loading="lazy" width="800" height="800" />
             <span className="category-card-name">{c.name[loc(locale)]}</span>
             <span className="text-muted">{c.blurb[loc(locale)]}</span>
-            <span className="text-muted category-card-count">{t("shop.productsCount").replace("{n}", String(PRODUCTS.filter((p) => p.category === c.slug).length))}</span>
           </Link>
         ))}
       </div>

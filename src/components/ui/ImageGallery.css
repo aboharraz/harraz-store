@@ -12,3 +12,17 @@
 .zoom-viewer img { width: 100%; border-radius: var(--radius-sm); }
 .zoom-viewer-nav { display: flex; align-items: center; justify-content: center; gap: var(--space-4); margin-top: var(--space-4); }
 .qty-like-btn { width: var(--touch-min); height: var(--touch-min); border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface); font-size: 1.3rem; }
+/* Smooth image switching (Ahmed 2026-12-12): stacked crossfade + gentle
+   directional slide; swipe/thumbs/keyboard all share it. */
+.gallery-image-btn { position: relative; display: block; }
+.gallery-img { position: absolute; inset: 0; opacity: 0; pointer-events: none;
+  transform: translateX(calc(var(--gallery-dir, 1) * 26px)) scale(1.015);
+  transition: opacity 420ms var(--ease-out), transform 520ms var(--ease-out); }
+.gallery-img.active { opacity: 1; pointer-events: auto; transform: translateX(0) scale(1); }
+.gallery-img.active.zoomed { transform: scale(2); }
+.gallery-thumb { transition: border-color var(--transition), transform var(--transition), opacity var(--transition); opacity: .72; }
+.gallery-thumb.active { opacity: 1; transform: translateY(-2px); }
+@media (prefers-reduced-motion: reduce) {
+  .gallery-img, .gallery-thumb { transition: none; transform: none; }
+  .gallery-img.active.zoomed { transform: scale(2); }
+}

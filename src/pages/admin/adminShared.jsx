@@ -2,6 +2,7 @@ import { useLocale } from "../../context/LocaleContext.tsx";
 import { formatEGP, formatNumber } from "../../i18n/formatters.js";
 import { orderStatusLabelKey, depositStatusLabelKey } from "../../domain/orders/statusLabels.ts";
 import { numOrNull } from "../../services/api/adminApi.ts";
+import { dash } from "./adminHelpers.ts";
 
 // Shared admin building blocks (2026-12-12 rebuild). Defensive by
 // design: any missing/odd API value renders "—", never a crash and

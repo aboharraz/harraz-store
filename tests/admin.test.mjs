@@ -59,6 +59,36 @@ test("buildEventPayload carries only contract fields, sanitized", () => {
 });
 
 import { dash, insightRows, waLink } from "../src/pages/admin/adminHelpers.ts";
+import { readFileSync, readdirSync } from "node:fs";
+
+// Regression 2026-12-13: adminShared.jsx used dash() (BarChart label +
+// ProductStatus fallback) without importing it — the dashboard crashed
+// to the error boundary as soon as real status rows rendered, while
+// build/tests stayed green (undefined globals are runtime-only).
+// Guard: every admin file must import/define each shared helper it calls.
+test("admin files import every shared helper they call (no undefined dash)", () => {
+  const dir = new URL("../src/pages/admin/", import.meta.url);
+  const helpers = ["dash", "pick", "numOrNull", "waLink", "insightRows", "insightRow",
+    "Money", "Num", "DateTime", "OrderStatus", "DepositStatus", "ProductStatus",
+    "AdminTitle", "AdminState", "Pagination", "TableWrap", "BarChart", "Section"];
+  for (const name of readdirSync(dir)) {
+    if (!/\.(jsx|ts)$/.test(name)) continue;
+    const src = readFileSync(new URL(name, dir), "utf8");
+    const imported = new Set();
+    for (const m of src.matchAll(/import\s*\{([^}]*)\}\s*from/g)) {
+      for (const part of m[1].split(",")) {
+        const id = part.trim().split(/\s+as\s+/).pop()?.trim();
+        if (id) imported.add(id);
+      }
+    }
+    const defined = new Set([...src.matchAll(/(?:function|const|let|class)\s+(\w+)/g)].map((m) => m[1]));
+    for (const h of helpers) {
+      if (new RegExp(`\\b${h}\\s*\\(`).test(src) || new RegExp(`<${h}[\\s/>]`).test(src)) {
+        assert.ok(imported.has(h) || defined.has(h), `${name} uses ${h} without importing/defining it`);
+      }
+    }
+  }
+});
 
 test("waLink normalizes Egyptian numbers, rejects garbage", () => {
   assert.equal(waLink("01012345678"), "https://wa.me/201012345678");

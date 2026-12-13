@@ -205,3 +205,25 @@ def test_mock_webhook_does_not_persist_unknown_attempt_event(api_client):
     assert resp.status_code == 404
     assert not WebhookEvent.objects.filter(
         event_id="evt-unknown-attempt").exists()
+
+
+
+@override_settings(MOCK_WEBHOOK_SECRET="test-webhook-secret")
+def test_mock_webhook_cannot_confirm_cash_on_delivery_attempt(
+        api_client, customer, stocked_product):
+    add_to_cart(user=customer, product=stocked_product, quantity=1)
+    order, _ = checkout(user=customer, idempotency_key="wh-cod-mismatch",
+                        delivery_method="PICKUP", address=None)
+    attempt = create_payment_attempt(order=order, method="COD")
+    body = json.dumps({
+        "event_id": "evt-cod-mismatch", "type": "payment.confirmed",
+        "attempt_id": attempt.pk, "provider_txn_id": "txn-cod-mismatch",
+    }).encode()
+    resp = api_client.post("/api/v1/payments/webhooks/mock/", data=body,
+                           content_type="application/json",
+                           HTTP_X_SIGNATURE=_sign(body))
+    assert resp.status_code == 400
+    attempt.refresh_from_db()
+    assert attempt.status == "PENDING"
+    assert not WebhookEvent.objects.filter(
+        event_id="evt-cod-mismatch").exists()

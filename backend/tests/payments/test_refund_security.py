@@ -4,7 +4,7 @@ from decimal import Decimal
 import pytest
 from django.core.exceptions import ValidationError
 
-from apps.orders.services import add_to_cart, checkout
+from apps.orders.models import Order
 from apps.payments.services import request_refund
 
 pytestmark = pytest.mark.django_db
@@ -24,12 +24,11 @@ def test_refund_api_rejects_non_positive_amount(api_client, customer, amount):
 
 @pytest.mark.parametrize("amount", [Decimal("0.00"), Decimal("-0.01")])
 def test_refund_service_rejects_non_positive_amount(
-        customer, stocked_product, amount):
-    add_to_cart(user=customer, product=stocked_product, quantity=1)
-    order, _ = checkout(
+        customer, amount):
+    order = Order.objects.create(
         user=customer,
         idempotency_key=f"refund-invalid-{amount}",
-        delivery_method="PICKUP",
+        total=Decimal("100.00"),
     )
     with pytest.raises(ValidationError, match="greater than zero"):
         request_refund(actor=customer, order=order, amount=amount)

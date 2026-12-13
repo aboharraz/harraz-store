@@ -68,7 +68,7 @@ jobs:
         run: python manage.py makemigrations --check --dry-run
       - name: Run backend tests on PostgreSQL
         working-directory: backend
-        run: pytest
+        run: pytest -o DJANGO_SETTINGS_MODULE=config.settings.ci
 
   frontend:
     name: Frontend checks

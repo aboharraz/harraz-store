@@ -166,8 +166,8 @@ const MAX_PAGES = 100;
  *  using the envelope count. Hard page cap + shape guards stay;
  *  errors are thrown, never silently truncated. Falls back to
  *  following `next` when count/page-size math is unavailable. */
-export async function fetchAllPages<T>(path: string): Promise<T[]> {
-  const first: Page<T> | T[] = await apiFetch<Page<T> | T[]>(path);
+export async function fetchAllPages<T>(path: string, timeoutMs?: number): Promise<T[]> {
+  const first: Page<T> | T[] = await apiFetch<Page<T> | T[]>(path, { timeoutMs });
   if (Array.isArray(first)) return [...first];
   if (!first || !Array.isArray(first.results)) throw new ApiError(0, null, "pagination");
   const out: T[] = [...first.results];
@@ -183,7 +183,7 @@ export async function fetchAllPages<T>(path: string): Promise<T[]> {
     const worker = async () => {
       while (cursor < pageNums.length) {
         const n = pageNums[cursor++];
-        const page: Page<T> | T[] = await apiFetch<Page<T> | T[]>(`${path}${sep}page=${n}`);
+        const page: Page<T> | T[] = await apiFetch<Page<T> | T[]>(`${path}${sep}page=${n}`, { timeoutMs });
         if (Array.isArray(page) || !page || !Array.isArray(page.results)) {
           throw new ApiError(0, null, "pagination");
         }
@@ -200,7 +200,7 @@ export async function fetchAllPages<T>(path: string): Promise<T[]> {
   while (rel) {
     if (visited.has(rel) || visited.size >= MAX_PAGES) throw new ApiError(0, null, "pagination");
     visited.add(rel);
-    const page: Page<T> | T[] = await apiFetch<Page<T> | T[]>(rel);
+    const page: Page<T> | T[] = await apiFetch<Page<T> | T[]>(rel, { timeoutMs });
     if (Array.isArray(page)) { out.push(...page); break; }
     if (!page || !Array.isArray(page.results)) throw new ApiError(0, null, "pagination");
     out.push(...page.results);

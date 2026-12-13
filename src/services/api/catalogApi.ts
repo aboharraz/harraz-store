@@ -117,9 +117,12 @@ async function fetchFreshCatalog(): Promise<{ products: Product[]; categories: C
   // instead of 28 sequential ones (2026-12-12 mobile empty-store fix).
   // Categories likewise — the old single fetch silently truncated
   // 31 categories to the first 20.
+  // Render free tier cold-starts can take ~50s; the default 15s GET
+  // timeout turned that into an empty store (2026-12-13 screenshot).
+  // Catalog reads get a 75s budget and the caller retries.
   const [apiProducts, catList] = await Promise.all([
-    fetchAllPages<ApiProduct>("/catalog/products/?page_size=200"),
-    fetchAllPages<ApiCategory>("/catalog/categories/?page_size=200"),
+    fetchAllPages<ApiProduct>("/catalog/products/?page_size=200", 75000),
+    fetchAllPages<ApiCategory>("/catalog/categories/?page_size=200", 75000),
   ]);
   const data = {
     products: apiProducts.map(mapApiProduct),
@@ -141,9 +144,17 @@ export function loadCatalogFromApi(
     if (cached) {
       try { onCached?.({ products: cached.products, categories: cached.categories }); } catch { /* render callback */ }
     }
-    try {
-      return await fetchFreshCatalog();
-    } catch (err) {
+    let lastErr: unknown = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        return await fetchFreshCatalog();
+      } catch (err) {
+        lastErr = err;
+        if (attempt < 2) await new Promise((r) => setTimeout(r, 2000 * (attempt + 1)));
+      }
+    }
+    {
+      const err = lastErr;
       if (cached) return { products: cached.products, categories: cached.categories };
       throw err;
     }

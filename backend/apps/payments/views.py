@@ -181,6 +181,14 @@ def mock_webhook_view(request):
     """
     if request.method != "POST":
         return JsonResponse({"error": "method not allowed"}, status=405)
+    # Provider callbacks are small JSON envelopes, never file uploads.
+    # Bound the body before reading it to avoid memory/CPU abuse.
+    try:
+        content_length = int(request.META.get("CONTENT_LENGTH") or 0)
+    except (TypeError, ValueError):
+        return JsonResponse({"error": "invalid content length"}, status=400)
+    if content_length > 64 * 1024:
+        return JsonResponse({"error": "payload too large"}, status=413)
     signature = request.headers.get("X-Signature", "")
     code, body = process_mock_webhook(raw_body=request.body, signature=signature)
     return JsonResponse(body, status=code)

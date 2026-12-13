@@ -16,7 +16,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from apps.audit.services import record_audit, sanitize_metadata
-from apps.orders.models import DepositStatus, OrderStatus
+from apps.orders.models import DepositStatus, Order, OrderStatus
 
 from .models import (
     AttemptStatus, DepositVerification, PaymentAttempt, PaymentMethod,
@@ -114,6 +114,12 @@ def confirmed_paid_total(order) -> object:
 
 @transaction.atomic
 def request_refund(*, actor, order, amount, reason: str = "") -> Refund:
+    # Serialize refund requests against the order row. Model field
+    # validators are not run by objects.create(), so enforce the
+    # positive-money invariant at the service boundary as well.
+    if amount is None or amount <= 0:
+        raise ValidationError("Refund amount must be greater than zero.")
+    order = Order.objects.select_for_update().get(pk=order.pk)
     if actor.pk != order.user_id and actor.role not in _STAFF:
         raise PermissionDenied("You cannot request a refund for this order.")
     if amount > confirmed_paid_total(order):
@@ -137,6 +143,11 @@ def process_refund(*, actor, refund: Refund, approve: bool) -> Refund:
     if actor.role not in _PRIVILEGED:
         raise PermissionDenied("Only an owner or administrator may process refunds.")
     refund = Refund.objects.select_for_update().get(pk=refund.pk)
+    # All refund processors for one order serialize on the same row.
+    # Locking only each Refund row allowed two different refunds to
+    # pass the paid-total check concurrently.
+    order = Order.objects.select_for_update().get(pk=refund.order_id)
+    refund.order = order
     if refund.status not in (RefundStatus.REQUESTED, RefundStatus.APPROVED):
         raise ValidationError("Refund is not awaiting processing.")
     if not approve:
@@ -144,11 +155,13 @@ def process_refund(*, actor, refund: Refund, approve: bool) -> Refund:
         refund.processed_by = actor
         refund.save(update_fields=["status", "processed_by", "updated_at"])
         return refund
-    if refund.amount > confirmed_paid_total(refund.order):
+    if refund.amount <= 0:
+        raise ValidationError("Refund amount must be greater than zero.")
+    if refund.amount > confirmed_paid_total(order):
         raise ValidationError("Refund exceeds the remaining paid amount.")
     attempt = (
-        PaymentAttempt.objects.filter(
-            order=refund.order, status=AttemptStatus.CONFIRMED
+        PaymentAttempt.objects.select_for_update().filter(
+            order=order, status=AttemptStatus.CONFIRMED
         ).first()
     )
     if attempt is None:
@@ -299,11 +312,12 @@ def verify_mock_signature(raw_body: bytes, signature: str) -> bool:
 
 @transaction.atomic
 def process_mock_webhook(*, raw_body: bytes, signature: str) -> tuple[int, dict]:
-    """Process one mock-provider webhook delivery.
+    """Process one signed mock-provider webhook delivery exactly once.
 
-    Returns (http_status, body). Signature failures are rejected
-    before anything is stored as processed. Replays of an already
-    seen event_id are acknowledged without re-processing.
+    Validate the event envelope and locate/lock the payment attempt
+    before persisting the event. The database uniqueness constraint
+    handles concurrent duplicate event IDs; the attempt lock serializes
+    distinct events targeting the same payment attempt.
     """
     if not verify_mock_signature(raw_body, signature):
         return 401, {"error": "invalid signature"}
@@ -311,34 +325,46 @@ def process_mock_webhook(*, raw_body: bytes, signature: str) -> tuple[int, dict]
         payload = json.loads(raw_body.decode("utf-8"))
     except (ValueError, UnicodeDecodeError):
         return 400, {"error": "invalid json"}
-    event_id = str(payload.get("event_id", ""))
-    event_type = str(payload.get("type", ""))
-    if not event_id:
-        return 400, {"error": "missing event_id"}
+    if not isinstance(payload, dict):
+        return 400, {"error": "invalid event"}
 
-    existing = WebhookEvent.objects.filter(
-        provider="mock", event_id=event_id
-    ).first()
-    if existing is not None:
-        return 200, {"status": "duplicate", "processed": existing.processed}
-
-    event = WebhookEvent.objects.create(
-        provider="mock", event_id=event_id, event_type=event_type,
-        payload=sanitize_metadata(payload), signature_valid=True,
-    )
+    event_id = payload.get("event_id")
+    event_type = payload.get("type")
     attempt_id = payload.get("attempt_id")
-    attempt = PaymentAttempt.objects.filter(pk=attempt_id).first()
+    if not isinstance(event_id, str) or not event_id or len(event_id) > 100:
+        return 400, {"error": "invalid event_id"}
+    if event_type not in ("payment.confirmed", "payment.failed"):
+        return 400, {"error": "unsupported event type"}
+    if isinstance(attempt_id, bool) or not isinstance(attempt_id, int) or attempt_id <= 0:
+        return 400, {"error": "invalid attempt_id"}
+
+    attempt = PaymentAttempt.objects.select_for_update().filter(
+        pk=attempt_id).first()
     if attempt is None:
         return 404, {"error": "unknown attempt"}
+    if attempt.method != PaymentMethod.MOCK_CARD:
+        return 400, {"error": "webhook provider does not match payment method"}
+
+    event, created = WebhookEvent.objects.get_or_create(
+        provider="mock",
+        event_id=event_id,
+        defaults={
+            "event_type": event_type,
+            "payload": sanitize_metadata(payload),
+            "signature_valid": True,
+        },
+    )
+    if not created:
+        return 200, {"status": "duplicate", "processed": event.processed}
+
     if event_type == "payment.confirmed":
+        txn_id = payload.get("provider_txn_id")
+        if not isinstance(txn_id, str) or not txn_id or len(txn_id) > 100:
+            event.processed = True
+            event.save(update_fields=["processed", "updated_at"])
+            return 400, {"error": "invalid provider_txn_id"}
         if attempt.status != AttemptStatus.CONFIRMED:
-            txn_id = str(payload.get("provider_txn_id", ""))
-            # Global provider-transaction uniqueness: a transaction id
-            # that already confirmed ANY other attempt can never
-            # confirm this one (Phase 2.1 gap, now closed). The DB
-            # constraint uniq_provider_txn_global is the backstop;
-            # this pre-check turns the rejection into a clean 409.
-            if txn_id and PaymentTransaction.objects.filter(
+            if PaymentTransaction.objects.filter(
                     provider=attempt.method,
                     provider_transaction_id=txn_id).exists():
                 record_audit(
@@ -347,8 +373,9 @@ def process_mock_webhook(*, raw_body: bytes, signature: str) -> tuple[int, dict]
                     result="FAILURE",
                     metadata={"provider": attempt.method,
                               "provider_txn_id": txn_id})
-                return 409, {
-                    "error": "provider transaction already used"}
+                event.processed = True
+                event.save(update_fields=["processed", "updated_at"])
+                return 409, {"error": "provider transaction already used"}
             try:
                 with transaction.atomic():
                     PaymentTransaction.objects.create(
@@ -364,19 +391,18 @@ def process_mock_webhook(*, raw_body: bytes, signature: str) -> tuple[int, dict]
                     result="FAILURE",
                     metadata={"provider": attempt.method,
                               "provider_txn_id": txn_id})
-                return 409, {
-                    "error": "provider transaction already used"}
+                event.processed = True
+                event.save(update_fields=["processed", "updated_at"])
+                return 409, {"error": "provider transaction already used"}
             attempt.status = AttemptStatus.CONFIRMED
             attempt.provider_reference = txn_id
             attempt.save(update_fields=["status", "provider_reference",
                                         "updated_at"])
             _advance_deposit_status_when_fully_paid(attempt.order)
-    elif event_type == "payment.failed":
-        if attempt.status == AttemptStatus.PENDING:
-            attempt.status = AttemptStatus.FAILED
-            attempt.save(update_fields=["status", "updated_at"])
-    else:
-        return 400, {"error": "unsupported event type"}
+    elif attempt.status == AttemptStatus.PENDING:
+        attempt.status = AttemptStatus.FAILED
+        attempt.save(update_fields=["status", "updated_at"])
+
     event.processed = True
     event.save(update_fields=["processed", "updated_at"])
     return 200, {"status": "processed"}

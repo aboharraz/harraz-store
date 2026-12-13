@@ -41,7 +41,8 @@ jobs:
       DJANGO_SETTINGS_MODULE: config.settings.ci
       DJANGO_SECRET_KEY: ci-only-secret-key-never-deploy
       DJANGO_ALLOWED_HOSTS: testserver,localhost,127.0.0.1
-      DATABASE_URL: postgres://postgres:postgres@localhost:5432/harraz_test?sslmode=disable
+      # ci.py overrides base.py's production TLS requirement for this local container only.
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/harraz_test
       REDIS_URL: redis://localhost:6379/0
       EMAIL_OTP_REQUIRED: "false"
     steps:

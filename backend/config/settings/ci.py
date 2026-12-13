@@ -14,3 +14,8 @@ CACHES = {
         "LOCATION": REDIS_URL,
     }
 }
+
+# CI PostgreSQL runs inside an isolated Docker network without TLS.
+# Production settings continue to enforce sslmode=require.
+if DATABASES["default"]["ENGINE"].endswith("postgresql"):
+    DATABASES["default"].setdefault("OPTIONS", {})["sslmode"] = "disable"

@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Heart, Plus, ShoppingCart, Store } from "lucide-react";
 import { useLocale } from "../../context/LocaleContext.tsx";
 import { useShop } from "../../context/ShopContext.tsx";
@@ -24,6 +24,7 @@ export function ProductCard({ product }: { product: Product }) {
   const shop = useShop();
   const { isWholesale } = useAuth();
   const toast = useToast();
+  const navigate = useNavigate();
   const out = product.stockStatus === "out";
   const pct = discountPercent(product);
   const wished = shop.isWished(product.slug);
@@ -31,7 +32,15 @@ export function ProductCard({ product }: { product: Product }) {
   const demoImage = !product.images[0] || product.images[0].includes("demo-images");
   const name = product.name[loc(locale)];
   return (
-    <article className={`product-card${out ? " is-out" : ""}`}>
+    <article className={`product-card${out ? " is-out" : ""}`}
+      onClick={(e) => {
+        /* Whole card opens the product (Ahmed 2026-12-13) — except
+           buttons/links/inputs, which keep their own action. The
+           name/media links stay for keyboard access. */
+        if ((e.target as HTMLElement).closest("button, a, input, select, textarea, label")) return;
+        if (window.getSelection()?.toString()) return;
+        navigate(`/product/${product.slug}`);
+      }}>
       <div className="product-card-mediawrap">
         <Link to={`/product/${product.slug}`} className="product-card-media" aria-label={name}>
           {demoImage && Icon ? (

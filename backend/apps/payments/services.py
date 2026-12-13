@@ -342,6 +342,8 @@ def process_mock_webhook(*, raw_body: bytes, signature: str) -> tuple[int, dict]
         pk=attempt_id).first()
     if attempt is None:
         return 404, {"error": "unknown attempt"}
+    if attempt.method != PaymentMethod.MOCK_CARD:
+        return 400, {"error": "webhook provider does not match payment method"}
 
     event, created = WebhookEvent.objects.get_or_create(
         provider="mock",

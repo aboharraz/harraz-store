@@ -169,3 +169,39 @@ def test_refund_flow_and_over_refund_protection(api_client, customer, staff,
     with pytest.raises(ValidationError):
         request_refund(actor=customer, order=order, amount=Decimal("150.01"))
     process_refund(actor=administrator, refund=refund2, approve=True)
+
+
+
+@override_settings(MOCK_WEBHOOK_SECRET="test-webhook-secret")
+def test_mock_webhook_rejects_missing_provider_transaction_id(
+        api_client, customer, stocked_product):
+    add_to_cart(user=customer, product=stocked_product, quantity=1)
+    order, _ = checkout(user=customer, idempotency_key="wh-missing-txn",
+                        delivery_method="PICKUP", address=None)
+    attempt = create_payment_attempt(order=order, method="MOCK_CARD")
+    body = json.dumps({
+        "event_id": "evt-missing-txn", "type": "payment.confirmed",
+        "attempt_id": attempt.pk,
+    }).encode()
+    resp = api_client.post("/api/v1/payments/webhooks/mock/", data=body,
+                           content_type="application/json",
+                           HTTP_X_SIGNATURE=_sign(body))
+    assert resp.status_code == 400
+    attempt.refresh_from_db()
+    assert attempt.status == "PENDING"
+    event = WebhookEvent.objects.get(event_id="evt-missing-txn")
+    assert event.processed is True
+
+
+@override_settings(MOCK_WEBHOOK_SECRET="test-webhook-secret")
+def test_mock_webhook_does_not_persist_unknown_attempt_event(api_client):
+    body = json.dumps({
+        "event_id": "evt-unknown-attempt", "type": "payment.confirmed",
+        "attempt_id": 99999999, "provider_txn_id": "txn-unknown",
+    }).encode()
+    resp = api_client.post("/api/v1/payments/webhooks/mock/", data=body,
+                           content_type="application/json",
+                           HTTP_X_SIGNATURE=_sign(body))
+    assert resp.status_code == 404
+    assert not WebhookEvent.objects.filter(
+        event_id="evt-unknown-attempt").exists()

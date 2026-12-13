@@ -1,6 +1,8 @@
 """Production settings — fail closed when required secrets are absent."""
 import os
 
+from django.core.exceptions import ImproperlyConfigured
+
 from .base import *  # noqa: F401,F403
 from .base import env, require_secret_key
 
@@ -53,28 +55,45 @@ AUTH_PASSWORD_VALIDATORS = [  # noqa: F405
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
 
-# Email / SMTP — Brevo-ready (env-only; never commit credentials):
-#   EMAIL_HOST (default smtp-relay.brevo.com), EMAIL_PORT (587),
-#   EMAIL_USE_TLS (true = STARTTLS), EMAIL_HOST_USER (Brevo login),
-#   EMAIL_HOST_PASSWORD (Brevo SMTP key), DEFAULT_FROM_EMAIL
-#   (verified Brevo sender; FROM_EMAIL overrides it when set).
-# SMTP activates when EMAIL_HOST_USER + EMAIL_HOST_PASSWORD are
-# present (or EMAIL_HOST is set explicitly). EMAIL_OTP_REQUIRED
-# stays an explicit opt-in: set it true together with the Brevo
-# vars once a test mail delivers — never auto-enabled.
-# Fail-closed otherwise: the base default is the console backend,
-# which writes password-reset/OTP codes to the platform logs and
-# delivers nothing — discard mail (dummy) instead of logging live
-# codes, unless a non-console EMAIL_BACKEND was set explicitly.
+# Production brute-force protection MUST use a shared cache. The
+# default LocMemCache is per worker/process and lets an attacker
+# rotate across Gunicorn workers to evade throttles.
+REDIS_URL = env("REDIS_URL", default="").strip()  # noqa: F405
+if not REDIS_URL.startswith(("redis://", "rediss://")):
+    raise ImproperlyConfigured(
+        "REDIS_URL must point to a shared Redis service in production."
+    )
+CACHES = {  # noqa: F405
+    "default": {
+        "BACKEND": "django.core.cache.backends.redis.RedisCache",
+        "LOCATION": REDIS_URL,
+    }
+}
+
+# Production email verification is enabled by default. The app refuses
+# to start with OTP enabled unless real SMTP credentials and a verified
+# sender are configured; it must never silently fall back to console
+# logging or a dummy backend for account verification/password resets.
 EMAIL_HOST_USER = env("EMAIL_HOST_USER", default="")  # noqa: F405
 EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")  # noqa: F405
 EMAIL_HOST = env("EMAIL_HOST", default="smtp-relay.brevo.com")  # noqa: F405
-if (EMAIL_HOST_USER and EMAIL_HOST_PASSWORD) or env(  # noqa: F405
-        "EMAIL_HOST", default=""):
+EMAIL_PORT = env.int("EMAIL_PORT", default=587)  # noqa: F405
+EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)  # noqa: F405
+FROM_EMAIL = env("FROM_EMAIL", default="").strip()  # noqa: F405
+EMAIL_OTP_REQUIRED = env.bool("EMAIL_OTP_REQUIRED", default=True)  # noqa: F405
+
+if EMAIL_OTP_REQUIRED:
+    if not (EMAIL_HOST_USER and EMAIL_HOST_PASSWORD and FROM_EMAIL):
+        raise ImproperlyConfigured(
+            "Production email OTP requires EMAIL_HOST_USER, "
+            "EMAIL_HOST_PASSWORD and a verified FROM_EMAIL."
+        )
     EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
-    EMAIL_PORT = env.int("EMAIL_PORT", default=587)  # noqa: F405
-    EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)  # noqa: F405
-    DEFAULT_FROM_EMAIL = env(  # noqa: F405
-        "FROM_EMAIL", default=DEFAULT_FROM_EMAIL)  # noqa: F405
-elif EMAIL_BACKEND.endswith("console.EmailBackend"):  # noqa: F405
+    DEFAULT_FROM_EMAIL = FROM_EMAIL
+elif EMAIL_HOST_USER and EMAIL_HOST_PASSWORD and FROM_EMAIL:
+    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+    DEFAULT_FROM_EMAIL = FROM_EMAIL
+else:
+    # Explicit emergency opt-out only. Never write live OTP/reset
+    # tokens to logs.
     EMAIL_BACKEND = "django.core.mail.backends.dummy.EmailBackend"

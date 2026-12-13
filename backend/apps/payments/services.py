@@ -160,8 +160,8 @@ def process_refund(*, actor, refund: Refund, approve: bool) -> Refund:
     if refund.amount > confirmed_paid_total(order):
         raise ValidationError("Refund exceeds the remaining paid amount.")
     attempt = (
-        PaymentAttempt.objects.filter(
-            order=refund.order, status=AttemptStatus.CONFIRMED
+        PaymentAttempt.objects.select_for_update().filter(
+            order=order, status=AttemptStatus.CONFIRMED
         ).first()
     )
     if attempt is None:

@@ -8,6 +8,7 @@ import { VideoRibbonHero } from "../../components/commerce/VideoRibbonHero.tsx";
 import { ProductCard } from "../../components/commerce/ProductCard.tsx";
 import { CATEGORY_COLORS, CATEGORY_ICONS } from "../../components/brand/categoryIcons.ts";
 import { topOfferPerCategory } from "../../domain/pricing/pricing.ts";
+import { cairoDayKey, rotatingSelection, seededShuffle } from "../../domain/rotation/rotation.ts";
 import "./HomePage.css";
 // Complete homepage: announcement (in Header) → VideoRibbonHero (scroll
 // ribbon of the 8 categories landing in a grid; replaces the old Gateway3D
@@ -17,7 +18,19 @@ import "./HomePage.css";
 export function HomePage() {
   const { t, locale } = useLocale();
   const { recentlyViewed } = useShop();
-  const featured = PRODUCTS.filter((p) => p.featured);
+  // Rotating storefront (Ahmed 2026-12-13): first products renew —
+  // a fresh category-balanced selection every day and every visit,
+  // never the same product stuck at the front. Seed is fixed for the
+  // visit so re-renders/cache never reshuffle under the shopper.
+  const [visitSeed] = useState(() => {
+    let visits = 0;
+    try {
+      visits = Number(localStorage.getItem("harraz-home-visits") ?? 0) + 1;
+      localStorage.setItem("harraz-home-visits", String(visits));
+    } catch { visits = 1; }
+    return `${cairoDayKey()}:v${visits}`;
+  });
+  const featured = rotatingSelection(PRODUCTS, 8, `${visitSeed}:featured`);
   // Current Offers (Ahmed 2026-12-12): highest-discount offer from
   // EACH non-empty category, grouped by category, groups ordered by
   // that offer's discount desc — not a flat top-12 overall.
@@ -26,11 +39,16 @@ export function HomePage() {
     .filter((g) => g.category);
   // Second product row (big-store homepage rhythm): a spotlight on the
   // largest real category, with its own section header + view-all route.
-  const spotlightCat = visibleCategories()
+  // Spotlight category also rotates (was always the largest category
+  // with its first 8 products — screens stuck at the front forever).
+  const spotlightPool = visibleCategories()
     .map((c) => ({ c, n: PRODUCTS.filter((p) => p.category === c.slug).length }))
-    .sort((a, b) => b.n - a.n)[0];
-  const spotlight = spotlightCat && spotlightCat.n >= 4
-    ? { category: spotlightCat.c, products: PRODUCTS.filter((p) => p.category === spotlightCat.c.slug).slice(0, 8) }
+    .filter((x) => x.n >= 8);
+  const spotlightCat = seededShuffle(spotlightPool, `${visitSeed}:spotlight`)[0];
+  const spotlight = spotlightCat
+    ? { category: spotlightCat.c, products: rotatingSelection(
+        PRODUCTS.filter((p) => p.category === spotlightCat.c.slug), 8,
+        `${visitSeed}:spot:${spotlightCat.c.slug}`) }
     : null;
   const recent = recentlyViewed.map(getProduct).filter((p): p is NonNullable<typeof p> => Boolean(p));
   // Categories: show only the 4 most important first (by real product

@@ -42,21 +42,20 @@ class ProductStatus(models.TextChoices):
 
 
 class QualityClass(models.TextChoices):
-    """Honest quality classification (2026-12-13, Ahmed).
+    """Two-tier quality classification (Ahmed, 2026-12-13).
 
-    ORIGINAL is claimed ONLY with a verified source (agent/distributor
-    documentation); OEM = manufactured for a brand; HIGH_COPY = high
-    quality imitation declared explicitly as such; ECONOMICAL = a
-    practical budget tier with no global-brand claim; UNVERIFIED = the
-    source has not been verified yet, so nothing is claimed. The
-    default is UNVERIFIED — never guess a stronger class.
+    Exactly two customer-facing labels: HIGH (جودة عالية) and MID
+    (جودة متوسطة). HIGH is assigned only where the brand is an
+    established manufacturer with a verifiable identity in the
+    product data; everything else is MID. This is a quality tier,
+    not an originality claim. For FUTURE products Ahmed decides
+    High/Mid at intake; if he did not say, ASK him — never
+    default or guess (admin create form enforces an explicit
+    choice; the DB default MID is only a safety net).
     """
 
-    ORIGINAL = "ORIGINAL", "أصلي"
-    OEM = "OEM", "OEM"
-    HIGH_COPY = "HIGH_COPY", "هاي كوبي"
-    ECONOMICAL = "ECONOMICAL", "اقتصادي"
-    UNVERIFIED = "UNVERIFIED", "غير موثق"
+    HIGH = "HIGH", "جودة عالية"
+    MID = "MID", "جودة متوسطة"
 
 
 class Product(TimeStampedModel):
@@ -109,10 +108,10 @@ class Product(TimeStampedModel):
     is_featured = models.BooleanField(default=False)
     quality_class = models.CharField(
         max_length=16, choices=QualityClass.choices,
-        default=QualityClass.UNVERIFIED, db_index=True,
-        help_text="Honest quality class shown publicly. Default "
-                  "UNVERIFIED; ORIGINAL/OEM/HIGH_COPY only with "
-                  "verified evidence, never guessed.",
+        default=QualityClass.MID, db_index=True,
+        help_text="Two-tier quality shown publicly: HIGH or MID. "
+                  "Future products: Ahmed decides at intake; if "
+                  "unspecified, ask him, never guess.",
     )
 
     class Meta:

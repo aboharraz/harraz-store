@@ -1,7 +1,6 @@
 """Quality classification + verified price corrections (2026-12-13).
 
-Honesty contract: default UNVERIFIED, ECONOMICAL only for the exact
-verified budget-brand list, ORIGINAL/OEM/HIGH_COPY never seeded, the
+Honesty contract: two tiers only HIGH/MID (Ahmed 2026-12-13), default MID,
 public API exposes quality_class (never cost/wholesale to anon), the
 ?quality= filter validates its input, and staff can reclassify via
 PATCH while customers cannot.
@@ -24,12 +23,12 @@ def _product(category, sku, brand=None, **kw):
         status=ProductStatus.ACTIVE, **kw)
 
 
-def test_default_is_unverified_and_public_api_exposes_it(
+def test_default_is_mid_and_public_api_exposes_it(
         api_client, product):
-    assert product.quality_class == QualityClass.UNVERIFIED
+    assert product.quality_class == QualityClass.MID
     resp = api_client.get(f"/api/v1/catalog/products/{product.pk}/")
     assert resp.status_code == 200
-    assert resp.data["quality_class"] == "UNVERIFIED"
+    assert resp.data["quality_class"] == "MID"
     # Credibility never leaks internals: anon sees neither price field.
     assert "cost_price" not in resp.data
     assert "wholesale_price" not in resp.data
@@ -38,16 +37,16 @@ def test_default_is_unverified_and_public_api_exposes_it(
 def test_quality_filter_and_invalid_value(api_client, category):
     ugou = Brand.objects.create(name="UGOU", slug="ugou")
     anker = Brand.objects.create(name="ANKER", slug="anker")
-    _product(category, "Q-1", ugou, quality_class=QualityClass.ECONOMICAL)
-    _product(category, "Q-2", anker)  # stays UNVERIFIED
-    _product(category, "Q-3", None)   # no brand -> UNVERIFIED
+    _product(category, "Q-1", ugou, quality_class=QualityClass.MID)
+    _product(category, "Q-2", anker, quality_class=QualityClass.HIGH)
+    _product(category, "Q-3", None)   # no brand -> MID
 
+    resp = api_client.get("/api/v1/catalog/products/?quality=MID")
+    assert {r["sku"] for r in resp.data["results"]} == {"Q-1", "Q-3"}
+    resp = api_client.get("/api/v1/catalog/products/?quality=high")
+    assert {r["sku"] for r in resp.data["results"]} == {"Q-2"}
     resp = api_client.get("/api/v1/catalog/products/?quality=ECONOMICAL")
-    assert [r["sku"] for r in resp.data["results"]] == ["Q-1"]
-    resp = api_client.get("/api/v1/catalog/products/?quality=unverified")
-    assert {r["sku"] for r in resp.data["results"]} == {"Q-2", "Q-3"}
-    resp = api_client.get("/api/v1/catalog/products/?quality=ORIGINAL")
-    assert resp.data["results"] == []
+    assert resp.status_code == 400  # legacy labels are gone
     resp = api_client.get("/api/v1/catalog/products/?quality=FAKE")
     assert resp.status_code == 400
 
@@ -57,17 +56,17 @@ def test_staff_can_reclassify_customer_cannot(
     url = f"/api/v1/catalog/products/{product.pk}/"
     api_client.force_authenticate(customer)
     resp = api_client.patch(
-        url, {"quality_class": "ORIGINAL"}, format="json")
+        url, {"quality_class": "HIGH"}, format="json")
     assert resp.status_code == 403
     product.refresh_from_db()
-    assert product.quality_class == QualityClass.UNVERIFIED
+    assert product.quality_class == QualityClass.MID
 
     api_client.force_authenticate(staff)
     resp = api_client.patch(
-        url, {"quality_class": "HIGH_COPY"}, format="json")
+        url, {"quality_class": "HIGH"}, format="json")
     assert resp.status_code == 200
     product.refresh_from_db()
-    assert product.quality_class == QualityClass.HIGH_COPY
+    assert product.quality_class == QualityClass.HIGH
 
     resp = api_client.patch(
         url, {"quality_class": "TOTALLY-ORIGINAL"}, format="json")
@@ -76,12 +75,12 @@ def test_staff_can_reclassify_customer_cannot(
 
 def test_admin_products_row_and_filter(api_client, category, staff):
     ugou = Brand.objects.create(name="UGOU", slug="ugou")
-    _product(category, "Q-9", ugou, quality_class=QualityClass.ECONOMICAL)
+    _product(category, "Q-9", ugou, quality_class=QualityClass.MID)
     api_client.force_authenticate(staff)
-    resp = api_client.get("/api/v1/admin/products/?quality=ECONOMICAL")
+    resp = api_client.get("/api/v1/admin/products/?quality=MID")
     assert resp.status_code == 200
     assert [r["sku"] for r in resp.data["results"]] == ["Q-9"]
-    assert resp.data["results"][0]["quality_class"] == "ECONOMICAL"
+    assert resp.data["results"][0]["quality_class"] == "MID"
     resp = api_client.get("/api/v1/admin/products/?quality=NOPE")
     assert resp.status_code == 400
 
@@ -126,7 +125,7 @@ def test_seed_migration_brand_list_and_price_corrections(category):
     assert by_brand["GUOI / Hi-CLASS"] == {"ECONOMICAL"}
     assert by_brand["جوكر"] == {"ECONOMICAL"}
     for name in ("ANKER", "ANKAR", "JOYROOM / Hi-CLASS", "Apple", None):
-        assert by_brand[name] == {"UNVERIFIED"}, name
+        assert by_brand[name] == {"MID"}, name
     assert not Product.objects.filter(
         quality_class__in=["ORIGINAL", "OEM", "HIGH_COPY"]).exists()
 
@@ -142,3 +141,24 @@ def test_seed_migration_brand_list_and_price_corrections(category):
     assert hz41.base_price > hz41.cost_price
     other.refresh_from_db()
     assert other.base_price == Decimal("500.00")  # no other price moves
+
+
+def test_two_tier_migration_high_brands_only(category):
+    """0004: HIGH only for established manufacturer brands; lookalike/
+    unverified/no-brand/economical all MID."""
+    import importlib
+    migration = importlib.import_module(
+        "apps.catalog.migrations.0004_quality_two_tier")
+    names = ["ANKER", "JOYROOM", "ANKAR", "Apple", "UGOU",
+             "JOYROOM / Hi-CLASS"]
+    for i, name in enumerate(names):
+        brand = Brand.objects.create(
+            name=name, slug=f"b{i}-" + name.lower().replace(" ", "-").replace("/", ""))
+        _product(category, f"T-{i}", brand)
+    _product(category, "T-NOBRAND", None)
+    migration.to_two_tier(django_apps, None)
+    got = {p.sku: p.quality_class for p in Product.objects.all()}
+    assert got["T-0"] == "HIGH" and got["T-1"] == "HIGH"
+    for sku in ("T-2", "T-3", "T-4", "T-5", "T-NOBRAND"):
+        assert got[sku] == "MID", sku
+    assert set(QualityClass.values) == {"HIGH", "MID"}

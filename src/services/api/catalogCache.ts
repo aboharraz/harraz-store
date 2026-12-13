@@ -23,7 +23,7 @@ export interface CachedCatalog {
   at: number;
 }
 
-export const CATALOG_CACHE_VERSION = 2; // v2: qualityClass on products
+export const CATALOG_CACHE_VERSION = 3; // v3: two-tier quality HIGH/MID
 export const CATALOG_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000; // 24h hard expiry
 const DB_NAME = "harraz-catalog-cache";
 const STORE = "snapshots";
@@ -60,7 +60,7 @@ export function validateSnapshot(raw: unknown, now: number = Date.now()): Cached
   try {
     if (!raw || typeof raw !== "object") return null;
     const snap = raw as { version?: unknown; at?: unknown; products?: unknown; categories?: unknown };
-    if (snap.version !== CATALOG_CACHE_VERSION && snap.version !== 1) return null; // v1 accepted: version bump must not pin an empty store
+    if (snap.version !== CATALOG_CACHE_VERSION && snap.version !== 1 && snap.version !== 2) return null; // v1 accepted: version bump must not pin an empty store
     if (typeof snap.at !== "number" || !Number.isFinite(snap.at)) return null;
     if (snap.at > now + 60_000) return null; // future-dated: tampered/clock skew
     if (now - snap.at >= CATALOG_CACHE_MAX_AGE_MS) return null; // hard expiry

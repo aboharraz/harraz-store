@@ -1,15 +1,12 @@
-// Honest quality classification (2026-12-13, Ahmed: quality + price +
-// credibility). Mirrors backend QualityClass exactly. Labels and
-// explanations live here (not in locales) so every surface — card
-// badge, product page, listing filter, /quality page, admin — says
-// the same thing in Arabic and English. The default for anything
-// unknown/missing is UNVERIFIED: we never claim more than we verified.
-export type QualityClass =
-  | "ORIGINAL" | "OEM" | "HIGH_COPY" | "ECONOMICAL" | "UNVERIFIED";
+// Two-tier quality classification (Ahmed, 2026-12-13): exactly
+// High Quality / Mid Quality. Mirrors backend QualityClass.
+// HIGH only for established manufacturer brands with verifiable
+// identity in product data; everything else MID. A quality tier,
+// not an originality claim. Future products: Ahmed decides at
+// intake; if he did not say, ask him — never default/guess.
+export type QualityClass = "HIGH" | "MID";
 
-export const QUALITY_CLASSES: QualityClass[] = [
-  "ORIGINAL", "OEM", "HIGH_COPY", "ECONOMICAL", "UNVERIFIED",
-];
+export const QUALITY_CLASSES: QualityClass[] = ["HIGH", "MID"];
 
 export interface QualityInfo {
   code: QualityClass;
@@ -18,75 +15,44 @@ export interface QualityInfo {
 }
 
 export const QUALITY_INFO: Record<QualityClass, QualityInfo> = {
-  ORIGINAL: {
-    code: "ORIGINAL",
-    label: { ar: "أصلي", en: "Original" },
+  HIGH: {
+    code: "HIGH",
+    label: { ar: "جودة عالية", en: "High Quality" },
     explain: {
-      ar: "أصلي موثق المصدر من وكيل أو موزع معتمد — لا نكتب «أصلي» إلا لما نتحقق من المصدر فعلًا.",
-      en: "Original with a verified source from an authorised agent or distributor — we only write “original” when the source is actually verified.",
+      ar: "براند مصنّع معروف بمعايير تصنيع عالية ومواصفات موثقة في بيانات المنتج، مع ضمان سنتين ضد عيوب الصناعة.",
+      en: "An established manufacturer brand with high production standards and documented specifications, with a 2-year warranty against manufacturing defects.",
     },
   },
-  OEM: {
-    code: "OEM",
-    label: { ar: "OEM", en: "OEM" },
+  MID: {
+    code: "MID",
+    label: { ar: "جودة متوسطة", en: "Mid Quality" },
     explain: {
-      ar: "مصنع لصالح علامة تجارية (تصنيع للغير) — نفس خط الإنتاج لصالح براند، من غير ما ندّعي إنه منتج البراند نفسه.",
-      en: "Manufactured for a brand (OEM) — made for a brand's production line, without claiming it is that brand's own retail product.",
-    },
-  },
-  HIGH_COPY: {
-    code: "HIGH_COPY",
-    label: { ar: "هاي كوبي", en: "High copy" },
-    explain: {
-      ar: "تقليد عالي الجودة معلن صراحة — بنقول إنه هاي كوبي بوضوح، مش بنبيعه على إنه أصلي.",
-      en: "High-quality imitation, declared explicitly — we say it is a high copy, we never sell it as original.",
-    },
-  },
-  ECONOMICAL: {
-    code: "ECONOMICAL",
-    label: { ar: "اقتصادي", en: "Economical" },
-    explain: {
-      ar: "فئة سعرية عملية اقتصادية تؤدي الغرض بسعر مناسب، من غير ادعاء براند عالمي.",
-      en: "A practical, budget-friendly tier that does the job at a fair price, with no global-brand claim.",
-    },
-  },
-  UNVERIFIED: {
-    code: "UNVERIFIED",
-    label: { ar: "غير موثق", en: "Unverified" },
-    explain: {
-      ar: "لم نتحقق من مصدر المنتج بعد، فلا ندّعي إنه أصلي أو غيره — التصنيف هيتحدث لما يتوثق المصدر.",
-      en: "We have not verified this product's source yet, so we claim nothing about it — the class will be updated once the source is verified.",
+      ar: "جودة عملية تؤدي الغرض بكفاءة وسعر مناسب، مع ضمان سنتين ضد عيوب الصناعة.",
+      en: "Practical quality that does the job efficiently at a fair price, with a 2-year warranty against manufacturing defects.",
     },
   },
 };
 
-/** Anything unknown/missing normalises to UNVERIFIED (never guess up). */
+/** Legacy/unknown values normalise to MID (never guess up). */
 export function normalizeQuality(value: unknown): QualityClass {
   const code = typeof value === "string" ? value.trim().toUpperCase() : "";
-  return (QUALITY_CLASSES as string[]).includes(code)
-    ? (code as QualityClass)
-    : "UNVERIFIED";
+  return code === "HIGH" ? "HIGH" : "MID";
 }
 
-export function qualityLabel(
-  value: unknown, locale: string,
-): string {
+export function qualityLabel(value: unknown, locale: string): string {
   const info = QUALITY_INFO[normalizeQuality(value)];
   return locale === "en" ? info.label.en : info.label.ar;
 }
 
-export function qualityExplain(
-  value: unknown, locale: string,
-): string {
+export function qualityExplain(value: unknown, locale: string): string {
   const info = QUALITY_INFO[normalizeQuality(value)];
   return locale === "en" ? info.explain.en : info.explain.ar;
 }
 
 /** Listing filter predicate: empty selection = everything. */
-export function matchesQuality(
-  productQuality: unknown, selected: string,
-): boolean {
+export function matchesQuality(productQuality: unknown, selected: string): boolean {
   if (!selected) return true;
-  return normalizeQuality(productQuality) === normalizeQuality(selected)
-    && (QUALITY_CLASSES as string[]).includes(selected.trim().toUpperCase());
+  const sel = selected.trim().toUpperCase();
+  if (!(QUALITY_CLASSES as string[]).includes(sel)) return false;
+  return normalizeQuality(productQuality) === sel;
 }

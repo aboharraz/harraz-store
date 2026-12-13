@@ -20,7 +20,7 @@ const SORTS = [
   ["name", "admin.sortNameAsc"], ["-name", "admin.sortNameDesc"],
   ["sku", "admin.colSku"],
 ];
-const emptyForm = { name: "", name_ar: "", slug: "", sku: "", category: "", brand: "", description: "", base_price: "", wholesale_price: "", compare_at_price: "", min_wholesale_qty: 30, status: "DRAFT", is_featured: false, quality_class: "UNVERIFIED" };
+const emptyForm = { name: "", name_ar: "", slug: "", sku: "", category: "", brand: "", description: "", base_price: "", wholesale_price: "", compare_at_price: "", min_wholesale_qty: 30, status: "DRAFT", is_featured: false, quality_class: "" };
 const nameOf = (v, locale) => {
   if (v && typeof v === "object") return (locale === "ar" && v.name_ar) || v.name || v.slug || "—";
   return dash(v);
@@ -98,7 +98,7 @@ export function AdminProductsPage() {
         category: p.category ?? "", brand: p.brand ?? "", description: p.description ?? "",
         base_price: p.base_price ?? "", wholesale_price: p.wholesale_price ?? "",
         compare_at_price: p.compare_at_price ?? "", min_wholesale_qty: p.min_wholesale_qty ?? 30,
-        status: p.status ?? "DRAFT", is_featured: !!p.is_featured, quality_class: p.quality_class ?? "UNVERIFIED",
+        status: p.status ?? "DRAFT", is_featured: !!p.is_featured, quality_class: ["HIGH","MID"].includes(String(p.quality_class||"").toUpperCase()) ? String(p.quality_class).toUpperCase() : "MID",
       });
     } catch (e) { setError(t(errorMessageKey(e))); }
   };
@@ -122,7 +122,7 @@ export function AdminProductsPage() {
       category: Number(form.category), brand: form.brand ? Number(form.brand) : null,
       description: form.description, base_price: form.base_price,
       wholesale_price: form.wholesale_price || null, compare_at_price: form.compare_at_price || null,
-      min_wholesale_qty: Number(form.min_wholesale_qty), status: form.status, is_featured: form.is_featured, quality_class: form.quality_class || "UNVERIFIED",
+      min_wholesale_qty: Number(form.min_wholesale_qty), status: form.status, is_featured: form.is_featured, quality_class: form.quality_class,
     };
     try {
       await apiFetch(form.id ? `/catalog/products/${encodeURIComponent(String(form.id))}/` : "/catalog/products/", {
@@ -210,7 +210,8 @@ export function AdminProductsPage() {
               <option value="ARCHIVED">{t("admin.statusArchived")}</option>
             </select></label>
           <label>{locale === "en" ? "Quality class" : "تصنيف الجودة"}
-            <select value={form.quality_class ?? "UNVERIFIED"} onChange={set("quality_class")}>
+            <select value={form.quality_class ?? ""} required onChange={set("quality_class")}>
+              <option value="" disabled>{locale === "en" ? "Choose High / Mid (ask Ahmed if unspecified)" : "اختر جودة عالية / متوسطة (اسأل أحمد لو مش محددة)"}</option>
               {QUALITY_CLASSES.map((q) => <option key={q} value={q}>{qualityLabel(q, locale)}</option>)}
             </select></label>
           <label>Description<textarea value={form.description} onChange={set("description")} rows={3} /></label>
@@ -249,7 +250,7 @@ export function AdminProductsPage() {
                 <td>
                   <select className="admin-inline-select" disabled={busy}
                     aria-label={locale === "en" ? "Quality class" : "تصنيف الجودة"}
-                    value={String(p.quality_class ?? "UNVERIFIED").toUpperCase()}
+                    value={String(p.quality_class ?? "MID").toUpperCase() === "HIGH" ? "HIGH" : "MID"}
                     onChange={(e) => changeQuality(p, e.target.value)}>
                     {QUALITY_CLASSES.map((q) => <option key={q} value={q}>{qualityLabel(q, locale)}</option>)}
                   </select>

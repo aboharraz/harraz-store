@@ -23,7 +23,7 @@ export function registerServiceWorker(): void {
     showUpdateToast();
   });
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/sw.js?v=33-quality-credibility").then((reg) => {
+    navigator.serviceWorker.register("/sw.js?v=38-quality-two-tier").then((reg) => {
       reg.update();
       // Owner fix 2026-12-11: check for a new worker on tab return + every
       // minute so an open page never stays stuck on an old build.

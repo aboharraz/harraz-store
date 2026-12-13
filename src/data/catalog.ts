@@ -40,7 +40,7 @@ export interface Product {
   apiId?: number; sku?: string;
   /** API variants (empty/absent when the product has none). */
   variants?: ProductVariant[];
-  /** Honest quality class from the API; absent/unknown = UNVERIFIED. */
+  /** Honest quality class from the API; absent/unknown = MID. */
   qualityClass?: QualityClass;
 }
 export const loc = (locale: string): LocaleCode => (locale === "en" ? "en" : "ar");

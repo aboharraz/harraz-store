@@ -41,7 +41,7 @@ jobs:
       DJANGO_SETTINGS_MODULE: config.settings.ci
       DJANGO_SECRET_KEY: ci-only-secret-key-never-deploy
       DJANGO_ALLOWED_HOSTS: testserver,localhost,127.0.0.1
-      DATABASE_URL: postgres://postgres:postgres@localhost:5432/harraz_test
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/harraz_test?sslmode=disable
       REDIS_URL: redis://localhost:6379/0
       EMAIL_OTP_REQUIRED: "false"
     steps:

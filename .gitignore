@@ -12,6 +12,12 @@ dist
 dist-ssr
 *.local
 
+# Environment files: keep only safe, committed templates/config.
+.env
+.env.*
+!.env.example
+!.env.production
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

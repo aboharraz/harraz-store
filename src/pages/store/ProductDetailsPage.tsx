@@ -108,11 +108,11 @@ export function ProductDetailsPage() {
             {out && <Badge tone="error">✕ {t("uikit.outOfStock")}</Badge>}
             {product.stockStatus === "unknown" && <Badge>{t("shop.stockUnknown")}</Badge>}
             {pct > 0 && <Badge>{t("shop.off").replace("{n}", String(pct))}</Badge>}
-            <QualityBadge qualityClass={product.qualityClass} />
           </div>
           <p className="product-price"><strong className="ltr-isolate">{formatEGP(unit, locale)}</strong>
             {product.compareAtMinor != null && product.compareAtMinor > product.priceMinor && pricing.appliedMode === "retail" && <s className="text-muted ltr-isolate">{formatEGP(product.compareAtMinor, locale)}</s>}
-            {pricing.unlocked && <Badge>{t("shop.lineWholesale")}</Badge>}</p>
+            {pricing.unlocked && <Badge>{t("shop.lineWholesale")}</Badge>}
+</p>
           {/* Both prices are always shown, with THIS product's own threshold
               in plain language — values come from the product's real data.
               Organized as a titled info block (store-standard info column). */}

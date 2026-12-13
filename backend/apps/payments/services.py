@@ -16,7 +16,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from apps.audit.services import record_audit, sanitize_metadata
-from apps.orders.models import DepositStatus, OrderStatus
+from apps.orders.models import DepositStatus, Order, OrderStatus
 
 from .models import (
     AttemptStatus, DepositVerification, PaymentAttempt, PaymentMethod,
@@ -114,6 +114,12 @@ def confirmed_paid_total(order) -> object:
 
 @transaction.atomic
 def request_refund(*, actor, order, amount, reason: str = "") -> Refund:
+    # Serialize refund requests against the order row. Model field
+    # validators are not run by objects.create(), so enforce the
+    # positive-money invariant at the service boundary as well.
+    if amount is None or amount <= 0:
+        raise ValidationError("Refund amount must be greater than zero.")
+    order = Order.objects.select_for_update().get(pk=order.pk)
     if actor.pk != order.user_id and actor.role not in _STAFF:
         raise PermissionDenied("You cannot request a refund for this order.")
     if amount > confirmed_paid_total(order):
@@ -137,6 +143,11 @@ def process_refund(*, actor, refund: Refund, approve: bool) -> Refund:
     if actor.role not in _PRIVILEGED:
         raise PermissionDenied("Only an owner or administrator may process refunds.")
     refund = Refund.objects.select_for_update().get(pk=refund.pk)
+    # All refund processors for one order serialize on the same row.
+    # Locking only each Refund row allowed two different refunds to
+    # pass the paid-total check concurrently.
+    order = Order.objects.select_for_update().get(pk=refund.order_id)
+    refund.order = order
     if refund.status not in (RefundStatus.REQUESTED, RefundStatus.APPROVED):
         raise ValidationError("Refund is not awaiting processing.")
     if not approve:
@@ -144,7 +155,9 @@ def process_refund(*, actor, refund: Refund, approve: bool) -> Refund:
         refund.processed_by = actor
         refund.save(update_fields=["status", "processed_by", "updated_at"])
         return refund
-    if refund.amount > confirmed_paid_total(refund.order):
+    if refund.amount <= 0:
+        raise ValidationError("Refund amount must be greater than zero.")
+    if refund.amount > confirmed_paid_total(order):
         raise ValidationError("Refund exceeds the remaining paid amount.")
     attempt = (
         PaymentAttempt.objects.filter(
@@ -327,7 +340,7 @@ def process_mock_webhook(*, raw_body: bytes, signature: str) -> tuple[int, dict]
         payload=sanitize_metadata(payload), signature_valid=True,
     )
     attempt_id = payload.get("attempt_id")
-    attempt = PaymentAttempt.objects.filter(pk=attempt_id).first()
+    attempt = PaymentAttempt.objects.select_for_update().filter(pk=attempt_id).first()
     if attempt is None:
         return 404, {"error": "unknown attempt"}
     if event_type == "payment.confirmed":

@@ -53,7 +53,10 @@ class User(AbstractUser):
     )
     # Wholesale registration contact details (2026-12-12). Blank for
     # retail accounts; phone is required by the wholesale register API.
-    phone = models.CharField(max_length=20, blank=True, default="")
+    # Indexed: the WhatsApp password-reset flow looks an account up by
+    # phone on every request (apps.accounts.password_reset).
+    phone = models.CharField(max_length=20, blank=True, default="",
+                             db_index=True)
     business_name = models.CharField(max_length=200, blank=True, default="")
     wholesale_status = models.CharField(
         max_length=16, choices=WholesaleStatus.choices,
@@ -169,3 +172,43 @@ class WholesaleRequest(User):
         proxy = True
         verbose_name = "Wholesale request"
         verbose_name_plural = "Wholesale requests"
+
+
+class PasswordResetCode(models.Model):
+    """One short-lived password-reset code, delivered over WhatsApp.
+
+    Only a Django password hash of the 6-digit code is stored: the plain
+    code exists only inside the WhatsApp template message. A row also
+    carries the hash of the reset TOKEN handed out after the code is
+    verified, so the token is bound to this account, expires on its own
+    clock and can be spent exactly once.
+
+    Lifecycle: created (code live for ``expires_at``) -> verified
+    (``verified_at`` + ``reset_token_hash`` set, code dead) -> consumed
+    (``consumed_at`` set, password changed). Issuing a new code consumes
+    every earlier unconsumed row of the same account.
+    """
+
+    user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="password_reset_codes")
+    code_hash = models.CharField(max_length=256)
+    expires_at = models.DateTimeField()
+    attempts = models.PositiveSmallIntegerField(default=0)
+    max_attempts = models.PositiveSmallIntegerField(default=5)
+    verified_at = models.DateTimeField(null=True, blank=True)
+    reset_token_hash = models.CharField(max_length=64, blank=True, default="")
+    token_expires_at = models.DateTimeField(null=True, blank=True)
+    consumed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["user", "consumed_at"],
+                         name="accounts_pwreset_user_idx"),
+            models.Index(fields=["reset_token_hash"],
+                         name="accounts_pwreset_token_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Password reset code for {self.user_id} ({self.created_at:%Y-%m-%d %H:%M})"

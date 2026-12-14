@@ -60,3 +60,42 @@
 .password-rules li { display: inline-flex; align-items: center; gap: 6px; color: var(--color-text-muted, #9aa3ad); font-size: 0.9em; }
 .password-rules li.is-ok { color: var(--color-success, #7fb069); }
 .auth-email-taken { text-align: center; margin: 0; }
+
+/* Password visibility toggle (2026-12-14). The button is a real control:
+   44px touch target, keyboard focus ring, aria-pressed state. */
+.password-field { position: relative; display: flex; align-items: center; }
+.password-control { padding-inline-end: 52px; }
+.password-toggle {
+  position: absolute; inset-inline-end: 4px; display: grid; place-items: center;
+  width: var(--touch-min, 44px); height: var(--touch-min, 44px);
+  border: none; background: none; cursor: pointer;
+  color: var(--color-primary); border-radius: var(--radius-pill, 999px);
+}
+.password-toggle:hover { background: var(--color-surface-2); }
+.password-toggle:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 1px; }
+
+/* Register terms line + reset panel divider */
+.auth-terms { font-size: var(--text-small); margin: 0; text-align: center; }
+.auth-terms a { color: var(--color-primary); font-weight: 600; }
+.auth-help-or { font-size: var(--text-small); margin: 0; text-align: center; }
+
+/* Account security panel (change password / sign out everywhere) */
+.account-security {
+  margin-top: var(--space-6, 24px); display: flex; flex-direction: column;
+  gap: var(--space-3, 12px); text-align: center;
+}
+.account-security h2 { text-align: center; margin: 0; }
+.account-security .auth-form { margin-top: var(--space-2, 8px); }
+.account-note {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  margin: 0; font-size: var(--text-small); color: var(--color-text-muted);
+}
+.account-security-hint { font-size: var(--text-small); margin: 0; }
+
+/* WhatsApp reset wizard (2026-12-14): country code + local number on one
+   row. The select is a real control (Egypt only for now) and both halves
+   stay LTR so digits read naturally inside the RTL layout. */
+.phone-controls { display: flex; gap: 8px; align-items: stretch; direction: ltr; }
+.phone-controls .control { min-height: var(--touch-min, 44px); }
+.country-select { flex: 0 0 auto; width: auto; min-width: 7.5rem; }
+.phone-controls input.control { flex: 1 1 auto; min-width: 0; }

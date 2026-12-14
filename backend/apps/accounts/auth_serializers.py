@@ -14,6 +14,10 @@ from apps.customers.models import normalize_egyptian_phone, validate_egyptian_ph
 from .models import User
 from .services import register_wholesale_customer
 
+# Passwords longer than this are rejected before hashing: PBKDF2 cost
+# scales with input, so an unbounded field is a cheap CPU/memory lever.
+MAX_PASSWORD_LENGTH = 128
+
 
 class RegisterSerializer(serializers.ModelSerializer):
     """Retail registration input.
@@ -28,7 +32,8 @@ class RegisterSerializer(serializers.ModelSerializer):
     # Declared explicitly: drops the model field's case-sensitive
     # UniqueValidator so validate_email() owns uniqueness.
     email = serializers.EmailField()
-    password = serializers.CharField(write_only=True, trim_whitespace=False)
+    password = serializers.CharField(write_only=True, trim_whitespace=False,
+                                     max_length=MAX_PASSWORD_LENGTH)
     phone = serializers.CharField(
         max_length=20, required=False, allow_blank=True, default="")
 
@@ -85,7 +90,8 @@ class WholesaleRegisterSerializer(serializers.Serializer):
     """
 
     email = serializers.EmailField()
-    password = serializers.CharField(write_only=True, trim_whitespace=False)
+    password = serializers.CharField(write_only=True, trim_whitespace=False,
+                                     max_length=MAX_PASSWORD_LENGTH)
     first_name = serializers.CharField(max_length=150)
     last_name = serializers.CharField(
         max_length=150, required=False, allow_blank=True, default="")
@@ -162,12 +168,15 @@ class ResendEmailCodeSerializer(serializers.Serializer):
 
 class LoginSerializer(serializers.Serializer):
     email = serializers.EmailField()
-    password = serializers.CharField(write_only=True, trim_whitespace=False)
+    password = serializers.CharField(write_only=True, trim_whitespace=False,
+                                     max_length=MAX_PASSWORD_LENGTH)
 
 
 class ChangePasswordSerializer(serializers.Serializer):
-    current_password = serializers.CharField(write_only=True, trim_whitespace=False)
-    new_password = serializers.CharField(write_only=True, trim_whitespace=False)
+    current_password = serializers.CharField(write_only=True, trim_whitespace=False,
+                                             max_length=MAX_PASSWORD_LENGTH)
+    new_password = serializers.CharField(write_only=True, trim_whitespace=False,
+                                         max_length=MAX_PASSWORD_LENGTH)
 
     def validate_new_password(self, value):
         validate_password(value, user=self.context["request"].user)
@@ -181,7 +190,8 @@ class PasswordResetRequestSerializer(serializers.Serializer):
 class PasswordResetConfirmSerializer(serializers.Serializer):
     uid = serializers.CharField()
     token = serializers.CharField()
-    new_password = serializers.CharField(write_only=True, trim_whitespace=False)
+    new_password = serializers.CharField(write_only=True, trim_whitespace=False,
+                                         max_length=MAX_PASSWORD_LENGTH)
 
     def validate_new_password(self, value):
         validate_password(value)
@@ -194,11 +204,23 @@ class EmailTokenConfirmSerializer(serializers.Serializer):
 
 
 class DeactivateAccountSerializer(serializers.Serializer):
-    password = serializers.CharField(write_only=True, trim_whitespace=False)
+    password = serializers.CharField(write_only=True, trim_whitespace=False,
+                                     max_length=MAX_PASSWORD_LENGTH)
 
 
 class ProfileSerializer(serializers.ModelSerializer):
     """Own-profile read/update: identity and role fields are read-only."""
+
+    def validate_phone(self, value):
+        """Profile edits use the same Egyptian phone rule as signup."""
+        value = (value or "").strip()
+        if not value:
+            return ""
+        try:
+            validate_egyptian_phone(value)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.messages) from None
+        return normalize_egyptian_phone(value)
 
     class Meta:
         model = User
@@ -212,3 +234,44 @@ class ProfileSerializer(serializers.ModelSerializer):
             "is_wholesale_approved", "wholesale_status",
             "email_verified", "date_joined",
         ]
+
+
+class WhatsAppResetRequestSerializer(serializers.Serializer):
+    """Step 1 input: the phone number that owns the account."""
+
+    phone = serializers.CharField(max_length=20)
+
+    def validate_phone(self, value):
+        try:
+            validate_egyptian_phone(value)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.messages) from None
+        return normalize_egyptian_phone(value)
+
+
+class WhatsAppResetVerifySerializer(serializers.Serializer):
+    """Step 2 input: the phone number plus the 6-digit code."""
+
+    phone = serializers.CharField(max_length=20)
+    code = serializers.CharField(max_length=12, trim_whitespace=True)
+
+    def validate_phone(self, value):
+        try:
+            validate_egyptian_phone(value)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.messages) from None
+        return normalize_egyptian_phone(value)
+
+
+class WhatsAppResetConfirmSerializer(serializers.Serializer):
+    """Step 3 input: the single-use reset token plus the new password.
+
+    The password is validated against the SAME AUTH_PASSWORD_VALIDATORS
+    as every other password field in the app (length, common, numeric,
+    and similarity to the account's own email/name); the view runs the
+    validators with the resolved user so the similarity check is real.
+    """
+
+    reset_token = serializers.CharField(max_length=200)
+    new_password = serializers.CharField(write_only=True, trim_whitespace=False,
+                                         max_length=MAX_PASSWORD_LENGTH)

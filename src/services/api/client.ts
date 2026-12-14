@@ -50,19 +50,6 @@ export function errorMessageKey(err: unknown): string {
   return "shop.orderErrorGeneric";
 }
 
-/** «guest_limit» refusal from guest checkout → localized message key.
- *  The server sends error.code = "guest_limit" with details.limit; the
- *  customer gets copy that says what to do (sign in / finish open
- *  orders) instead of the generic "invalid request". */
-export function guestLimitMessageKey(err: unknown): string | null {
-  if (!(err instanceof ApiError) || err.status !== 400) return null;
-  const b = err.body as { error?: { code?: string; details?: { limit?: string } } } | null | undefined;
-  if (b?.error?.code !== "guest_limit") return null;
-  return b.error.details?.limit === "open_orders"
-    ? "shop.guestLimitOpenOrders"
-    : "shop.guestLimitUnits";
-}
-
 /** Field-level errors from a DRF-style body, for form mapping (FE-45).
  *  Returns {} when the body carries no usable field detail. */
 export function fieldErrors(err: unknown): Record<string, string> {
@@ -126,6 +113,43 @@ export function isEmailNotVerified(err: unknown): boolean {
   return apiErrorCode(err) === "email_not_verified";
 }
 
+/** «guest_limit» refusal from guest checkout → localized message key.
+ *  The server sends error.code = "guest_limit" with details.limit; the
+ *  customer gets copy that says what to do (sign in / finish open
+ *  orders) instead of the generic "invalid request". */
+export function guestLimitMessageKey(err: unknown): string | null {
+  if (!(err instanceof ApiError) || err.status !== 400) return null;
+  const b = err.body as { error?: { code?: string; details?: { limit?: string } } } | null | undefined;
+  if (b?.error?.code !== "guest_limit") return null;
+  return b.error.details?.limit === "open_orders"
+    ? "shop.guestLimitOpenOrders"
+    : "shop.guestLimitUnits";
+}
+
+/** Window event fired when a request says the session is gone (401).
+ *  AuthContext listens and flips the UI to signed-out instead of
+ *  leaving a stale "signed in" screen behind (2026-12-14). */
+export const AUTH_EXPIRED_EVENT = "harraz:auth-expired";
+
+/** Endpoints that legitimately answer 401/400 without the session being
+ *  expired: a failed sign-in must not sign the visitor out. */
+const AUTH_ENTRY_PATHS = new Set([
+  "/auth/login/", "/auth/wholesale/login/",
+  "/auth/register/", "/auth/wholesale/register/",
+  "/auth/verify-email-code/", "/auth/resend-email-code/",
+  "/auth/password-reset/", "/auth/password-reset/confirm/",
+  "/auth/password-reset/whatsapp/",
+  "/auth/password-reset/whatsapp/verify/",
+  "/auth/password-reset/whatsapp/confirm/",
+  "/auth/verify-email/", "/auth/verify-email/confirm/",
+]);
+
+function announceSessionExpired(path: string) {
+  const bare = path.split("?")[0];
+  if (AUTH_ENTRY_PATHS.has(bare)) return;
+  try { window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT)); } catch { /* no window (tests/SSR) */ }
+}
+
 function csrfToken(): string {
   const m = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
   return m ? decodeURIComponent(m[1]) : "";
@@ -163,6 +187,7 @@ export async function apiFetch<T>(path: string, init: ApiFetchInit = {}): Promis
   try { body = text ? JSON.parse(text) : null; } catch { body = text; }
   if (!res.ok) {
     const ra = Number(res.headers.get("Retry-After"));
+    if (res.status === 401) announceSessionExpired(path);
     throw new ApiError(res.status, body, "http", Number.isFinite(ra) && ra > 0 ? ra : null);
   }
   return body as T;

@@ -13,6 +13,7 @@ import { minorFromDecimal } from "../../services/api/catalogApi.ts";
 import { formatDate, formatEGP } from "../../i18n/formatters.js";
 import { orderStatusLabelKey } from "../../domain/orders/statusLabels.ts";
 import { WholesaleApply } from "./WholesaleApply.tsx";
+import { AccountSecurity } from "./AccountSecurity.tsx";
 import "./AccountPage.css";
 
 // My Account (حسابي, 2026-12-12): profile from the verified session
@@ -112,6 +113,7 @@ export function AccountPage() {
               <p>{t("account.wholesaleStatus")}: {wholesaleStatusLabel}</p>
             </div>
             <WholesaleApply idPrefix="ws-account-apply" />
+            <AccountSecurity />
             <ul className="account-links">
               {isStaff && (
                 <li><Link to="/store-ops"><ShieldCheck size={20} aria-hidden="true" />{t("account.admin")}</Link></li>

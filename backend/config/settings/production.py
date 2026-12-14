@@ -34,11 +34,19 @@ SECURE_REDIRECT_EXEMPT = [r"^api/v1/health/$"]
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
 # The browser reaches the API same-origin through the Vercel /api
-# rewrite (VITE_API_BASE_URL=/api/v1), so Lax is enough and removes
-# cross-site cookie sending. If you ever call the Render URL directly
-# from the browser (cross-site), set DJANGO_COOKIE_SAMESITE=None.
-SESSION_COOKIE_SAMESITE = env("DJANGO_COOKIE_SAMESITE", default="Lax")  # noqa: F405
-CSRF_COOKIE_SAMESITE = env("DJANGO_COOKIE_SAMESITE", default="Lax")  # noqa: F405
+# rewrite (VITE_API_BASE_URL=/api/v1), so Lax is enough and stops the
+# cookie travelling on cross-site requests. If the browser ever calls the
+# Render URL directly (cross-site), set DJANGO_COOKIE_SAMESITE=None.
+#
+# Two env names are accepted on purpose: DJANGO_COOKIE_SAMESITE (the
+# security-fix name, documented in docs/SECURITY_FIXES_2026-12-14.md) and
+# SESSION_COOKIE_SAMESITE (the name the account-hardening patch used), so
+# whichever one is already in the Render dashboard keeps working.
+_COOKIE_SAMESITE = env(  # noqa: F405
+    "DJANGO_COOKIE_SAMESITE",
+    default=env("SESSION_COOKIE_SAMESITE", default="Lax"))  # noqa: F405
+SESSION_COOKIE_SAMESITE = _COOKIE_SAMESITE
+CSRF_COOKIE_SAMESITE = _COOKIE_SAMESITE
 SECURE_HSTS_SECONDS = 60 * 60 * 24 * 30  # 30 days; raise after confirming HTTPS.
 SECURE_HSTS_INCLUDE_SUBDOMAINS = True
 SECURE_HSTS_PRELOAD = False  # preload needs >=1y; enable with the raise

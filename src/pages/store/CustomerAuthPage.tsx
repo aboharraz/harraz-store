@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type * as React from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { LogIn, User, UserPlus } from "lucide-react";
 import { useLocale } from "../../context/LocaleContext.tsx";
 import { useAuth } from "../../context/AuthContext.tsx";
 import { Input } from "../../components/ui/Input.tsx";
+import { PasswordInput } from "../../components/ui/PasswordInput.tsx";
 import { Button } from "../../components/ui/Button.jsx";
 import { Breadcrumb } from "../../components/ui/Breadcrumb.jsx";
 import { EmailCodeStep } from "./EmailCodeStep.tsx";
@@ -13,22 +14,30 @@ import {
   errorMessageKey, fieldErrorLists, httpStatus, isEmailNotVerified,
 } from "../../services/api/client.ts";
 import { mapAuthErrors } from "../../utils/authErrors.ts";
+import { authFailureMessage, retryAfterSeconds } from "../../utils/authFailure.ts";
+import { useCountdown } from "../../hooks/useCountdown.ts";
 import { PasswordChecklist } from "./PasswordChecklist.tsx";
 import { isVerificationRequired } from "../../services/api/authApi.ts";
 import { normalizeEgyptianPhone } from "../../utils/phone.ts";
 import { validateCustomerNextPath } from "../../routes/authRedirect.ts";
 import "./AccountPage.css";
 
-// Customer (retail) login + registration (2026-12-12).
-// POST /auth/login/ and POST /auth/register/ via AuthContext; the
-// backend owns the HttpOnly session cookie. When email OTP is on,
-// register answers {verification_required:true,email} (no session) and
-// login of an unverified account fails with email_not_verified — both
-// land on the shared 6-digit code step. Login help is honest: register
-// link + WhatsApp password reset until store email is activated.
-// Wholesale accounts keep their separate /wholesale/login|register
-// pages — linked from here, never merged.
+// Customer (retail) login + registration (2026-12-12, hardened
+// 2026-12-14). POST /auth/login/ and POST /auth/register/ via
+// AuthContext; the backend owns the HttpOnly session cookie. When email
+// OTP is on, register answers {verification_required:true,email} (no
+// session) and login of an unverified account fails with
+// email_not_verified — both land on the shared 6-digit code step.
+//
+// 2026-12-14: rate limits and account lockouts show a real countdown with
+// the submit button disabled, the first invalid field takes focus,
+// password fields have a show/hide control, and the register screen
+// states the terms it is accepting.
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const FIELD_IDS: Record<string, string> = {
+  name: "auth-name", email: "auth-email", phone: "auth-phone", password: "auth-password",
+};
+const FIELD_ORDER = ["name", "email", "phone", "password"];
 
 function CustomerAuthForm({ mode }: { mode: "login" | "register" }) {
   const { t } = useLocale();
@@ -42,15 +51,25 @@ function CustomerAuthForm({ mode }: { mode: "login" | "register" }) {
   const [formError, setFormError] = useState<string | null>(null);
   const [emailTaken, setEmailTaken] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [waitSeconds, setWait] = useCountdown(0);
   // Email awaiting its verification code (register OTP or login
   // email_not_verified); initialCooldown 60 when a code was just sent.
   const [verify, setVerify] = useState<{ email: string; cooldown: number } | null>(null);
+  const formRef = useRef<HTMLFormElement | null>(null);
   const isRegister = mode === "register";
   const set = (k: string) => (e: { target: { value: string } }) =>
     setForm((f) => ({ ...f, [k]: e.target.value }));
 
+  const focusFirstError = (errs: Record<string, string>) => {
+    const first = FIELD_ORDER.find((k) => errs[k]);
+    if (!first) return;
+    const el = formRef.current?.querySelector<HTMLInputElement>(`#${FIELD_IDS[first]}`);
+    el?.focus();
+  };
+
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (waitSeconds > 0 || busy) return;
     const errs: Record<string, string> = {};
     if (isRegister && !form.name.trim()) errs.name = t("shop.required");
     if (!form.email.trim()) errs.email = t("shop.required");
@@ -60,7 +79,10 @@ function CustomerAuthForm({ mode }: { mode: "login" | "register" }) {
     setErrors(errs);
     setFormError(null);
     setEmailTaken(false);
-    if (Object.keys(errs).length > 0) return;
+    if (Object.keys(errs).length > 0) {
+      focusFirstError(errs);
+      return;
+    }
     setBusy(true);
     try {
       if (isRegister) {
@@ -94,8 +116,13 @@ function CustomerAuthForm({ mode }: { mode: "login" | "register" }) {
       }, t);
       setErrors(mapped);
       setEmailTaken(taken);
+      if (Object.keys(mapped).length > 0) focusFirstError(mapped);
       const status = httpStatus(err);
-      if (!isRegister && status !== null && status >= 400 && status < 500 && status !== 429) {
+      const wait = retryAfterSeconds(err);
+      if (wait) setWait(wait); // lockout / throttle: count down, then retry
+      if (status === 429) {
+        setFormError(authFailureMessage(err, t));
+      } else if (!isRegister && status !== null && status >= 400 && status < 500) {
         // Generic credential error: never reveal whether the email or
         // the password was the wrong part.
         setFormError(t("auth.loginError"));
@@ -139,14 +166,15 @@ function CustomerAuthForm({ mode }: { mode: "login" | "register" }) {
           </>
         ) : (
           <>
-            <form onSubmit={submit} noValidate className="auth-form">
+            <form onSubmit={submit} noValidate className="auth-form" ref={formRef}>
               {isRegister && (
                 <Input id="auth-name" label={t("auth.name")} required
                   autoComplete="name" value={form.name}
                   onChange={set("name")} error={errors.name} />
               )}
               <Input id="auth-email" label={t("auth.email")} required
-                type="email" autoComplete="email" dir="ltr"
+                type="email" autoComplete={isRegister ? "email" : "username"}
+                autoFocus={!isRegister} dir="ltr"
                 value={form.email} onChange={set("email")} error={errors.email} />
               {isRegister && (
                 <Input id="auth-phone" label={t("auth.phone")} required
@@ -154,8 +182,7 @@ function CustomerAuthForm({ mode }: { mode: "login" | "register" }) {
                   placeholder="01xxxxxxxxx" value={form.phone}
                   onChange={set("phone")} error={errors.phone} />
               )}
-              <Input id="auth-password" label={t("auth.password")} required
-                type="password" dir="ltr"
+              <PasswordInput id="auth-password" label={t("auth.password")} required
                 autoComplete={isRegister ? "new-password" : "current-password"}
                 value={form.password} onChange={set("password")}
                 error={errors.password} />
@@ -170,11 +197,21 @@ function CustomerAuthForm({ mode }: { mode: "login" | "register" }) {
                   </Link>
                 </p>
               )}
-              {formError && <p role="alert" className="auth-error">{formError}</p>}
-              <Button type="submit" size="lg" loading={busy}>
+              {formError && <p role="alert" aria-live="assertive" className="auth-error">{formError}</p>}
+              <Button type="submit" size="lg" loading={busy} disabled={waitSeconds > 0}>
                 {isRegister ? <UserPlus size={16} aria-hidden="true" /> : <LogIn size={16} aria-hidden="true" />}
-                {isRegister ? t("auth.register") : t("auth.login")}
+                {waitSeconds > 0
+                  ? t("auth.tryAgainIn").replace("{n}", String(waitSeconds))
+                  : (isRegister ? t("auth.register") : t("auth.login"))}
               </Button>
+              {isRegister && (
+                <p className="text-muted auth-terms">
+                  {t("auth.termsNote")}{" "}
+                  <Link to="/terms">{t("auth.termsLink")}</Link>
+                  {" · "}
+                  <Link to="/privacy">{t("auth.privacyLink")}</Link>
+                </p>
+              )}
             </form>
             {!isRegister && (
               <AuthHelp registerTo={`/register${nextQuery}`}

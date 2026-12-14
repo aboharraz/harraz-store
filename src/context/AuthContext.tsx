@@ -1,18 +1,27 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { apiEnabled, httpStatus } from "../services/api/client.ts";
+import { AUTH_EXPIRED_EVENT, apiEnabled, httpStatus } from "../services/api/client.ts";
 import {
   applyWholesale as apiApplyWholesale,
+  changePassword as apiChangePassword,
+  confirmPasswordReset as apiConfirmPasswordReset,
   getMe, isStaffRole, isVerificationRequired, isWholesaleUser,
   login as apiLogin, loginWholesale as apiLoginWholesale,
-  logout as apiLogout, reapplyWholesale as apiReapplyWholesale,
+  logout as apiLogout,
+  logoutEverywhere as apiLogoutEverywhere,
+  reapplyWholesale as apiReapplyWholesale,
   register as apiRegister, registerWholesale as apiRegisterWholesale,
+  requestPasswordReset as apiRequestPasswordReset,
+  requestWhatsAppReset as apiRequestWhatsAppReset,
   resendEmailCode as apiResendEmailCode,
+  verifyWhatsAppResetCode as apiVerifyWhatsAppResetCode,
+  confirmWhatsAppReset as apiConfirmWhatsAppReset,
   verifyEmailCode as apiVerifyEmailCode, wholesaleStatusOf,
 } from "../services/api/authApi.ts";
 import type {
-  ApiUser, RegisterInput, RegisterResult, WholesaleApplyInput,
-  WholesaleRegisterInput, WholesaleStatus,
+  ApiUser, RegisterInput, RegisterResult, ResendCodeResult,
+  WhatsAppResetRequestResult, WhatsAppResetVerifyResult,
+  WholesaleApplyInput, WholesaleRegisterInput, WholesaleStatus,
 } from "../services/api/authApi.ts";
 import { authFailureStatus } from "../routes/authRedirect.ts";
 import type { AuthStatus } from "../routes/authRedirect.ts";
@@ -66,13 +75,27 @@ export interface AuthContextValue {
   registerWholesale: (input: WholesaleRegisterInput) => Promise<RegisterResult>;
   /** Confirm the email code; adopts the session the backend starts. */
   verifyEmailCode: (email: string, code: string) => Promise<ApiUser>;
-  /** Generic-200 resend; resolves without promising delivery. */
-  resendEmailCode: (email: string) => Promise<void>;
+  /** Generic-200 resend; returns the server-side cooldown when sent. */
+  resendEmailCode: (email: string) => Promise<ResendCodeResult>;
   /** Signed-in account applies for wholesale (pending review). */
   applyWholesale: (input: WholesaleApplyInput) => Promise<void>;
   /** Re-apply after rejection (pending review again). */
   reapplyWholesale: (input: WholesaleApplyInput) => Promise<void>;
   logout: () => Promise<void>;
+  /** Sign out every other session; the current one keeps working. */
+  logoutEverywhere: () => Promise<number>;
+  /** Change this account's password (other sessions are revoked). */
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
+  /** Ask for a password-reset email (generic answer, no enumeration). */
+  requestPasswordReset: (email: string) => Promise<void>;
+  /** Finish a reset with the uid/token from the email link. */
+  confirmPasswordReset: (uid: string, token: string, newPassword: string) => Promise<void>;
+  /** Ask for a WhatsApp reset code (generic answer, no enumeration). */
+  requestWhatsAppReset: (phone: string) => Promise<WhatsAppResetRequestResult>;
+  /** Exchange the WhatsApp code for a single-use reset token. */
+  verifyWhatsAppResetCode: (phone: string, code: string) => Promise<WhatsAppResetVerifyResult>;
+  /** Set the new password with the token from the code step. */
+  confirmWhatsAppReset: (resetToken: string, newPassword: string) => Promise<void>;
   /** Re-fetch GET /auth/me/ and reconcile status (e.g. after a 403). */
   refreshUser: () => Promise<ApiUser | null>;
 }
@@ -124,6 +147,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => { if (apiEnabled) void refreshUser(); }, [refreshUser]);
+
+  // A 401 from any non-auth endpoint means the session expired (or was
+  // revoked on another device). Flip the UI to signed-out immediately so
+  // no screen keeps showing stale account data (2026-12-14).
+  useEffect(() => {
+    const onExpired = () => {
+      seq.current++;
+      setUser(null);
+      setStatus(apiEnabled ? "anonymous" : "offline");
+      try { window.dispatchEvent(new Event("harraz:auth-changed")); } catch { /* no window */ }
+    };
+    window.addEventListener(AUTH_EXPIRED_EVENT, onExpired);
+    return () => window.removeEventListener(AUTH_EXPIRED_EVENT, onExpired);
+  }, []);
 
   // Catalog visibility depends on the session (wholesale prices), so
   // every auth change forces a catalog reload (AppProviders listens):
@@ -177,9 +214,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return me;
     }, [adoptSession]);
 
-  const resendEmailCode = useCallback(async (email: string): Promise<void> => {
-    await apiResendEmailCode(email);
-  }, []);
+  const resendEmailCode = useCallback(
+    async (email: string): Promise<ResendCodeResult> => apiResendEmailCode(email), []);
 
   // Apply/reapply: adopt the returned Profile when the backend sends
   // one; otherwise re-read /auth/me/ so wholesaleStatus turns pending.
@@ -197,6 +233,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const reapplyWholesale = useCallback(async (input: WholesaleApplyInput): Promise<void> => {
     await settleWholesaleApplication(await apiReapplyWholesale(input));
   }, [settleWholesaleApplication]);
+
+  const logoutEverywhere = useCallback(async (): Promise<number> => {
+    const result = await apiLogoutEverywhere();
+    return typeof result?.revoked === "number" ? result.revoked : 0;
+  }, []);
+
+  const changePassword = useCallback(async (currentPassword: string, newPassword: string): Promise<void> => {
+    await apiChangePassword(currentPassword, newPassword);
+  }, []);
+
+  const requestWhatsAppReset = useCallback(
+    async (phone: string): Promise<WhatsAppResetRequestResult> =>
+      apiRequestWhatsAppReset(phone), []);
+  const verifyWhatsAppResetCode = useCallback(
+    async (phone: string, code: string): Promise<WhatsAppResetVerifyResult> =>
+      apiVerifyWhatsAppResetCode(phone, code), []);
+  const confirmWhatsAppReset = useCallback(
+    async (resetToken: string, newPassword: string): Promise<void> => {
+      await apiConfirmWhatsAppReset(resetToken, newPassword);
+    }, []);
+
+  const requestPasswordReset = useCallback(async (email: string): Promise<void> => {
+    await apiRequestPasswordReset(email);
+  }, []);
+
+  const confirmPasswordReset = useCallback(
+    async (uid: string, token: string, newPassword: string): Promise<void> => {
+      await apiConfirmPasswordReset(uid, token, newPassword);
+    }, []);
 
   const logout = useCallback(async (): Promise<void> => {
     seq.current++;
@@ -221,10 +286,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     applyWholesale,
     reapplyWholesale,
     logout,
+    logoutEverywhere,
+    changePassword,
+    requestPasswordReset,
+    confirmPasswordReset,
+    requestWhatsAppReset,
+    verifyWhatsAppResetCode,
+    confirmWhatsAppReset,
     refreshUser,
   }), [status, user, login, register, loginWholesale, registerWholesale,
     verifyEmailCode, resendEmailCode, applyWholesale, reapplyWholesale,
-    logout, refreshUser]);
+    logout, logoutEverywhere, changePassword, requestPasswordReset,
+    confirmPasswordReset, requestWhatsAppReset, verifyWhatsAppResetCode,
+    confirmWhatsAppReset, refreshUser]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

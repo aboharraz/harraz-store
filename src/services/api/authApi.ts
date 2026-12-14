@@ -6,6 +6,10 @@
 //   POST /auth/wholesale/login/     POST /auth/wholesale/apply/
 //   POST /auth/wholesale/reapply/   POST /auth/verify-email-code/
 //   POST /auth/resend-email-code/
+//   POST /auth/password-reset/  POST /auth/password-reset/confirm/
+//   POST /auth/password-reset/whatsapp/          (phone -> code)
+//   POST /auth/password-reset/whatsapp/verify/   (code -> reset token)
+//   POST /auth/password-reset/whatsapp/confirm/  (token + new password)
 //   GET  /admin/wholesale-requests/
 //   POST /admin/wholesale-requests/{id}/approve/ | /reject/
 //
@@ -162,11 +166,85 @@ export const verifyEmailCode = (email: string, code: string): Promise<ApiUser> =
     method: "POST", body: JSON.stringify({ email, code }),
   });
 
+/** Answer to a resend request: always generic, plus the server-side
+ *  cooldown so the UI can show a real countdown. */
+export interface ResendCodeResult {
+  detail?: string;
+  retry_after?: number;
+}
+
 /** Ask for a fresh code. The backend answers a generic 200 either way
  *  (no account enumeration), so the UI never promises more than that. */
-export const resendEmailCode = (email: string): Promise<unknown> =>
-  apiFetch<unknown>("/auth/resend-email-code/", {
+export const resendEmailCode = (email: string): Promise<ResendCodeResult> =>
+  apiFetch<ResendCodeResult>("/auth/resend-email-code/", {
     method: "POST", body: JSON.stringify({ email }),
+  });
+
+/** Sign out every OTHER session of this account (the current one stays). */
+export interface LogoutEverywhereResult { detail?: string; revoked?: number }
+
+export const logoutEverywhere = (): Promise<LogoutEverywhereResult> =>
+  apiFetch<LogoutEverywhereResult>("/auth/logout-everywhere/", { method: "POST" });
+
+/** Change the signed-in account's password; other sessions are revoked. */
+export const changePassword = (currentPassword: string, newPassword: string): Promise<null> =>
+  apiFetch<null>("/auth/change-password/", {
+    method: "POST",
+    body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+  });
+
+/** Ask for a password-reset email. Always 204 (no account enumeration). */
+export const requestPasswordReset = (email: string): Promise<null> =>
+  apiFetch<null>("/auth/password-reset/", {
+    method: "POST", body: JSON.stringify({ email }),
+  });
+
+/** Finish a password reset with the uid/token from the email link. */
+export const confirmPasswordReset = (
+  uid: string, token: string, newPassword: string,
+): Promise<null> =>
+  apiFetch<null>("/auth/password-reset/confirm/", {
+    method: "POST",
+    body: JSON.stringify({ uid, token, new_password: newPassword }),
+  });
+
+// ── Password reset over WhatsApp (primary path, 2026-12-14) ────────────────
+// The backend answers every phone the same way (no account enumeration)
+// and returns the server-side cooldown so the screen can count down.
+export interface WhatsAppResetRequestResult {
+  detail?: string;
+  retry_after?: number;
+}
+
+/** Step 1: ask for a 6-digit code on WhatsApp for this phone number. */
+export const requestWhatsAppReset = (
+  phone: string,
+): Promise<WhatsAppResetRequestResult> =>
+  apiFetch<WhatsAppResetRequestResult>("/auth/password-reset/whatsapp/", {
+    method: "POST", body: JSON.stringify({ phone }),
+  });
+
+export interface WhatsAppResetVerifyResult {
+  /** Single-use token for the password step; never the code itself. */
+  reset_token: string;
+  expires_in?: number;
+}
+
+/** Step 2: exchange the code for a single-use reset token. */
+export const verifyWhatsAppResetCode = (
+  phone: string, code: string,
+): Promise<WhatsAppResetVerifyResult> =>
+  apiFetch<WhatsAppResetVerifyResult>("/auth/password-reset/whatsapp/verify/", {
+    method: "POST", body: JSON.stringify({ phone, code }),
+  });
+
+/** Step 3: set the new password with the token from step 2. */
+export const confirmWhatsAppReset = (
+  resetToken: string, newPassword: string,
+): Promise<null> =>
+  apiFetch<null>("/auth/password-reset/whatsapp/confirm/", {
+    method: "POST",
+    body: JSON.stringify({ reset_token: resetToken, new_password: newPassword }),
   });
 
 export interface WholesaleApplyInput {

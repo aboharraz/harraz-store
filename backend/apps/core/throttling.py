@@ -18,6 +18,7 @@ while one source still gets only the scoped rate per account.
 """
 import hashlib
 
+from rest_framework.exceptions import APIException
 from rest_framework.throttling import ScopedRateThrottle
 
 
@@ -31,8 +32,28 @@ def trusted_client_ip(request) -> str:
     return request.META.get("REMOTE_ADDR", "unknown")
 
 
+class AuthRateLimited(APIException):
+    """429 with a real wait time the client can count down.
+
+    DRF's ``Throttled`` would carry the wait too, but its code is
+    ``throttled`` and this project's error envelope is what the
+    storefront reads, so the code and retry_after are made explicit.
+    """
+
+    status_code = 429
+    default_detail = "Too many attempts in a short time. Try again later."
+    default_code = "rate_limited"
+
+    def __init__(self, wait):
+        self.wait = wait
+        super().__init__()
+
+
 class AuthScopedRateThrottle(ScopedRateThrottle):
     """Scoped throttle keyed by trusted-hop IP + submitted email."""
+
+    def throttle_failure(self):
+        raise AuthRateLimited(self.wait())
 
     def get_ident(self, request):
         return trusted_client_ip(request)

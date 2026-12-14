@@ -4,29 +4,24 @@ import { MailCheck, ShieldCheck } from "lucide-react";
 import { useLocale } from "../../context/LocaleContext.tsx";
 import { useAuth } from "../../context/AuthContext.tsx";
 import { Button } from "../../components/ui/Button.jsx";
-import { apiErrorCode, errorMessageKey, httpStatus } from "../../services/api/client.ts";
+import { httpStatus } from "../../services/api/client.ts";
 import type { ApiUser } from "../../services/api/authApi.ts";
+import {
+  attemptsRemaining, authFailureMessage, retryAfterSeconds,
+} from "../../utils/authFailure.ts";
+import { useCountdown } from "../../hooks/useCountdown.ts";
 import { sanitizeCode } from "../../utils/otpCode.ts";
 import "./AuthSteps.css";
 
-// Email verification code step (2026-12-12), shared by retail +
-// wholesale register and by login when the backend answers
-// email_not_verified. 6-digit numeric code, centered, dir=ltr (digits
-// read left-to-right even in the Arabic RTL layout). Resend is
-// rate-limited by a 60s cooldown on top of the backend's own limits.
+// Email verification code step (2026-12-12, hardened 2026-12-14),
+// shared by retail + wholesale register and by login when the backend
+// answers email_not_verified. 6-digit numeric code, centered, dir=ltr
+// (digits read left-to-right even in the Arabic RTL layout).
+//
+// 2026-12-14: the resend cooldown comes from the SERVER (retry_after), a
+// wrong code says how many tries are left, and a complete 6-digit code
+// submits itself so nobody has to hunt for the button.
 const RESEND_COOLDOWN_SECONDS = 60;
-
-/** Localized, honest error for a failed verify/resend — raw server
- *  text is never shown. Unknown 4xx codes read as "invalid code". */
-function codeErrorKey(err: unknown): string {
-  const code = apiErrorCode(err) ?? "";
-  const status = httpStatus(err);
-  if (status === 429 || code.includes("too_many") || code.includes("rate")
-    || code.includes("attempt")) return "auth.codeTooMany";
-  if (code.includes("expir")) return "auth.codeExpired";
-  if (status !== null && status >= 400 && status < 500) return "auth.codeInvalid";
-  return errorMessageKey(err);
-}
 
 interface EmailCodeStepProps {
   email: string;
@@ -45,15 +40,17 @@ export function EmailCodeStep({ email, initialCooldown = 0, onVerified, onBack }
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [resending, setResending] = useState(false);
-  const [cooldown, setCooldown] = useState(initialCooldown);
+  const [cooldown, setCooldown] = useCountdown(initialCooldown);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const formRef = useRef<HTMLFormElement | null>(null);
+  const autoSubmitted = useRef("");
 
   useEffect(() => { inputRef.current?.focus(); }, []);
   useEffect(() => {
-    if (cooldown <= 0) return;
-    const timer = window.setTimeout(() => setCooldown((c) => Math.max(0, c - 1)), 1000);
-    return () => window.clearTimeout(timer);
-  }, [cooldown]);
+    if (code.length !== 6 || busy || autoSubmitted.current === code) return;
+    autoSubmitted.current = code;
+    formRef.current?.requestSubmit?.();
+  }, [code, busy]);
 
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -64,8 +61,13 @@ export function EmailCodeStep({ email, initialCooldown = 0, onVerified, onBack }
     try {
       onVerified(await verifyEmailCode(email, code));
     } catch (err) {
-      setError(t(codeErrorKey(err)));
+      const left = attemptsRemaining(err);
+      const base = authFailureMessage(err, t);
+      setError(left !== null && left > 0
+        ? `${base} ${t("auth.attemptsRemaining").replace("{n}", String(left))}`
+        : base);
       setCode("");
+      autoSubmitted.current = "";
       inputRef.current?.focus();
     } finally {
       setBusy(false);
@@ -78,21 +80,24 @@ export function EmailCodeStep({ email, initialCooldown = 0, onVerified, onBack }
     setError(null);
     setNotice(null);
     try {
-      await resendEmailCode(email);
+      const answer = await resendEmailCode(email);
       // The backend answers a generic 200 (no enumeration): say a code
       // was requested, never guarantee it landed in the inbox.
       setNotice(t("auth.codeResent"));
-      setCooldown(RESEND_COOLDOWN_SECONDS);
+      const wait = typeof answer?.retry_after === "number" && answer.retry_after > 0
+        ? Math.round(answer.retry_after) : RESEND_COOLDOWN_SECONDS;
+      setCooldown(wait);
     } catch (err) {
-      setError(t(codeErrorKey(err)));
-      if (httpStatus(err) === 429) setCooldown(RESEND_COOLDOWN_SECONDS);
+      const wait = retryAfterSeconds(err);
+      setError(authFailureMessage(err, t));
+      setCooldown(wait ?? (httpStatus(err) === 429 ? RESEND_COOLDOWN_SECONDS : 0));
     } finally {
       setResending(false);
     }
   };
 
   return (
-    <form onSubmit={submit} noValidate className="otp-step">
+    <form onSubmit={submit} noValidate className="otp-step" ref={formRef}>
       <p aria-hidden="true"><MailCheck size={24} /></p>
       <h2>{t("auth.verifyTitle")}</h2>
       <p className="text-muted">
@@ -117,7 +122,7 @@ export function EmailCodeStep({ email, initialCooldown = 0, onVerified, onBack }
           aria-describedby={error ? "otp-error" : undefined}
         />
       </div>
-      {error && <p role="alert" id="otp-error" className="otp-error">{error}</p>}
+      {error && <p role="alert" aria-live="assertive" id="otp-error" className="otp-error">{error}</p>}
       {notice && <p role="status" className="otp-notice">{notice}</p>}
       <Button type="submit" size="lg" loading={busy} disabled={code.length !== 6}>
         <ShieldCheck size={16} aria-hidden="true" /> {t("auth.verifyButton")}
@@ -133,7 +138,7 @@ export function EmailCodeStep({ email, initialCooldown = 0, onVerified, onBack }
       </p>
       {onBack && (
         <p className="otp-resend">
-          <button type="button" onClick={onBack}>{t("auth.backToLogin")}</button>
+          <button type="button" onClick={onBack}>{t("auth.useAnotherEmail")}</button>
         </p>
       )}
     </form>

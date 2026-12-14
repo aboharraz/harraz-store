@@ -11,12 +11,15 @@ password hash, valid 10 minutes, max 5 wrong attempts, single use;
 issuing a new code consumes all previous unconsumed codes. The
 plain code is never logged or audit-recorded.
 """
+import hashlib
 import logging
 import secrets
+import time
 from datetime import timedelta
 
 from django.conf import settings
 from django.contrib.auth.hashers import check_password, make_password
+from django.core.cache import cache
 from django.core.mail import send_mail
 from django.db import transaction
 from django.utils import timezone
@@ -27,6 +30,52 @@ logger = logging.getLogger(__name__)
 
 CODE_TTL = timedelta(minutes=10)
 MAX_ATTEMPTS = 5
+DEFAULT_RESEND_COOLDOWN_SECONDS = 60
+
+
+def resend_cooldown_seconds() -> int:
+    """Server-enforced resend cooldown (the UI mirrors it)."""
+    return max(0, int(getattr(
+        settings, "EMAIL_OTP_RESEND_COOLDOWN_SECONDS",
+        DEFAULT_RESEND_COOLDOWN_SECONDS)))
+
+
+def _cooldown_key(email: str) -> str:
+    digest = hashlib.sha256((email or "").strip().lower().encode()).hexdigest()[:20]
+    return f"otp-resend:{digest}"
+
+
+def mark_code_issued(email: str) -> None:
+    """Start the resend cooldown for this address.
+
+    Called whenever a code is mailed, so the cooldown is measured from
+    the LAST email sent — including the one issued by registration.
+    """
+    seconds = resend_cooldown_seconds()
+    if seconds <= 0:
+        return
+    cache.set(_cooldown_key(email), time.time() + seconds, seconds)
+
+
+def resend_cooldown_remaining(email: str) -> int:
+    """Seconds left before another code may be mailed (0 = allowed)."""
+    deadline = cache.get(_cooldown_key(email))
+    if not deadline:
+        return 0
+    return max(0, int(round(float(deadline) - time.time())))
+
+
+def remaining_attempts(user) -> int:
+    """Wrong-code tries left on the newest unconsumed code (0 = none)."""
+    record = (
+        EmailVerificationCode.objects
+        .filter(user=user, consumed_at__isnull=True)
+        .order_by("-created_at")
+        .first()
+    )
+    if record is None:
+        return 0
+    return max(0, record.max_attempts - record.attempts)
 
 
 def otp_required() -> bool:
@@ -72,6 +121,7 @@ def issue_email_code(user) -> EmailVerificationCode:
     except Exception:
         logger.exception(
             "Failed to send email verification code to user %s", user.pk)
+    mark_code_issued(user.email)
     return record
 
 

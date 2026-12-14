@@ -177,6 +177,95 @@ DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="no-reply@harraz-store.lo
 # 6-digit code is verified via POST /auth/verify-email-code/.
 EMAIL_OTP_REQUIRED = env.bool("EMAIL_OTP_REQUIRED", default=False)
 
+# ---------------------------------------------------------------------------
+# Account-flow hardening (2026-12-14). Every value here is an env knob so a
+# behaviour change can be reverted without touching code.
+# ---------------------------------------------------------------------------
+# Absolute base URL of the storefront, used to build links inside
+# transactional email (password reset, verification). No trailing slash.
+FRONTEND_BASE_URL = env(
+    "FRONTEND_BASE_URL", default="https://harraz-store.vercel.app"
+).rstrip("/")
+# Password-reset / verification link lifetime (Django default: 3 days).
+PASSWORD_RESET_TIMEOUT = env.int(
+    "PASSWORD_RESET_TIMEOUT", default=60 * 60 * 24 * 3)
+# Server-enforced cooldown between verification-code emails (seconds).
+EMAIL_OTP_RESEND_COOLDOWN_SECONDS = env.int(
+    "EMAIL_OTP_RESEND_COOLDOWN_SECONDS", default=60)
+
+
+# Progressive login lockout: "failures:cooldown_seconds,...". After that
+# many failed password attempts for one (email, client IP) pair, sign-in
+# answers 429 account_locked until the cool-down passes. See
+# apps.accounts.lockout for the full rationale.
+def _lockout_tiers(raw: str):
+    tiers = []
+    for part in str(raw or "").split(","):
+        part = part.strip()
+        if not part:
+            continue
+        try:
+            failures, seconds = part.split(":")
+            tiers.append((int(failures), int(seconds)))
+        except ValueError:
+            continue
+    return tuple(sorted(tiers, reverse=True)) or ((12, 900), (8, 300), (5, 60))
+
+
+LOGIN_LOCKOUT_ENABLED = env.bool("LOGIN_LOCKOUT_ENABLED", default=True)
+LOGIN_LOCKOUT_TIERS = _lockout_tiers(
+    env("LOGIN_LOCKOUT_TIERS", default="5:60,8:300,12:900"))
+# Sessions: 12 hours, fixed from sign-in by default. Set true to extend
+# the session on every request (sliding idle timeout) — note that costs
+# one session-table write per authenticated request on Postgres.
+SESSION_SAVE_EVERY_REQUEST = env.bool(
+    "SESSION_SAVE_EVERY_REQUEST", default=False)
+
+# ---------------------------------------------------------------------------
+# Password reset over WhatsApp (2026-12-14). This is the PRIMARY recovery
+# path; the emailed reset link above stays as the fallback for an account
+# whose phone number is lost.
+#
+# Nothing is sent until ALL of these exist on the Meta side: a WhatsApp
+# Business Account, a Cloud API phone number (WHATSAPP_PHONE_NUMBER_ID),
+# a permanent system-user token (WHATSAPP_ACCESS_TOKEN), and an APPROVED
+# AUTHENTICATION template (WHATSAPP_RESET_TEMPLATE_NAME +
+# WHATSAPP_RESET_TEMPLATE_LANG). Until then the endpoint answers a clear
+# 503 whatsapp_unavailable instead of pretending to send, and the
+# storefront offers the email link. See apps/accounts/whatsapp.py.
+# ---------------------------------------------------------------------------
+WHATSAPP_API_ENABLED = env.bool("WHATSAPP_API_ENABLED", default=False)
+WHATSAPP_ACCESS_TOKEN = env("WHATSAPP_ACCESS_TOKEN", default="")
+WHATSAPP_PHONE_NUMBER_ID = env("WHATSAPP_PHONE_NUMBER_ID", default="")
+WHATSAPP_API_VERSION = env("WHATSAPP_API_VERSION", default="v21.0")
+WHATSAPP_RESET_TEMPLATE_NAME = env(
+    "WHATSAPP_RESET_TEMPLATE_NAME", default="password_reset_code")
+# Must match the approved template's language code exactly ("ar" for
+# Arabic, "en_US" for English (US)). A mismatch is answered by Meta as
+# 132001 (template does not exist) and the endpoint fails closed.
+WHATSAPP_RESET_TEMPLATE_LANG = env(
+    "WHATSAPP_RESET_TEMPLATE_LANG", default="ar")
+# Server-enforced cooldown between codes for one phone number, and a
+# per-phone daily cap on top of the per-IP throttle.
+WHATSAPP_RESET_RESEND_COOLDOWN_SECONDS = env.int(
+    "WHATSAPP_RESET_RESEND_COOLDOWN_SECONDS", default=60)
+WHATSAPP_RESET_DAILY_SEND_CAP = env.int(
+    "WHATSAPP_RESET_DAILY_SEND_CAP", default=5)
+# Code and reset-token lifetimes, and the wrong-code attempt cap.
+WHATSAPP_RESET_CODE_TTL_MINUTES = env.int(
+    "WHATSAPP_RESET_CODE_TTL_MINUTES", default=10)
+WHATSAPP_RESET_TOKEN_TTL_MINUTES = env.int(
+    "WHATSAPP_RESET_TOKEN_TTL_MINUTES", default=15)
+WHATSAPP_RESET_MAX_ATTEMPTS = env.int("WHATSAPP_RESET_MAX_ATTEMPTS", default=5)
+# How long a sender-side Meta failure (missing template, bad token) keeps
+# the endpoint answering 503 for everyone instead of retrying per request.
+WHATSAPP_RESET_CHANNEL_DOWN_SECONDS = env.int(
+    "WHATSAPP_RESET_CHANNEL_DOWN_SECONDS", default=300)
+# Minimum wall-clock time for the request endpoint, so a known number
+# (which waits for Meta) and an unknown one answer at the same speed.
+WHATSAPP_RESET_RESPONSE_FLOOR_MS = env.int(
+    "WHATSAPP_RESET_RESPONSE_FLOOR_MS", default=300)
+
 # Payments: the mock provider's webhook signing secret (test only).
 # Real provider secrets are read the same way, per provider, and are
 # never committed. Empty means the mock webhook endpoint rejects all
@@ -264,6 +353,11 @@ REST_FRAMEWORK = {
         "wholesale_register": "5/hour",
         "wholesale_login": "5/min",
         "password_reset": "5/hour",
+        # WhatsApp reset: one scope for asking for a code, a tighter one
+        # for checking codes. Keyed by (trusted-hop IP, phone number) by
+        # AuthScopedRateThrottle.
+        "password_reset_whatsapp": "5/hour",
+        "password_reset_whatsapp_verify": "10/hour",
         "email_verify": "5/hour",
         "email_otp_verify": "10/hour",
         "email_otp_resend": "5/hour",

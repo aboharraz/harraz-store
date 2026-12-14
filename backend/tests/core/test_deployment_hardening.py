@@ -22,11 +22,24 @@ def test_ensure_owner_creates_owner_from_env(monkeypatch):
 
 
 @pytest.mark.django_db
+def test_ensure_owner_does_not_reset_password_by_default(monkeypatch):
+    monkeypatch.setenv("DJANGO_SUPERUSER_EMAIL", OWNER_EMAIL)
+    monkeypatch.setenv("DJANGO_SUPERUSER_PASSWORD", OWNER_PASSWORD)
+    monkeypatch.delenv("DJANGO_SUPERUSER_RESET_PASSWORD", raising=False)
+    call_command("ensure_owner")
+    monkeypatch.setenv("DJANGO_SUPERUSER_PASSWORD", "An0ther!Strong#Passphrase7")
+    call_command("ensure_owner")
+    user = User.objects.get(email=OWNER_EMAIL)
+    assert user.check_password(OWNER_PASSWORD)
+
+
+@pytest.mark.django_db
 def test_ensure_owner_is_idempotent_and_rotates_password(monkeypatch):
     monkeypatch.setenv("DJANGO_SUPERUSER_EMAIL", OWNER_EMAIL)
     monkeypatch.setenv("DJANGO_SUPERUSER_PASSWORD", OWNER_PASSWORD)
     call_command("ensure_owner")
     monkeypatch.setenv("DJANGO_SUPERUSER_PASSWORD", "An0ther!Strong#Passphrase7")
+    monkeypatch.setenv("DJANGO_SUPERUSER_RESET_PASSWORD", "1")
     call_command("ensure_owner")
     assert User.objects.filter(email=OWNER_EMAIL).count() == 1
     user = User.objects.get(email=OWNER_EMAIL)

@@ -11,7 +11,7 @@ services:
     branch: main
     rootDir: backend
     buildCommand: pip install -r requirements.txt && python manage.py collectstatic --noinput
-    startCommand: python manage.py migrate --noinput && python manage.py ensure_owner && gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 1 --threads 2 --timeout 120
+    startCommand: python manage.py migrate --noinput && python manage.py ensure_owner && (python manage.py expire_reservations || true) && gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 1 --threads 2 --timeout 120
     healthCheckPath: /api/v1/health/
     autoDeploy: true
     envVars:
@@ -33,3 +33,23 @@ services:
         sync: false
       - key: DJANGO_SUPERUSER_PASSWORD
         sync: false
+
+  # Release expired stock reservations (security finding 4). Render
+  # cron jobs are NOT free-tier: uncomment when you accept the cost, or
+  # run `python manage.py expire_reservations` from any external
+  # scheduler every ~30 minutes. Idempotent and safe to repeat.
+  # - type: cron
+  #   name: harraz-expire-reservations
+  #   runtime: python
+  #   region: frankfurt
+  #   rootDir: backend
+  #   schedule: "*/30 * * * *"
+  #   buildCommand: pip install -r requirements.txt
+  #   startCommand: python manage.py expire_reservations
+  #   envVars:
+  #     - key: DJANGO_SETTINGS_MODULE
+  #       value: config.settings.production
+  #     - key: DATABASE_URL
+  #       sync: false
+  #     - key: DJANGO_SECRET_KEY
+  #       sync: false

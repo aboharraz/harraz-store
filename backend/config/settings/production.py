@@ -33,12 +33,12 @@ SECURE_SSL_REDIRECT = True
 SECURE_REDIRECT_EXEMPT = [r"^api/v1/health/$"]
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
-# The storefront lives on a different origin (Vercel) than the API
-# (Render); SameSite=None + Secure lets the session cookie travel on
-# credentialed cross-origin requests. CSRF token checks still apply,
-# and the session cookie stays HttpOnly (base settings).
-SESSION_COOKIE_SAMESITE = "None"
-CSRF_COOKIE_SAMESITE = "None"
+# The browser reaches the API same-origin through the Vercel /api
+# rewrite (VITE_API_BASE_URL=/api/v1), so Lax is enough and removes
+# cross-site cookie sending. If you ever call the Render URL directly
+# from the browser (cross-site), set DJANGO_COOKIE_SAMESITE=None.
+SESSION_COOKIE_SAMESITE = env("DJANGO_COOKIE_SAMESITE", default="Lax")  # noqa: F405
+CSRF_COOKIE_SAMESITE = env("DJANGO_COOKIE_SAMESITE", default="Lax")  # noqa: F405
 SECURE_HSTS_SECONDS = 60 * 60 * 24 * 30  # 30 days; raise after confirming HTTPS.
 SECURE_HSTS_INCLUDE_SUBDOMAINS = True
 SECURE_HSTS_PRELOAD = False  # preload needs >=1y; enable with the raise

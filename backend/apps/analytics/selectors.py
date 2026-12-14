@@ -26,13 +26,21 @@ def _period(request):
     qs = Order.objects.exclude(status=OrderStatus.CANCELLED)
     date_from = request.query_params.get("from")
     date_to = request.query_params.get("to")
+    from rest_framework.exceptions import ValidationError
+
+    def _parse(raw, name):
+        try:
+            return datetime.fromisoformat(raw).date()
+        except (TypeError, ValueError):
+            raise ValidationError({name: "Use an ISO date (YYYY-MM-DD)."})
+
     if date_from:
         start = timezone.make_aware(datetime.combine(
-            datetime.fromisoformat(date_from).date(), time.min))
+            _parse(date_from, "from"), time.min))
         qs = qs.filter(created_at__gte=start)
     if date_to:
         end = timezone.make_aware(datetime.combine(
-            datetime.fromisoformat(date_to).date(), time.max))
+            _parse(date_to, "to"), time.max))
         qs = qs.filter(created_at__lte=end)
     return qs
 

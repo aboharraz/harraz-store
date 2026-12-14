@@ -54,7 +54,7 @@ def test_schema_and_docs_are_staff_only(api_client, customer, staff):
     staff.is_staff = True
     staff.save(update_fields=["is_staff"])
     api_client.force_authenticate(staff)
-    assert api_client.get("/api/schema/").status_code == 200
+    assert api_client.get("/api/schema/").status_code == 403  # owner-only now
 
 
 def test_no_credentialed_cors_preview_regex():

@@ -8,8 +8,9 @@ code, the repository, or chat:
     DJANGO_SUPERUSER_USERNAME  optional alias for the email value
 
 Idempotent: safe to run on every deploy. If the account exists its
-role/flags are enforced and its password is reset to the env value,
-so rotating the env password + redeploying rotates the credential.
+role/flags are enforced; its password is left alone unless
+DJANGO_SUPERUSER_RESET_PASSWORD=1 is set for that deploy (then it is
+reset to the env value). Remove that flag again after the deploy.
 If no variables are set the command skips (exit 0) so a first deploy
 can boot before the owner fills them in; a partial set is an error.
 The password is validated with AUTH_PASSWORD_VALIDATORS and is never
@@ -74,16 +75,15 @@ class Command(BaseCommand):
             user.is_staff = True
             user.is_superuser = True
             user.is_active = True
-            user.set_password(password)
-            user.save(
-                update_fields=[
-                    "role",
-                    "is_staff",
-                    "is_superuser",
-                    "is_active",
-                    "password",
-                ]
-            )
+            fields = ["role", "is_staff", "is_superuser", "is_active"]
+            # The password is NOT reset on every deploy (that undid
+            # in-app password changes and kept a static env secret
+            # valid forever). Opt in with DJANGO_SUPERUSER_RESET_PASSWORD=1.
+            if os.environ.get("DJANGO_SUPERUSER_RESET_PASSWORD", "").lower() in (
+                    "1", "true", "yes"):
+                user.set_password(password)
+                fields.append("password")
+            user.save(update_fields=fields)
             action = "updated"
         self.stdout.write(
             self.style.SUCCESS(f"ensure_owner: OWNER account {action} for {email}.")

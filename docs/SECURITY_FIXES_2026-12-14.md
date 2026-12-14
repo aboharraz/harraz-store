@@ -34,3 +34,19 @@
 Migration 0003 adds CHECK constraints. If old data has a refund with
 amount <= 0 it will fail. Check first:
 `Refund.objects.filter(amount__lte=0).count()`.
+
+## Follow-up from the merge review (2026-12-14)
+
+- Guest caps (finding 4) now answer with a machine-readable 400:
+  `{"error": {"code": "guest_limit", "message": ..., "details": {"limit":
+  "units_per_line" | "units_per_order" | "open_orders"}}}`. The storefront
+  maps that code to Arabic/English copy that says what to do (sign in,
+  contact the store, finish open orders). Before this, the global error
+  handler flattened the refusal to "Request could not be processed." and
+  the checkout page showed "check the fields", so a guest over the cap
+  could only retry an order that could never succeed.
+- The admin console hides the controls whose writes are now OWNER /
+  ADMINISTRATOR only (collected amount, shipping fee, delivery areas), so
+  a STAFF account sees the numbers read-only instead of a Save that 403s.
+- `.github/workflows/ci.yml` is now in the branch (it could not be pushed
+  through the GitHub App, which has no workflows permission).

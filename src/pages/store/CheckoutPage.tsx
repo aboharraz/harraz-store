@@ -12,7 +12,7 @@ import type { StoreOrder } from "../../domain/orders/orders.ts";
 import { resolveAttempt, parseAttemptRecord } from "../../domain/checkout/attempt.ts";
 import { normalizeEgyptianPhone } from "../../utils/phone.ts";
 import { WHATSAPP_NUMBER, depositPreview, fawryConfig } from "../../config/checkout.config.ts";
-import { apiEnabled, errorMessageKey, fieldErrors } from "../../services/api/client.ts";
+import { apiEnabled, errorMessageKey, fieldErrors, guestLimitMessageKey } from "../../services/api/client.ts";
 import { getGovernorates, getShippingRates, getDeliveryAreas, createAddress, syncServerCart, checkoutApi, guestCheckoutApi, storeOrderFromApi } from "../../services/api/ordersApi.ts";
 import { filterDeliveryAreas } from "../../domain/shipping/areas.ts";
 import type { DeliveryAreaOption } from "../../domain/shipping/areas.ts";
@@ -310,7 +310,12 @@ export function CheckoutPage() {
       const mapped: Record<string, string> = {};
       for (const k of Object.keys(fe)) if (fieldMap[k]) mapped[fieldMap[k]] = t("auth.fieldInvalid");
       if (Object.keys(mapped).length) setErrors(mapped);
-      setOrderError(`${t(errorMessageKey(err))} ${t("shop.orderNotSavedRetry")}`);
+      // Guest caps (finding 4) answer with error.code = "guest_limit":
+      // say what to do instead of the generic "check the fields" copy,
+      // which would send the customer in circles on a retry.
+      const limitKey = guestLimitMessageKey(err);
+      setOrderError(limitKey ? t(limitKey)
+        : `${t(errorMessageKey(err))} ${t("shop.orderNotSavedRetry")}`);
     } finally {
       submitGuard.current = false;
       setSubmitting(false);

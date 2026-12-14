@@ -299,6 +299,18 @@ def _token_hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+class GuestOrderLimit(ValidationError):
+    """A guest order hit one of the anti-hoarding limits (finding 4).
+
+    Carries ``limit`` so the storefront can answer with an actionable
+    message instead of the generic "request could not be processed".
+    """
+
+    def __init__(self, message: str, limit: str):
+        super().__init__(message)
+        self.limit = limit
+
+
 def guest_checkout(*, idempotency_key: str, recipient_name: str, phone: str,
                    governorate_id: int, address: str, notes: str = "",
                    items: list[dict],
@@ -338,22 +350,25 @@ def _guest_checkout_atomic(*, idempotency_key, recipient_name, phone,
     max_line = settings.GUEST_MAX_UNITS_PER_LINE
     max_order = settings.GUEST_MAX_UNITS_PER_ORDER
     if any(i["quantity"] > max_line for i in items):
-        raise ValidationError(
+        raise GuestOrderLimit(
             f"Guest orders allow at most {max_line} units per item. "
-            "Sign in or contact the store for larger orders.")
+            "Sign in or contact the store for larger orders.",
+            limit="units_per_line")
     if sum(i["quantity"] for i in items) > max_order:
-        raise ValidationError(
+        raise GuestOrderLimit(
             f"Guest orders allow at most {max_order} units in total. "
-            "Sign in or contact the store for larger orders.")
+            "Sign in or contact the store for larger orders.",
+            limit="units_per_order")
     open_orders = Order.objects.filter(
         user__isnull=True, phone=phone, status=OrderStatus.PLACED,
         stock_state=StockState.RESERVED,
         deposit_status__in=(DepositStatus.PENDING, DepositStatus.REJECTED),
     ).count()
     if open_orders >= settings.GUEST_MAX_OPEN_ORDERS_PER_PHONE:
-        raise ValidationError(
+        raise GuestOrderLimit(
             "You already have open orders waiting for the deposit. "
-            "Complete or cancel them before placing a new one.")
+            "Complete or cancel them before placing a new one.",
+            limit="open_orders")
     governorate = Governorate.objects.filter(
         pk=governorate_id, is_active=True).first()
     if governorate is None:

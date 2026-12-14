@@ -23,8 +23,8 @@ from .serializers import (
     TransitionSerializer, UpdateCartItemSerializer,
 )
 from .services import (
-    add_to_cart, checkout, get_guest_order, get_or_create_cart, guest_checkout,
-    transition_order,
+    GuestOrderLimit, add_to_cart, checkout, get_guest_order, get_or_create_cart,
+    guest_checkout, transition_order,
 )
 
 
@@ -225,6 +225,15 @@ class GuestCheckoutView(APIView):
                         metadata={"number": order.number,
                                   "shipping_fee_known":
                                       order.shipping_fee_known})
+        except GuestOrderLimit as exc:
+            # Actionable 400 for the guest caps (finding 4): the storefront
+            # maps error.code to localized copy, so a guest learns WHY the
+            # order was refused and what to do instead.
+            return Response(
+                {"error": {"code": "guest_limit",
+                           "message": str(exc),
+                           "details": {"limit": exc.limit}}},
+                status=status.HTTP_400_BAD_REQUEST)
         except (DjangoValidationError, DjangoPermissionDenied) as exc:
             _drf_errors(exc)
         body = OrderSerializer(order).data

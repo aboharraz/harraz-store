@@ -209,7 +209,8 @@ def test_registered_other_governorate_unknown(api_client, customer,
     assert Decimal(resp.data["deposit_amount"]) == Decimal("100.00")
 
 
-def test_admin_area_editor_crud(api_client, staff, customer, governorate):
+def test_admin_area_editor_crud(api_client, owner, customer, governorate):
+    staff = owner  # writes are owner/admin only (finding 8)
     # Staff-only.
     assert api_client.get("/api/v1/admin/delivery-areas/").status_code \
         in (401, 403)

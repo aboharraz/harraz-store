@@ -59,14 +59,14 @@ def test_guest_checkout_untracked_no_shipping_rate(api_client, product,
 
     cairo, _ = Governorate.objects.get_or_create(
         name="Cairo", defaults={"name_ar": "القاهرة"})
-    resp = _guest(api_client, product, cairo, qty=30)  # >= MOQ
+    resp = _guest(api_client, product, cairo, qty=10)  # guest per-line cap (finding 4)
     assert resp.status_code == 201, resp.data
     # Retail always for guests (200, never wholesale 150), fee unknown.
-    assert Decimal(resp.data["subtotal"]) == Decimal("6000.00")
+    assert Decimal(resp.data["subtotal"]) == Decimal("2000.00")
     assert resp.data["is_wholesale"] is False
     assert resp.data["shipping_fee_known"] is False
     assert Decimal(resp.data["shipping_fee"]) == Decimal("0")
-    assert Decimal(resp.data["deposit_amount"]) == Decimal("3000.00")
+    assert Decimal(resp.data["deposit_amount"]) == Decimal("1000.00")
     assert resp.data["stock_state"] == "NONE"  # untracked, no reservation
     order = Order.objects.get(number=resp.data["number"])
     assert order.user_id is None and order.phone == "01012345678"

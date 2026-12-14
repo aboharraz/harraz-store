@@ -257,7 +257,12 @@ export function buildWhatsAppMessage(order: StoreOrder, locale: string): string 
   const money = (v: number) => formatEGP(v, code);
   const oneLine = (v: string): string => v.replace(/[\r\n]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 200);
   const render = (compact: boolean, notes: string): string => {
-    const out: string[] = [t.title, "", `${t.ref}: ${order.ref}`, "", `${t.customer}: ${oneLine(order.customer.name)}`, `${t.phone}: ${oneLine(order.customer.phone)}`, "", t.items];
+    // Privacy: the order is already saved server-side and WhatsApp shows
+    // the sender's number, so the link carries only what the store needs
+    // to match it: ref, first name, items, totals. No phone, no street
+    // address, no notes (they stay in the saved order).
+    const firstName = oneLine(order.customer.name).split(" ")[0] ?? "";
+    const out: string[] = [t.title, "", `${t.ref}: ${order.ref}`, "", `${t.customer}: ${firstName}`, "", t.items];
     for (const l of order.lines) {
       const variantSuffix = l.variantName ? ` — ${oneLine(l.variantName)}` : "";
       if (compact) {
@@ -279,8 +284,7 @@ export function buildWhatsAppMessage(order: StoreOrder, locale: string): string 
       const depositSuffix = order.shippingMinor == null ? t.depositKnownTotal : "";
       out.push(`${t.deposit}${depositSuffix}: ${money(order.depositMinor)}`, `${t.remaining}: ${money(order.remainingMinor)}`, depositConfig.channelInstructions[code], t.statusNote);
     }
-    out.push("", `${t.address}:`, `${oneLine(order.customer.governorate)}${areaName ? ` — ${t.area}: ${areaName}` : ""} — ${oneLine(order.customer.address)}`);
-    if (notes) out.push("", `${t.notes}:`, notes);
+    out.push("", `${t.address}:`, `${oneLine(order.customer.governorate)}${areaName ? ` — ${t.area}: ${areaName}` : ""}`);
     out.push("", t.closing);
     return out.join("\n");
   };

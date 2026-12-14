@@ -120,8 +120,9 @@ test("WhatsApp message (en) has the full brief structure and correct amounts", (
   const p = getProduct("gan-charger-25w");
   assert.ok(msg.includes("HARRAZ STORE — NEW ORDER"));
   assert.ok(msg.includes(`Order Reference: ${o.ref}`));
-  assert.ok(msg.includes("Customer: Test Customer"));
-  assert.ok(msg.includes("Phone: 01012345678"));
+  assert.ok(msg.includes("Customer: Test"));
+  assert.ok(!msg.includes("Test Customer"), "only the first name goes in the link");
+  assert.ok(!msg.includes("01012345678"), "no customer phone in the link");
   assert.ok(msg.includes("SKU: GAN-CHARGER-25W"));
   assert.ok(msg.includes(`Unit Price: ${formatEGP(p.priceMinor, "en")}`));
   assert.ok(msg.includes(`Item Total: ${formatEGP(p.priceMinor * 2, "en")}`));
@@ -205,7 +206,8 @@ test("WhatsApp message carries cart + governorate/address and NO city (2026-12-1
     assert.ok(msg.includes(formatEGP(r.order.totalMinor, loc)), `${loc} total`);
     assert.ok(msg.includes(formatEGP(r.order.depositMinor, loc)), `${loc} deposit`);
     assert.ok(msg.includes("الدقهلية"), `${loc} governorate`);
-    assert.ok(msg.includes(cust.address), `${loc} detailed address`);
+    assert.ok(!msg.includes(cust.address), `${loc} street address stays out of the link (PII)`);
+    assert.ok(!msg.includes(cust.phone), `${loc} phone stays out of the link (PII)`);
     assert.ok(!/city|المدينة|المركز/i.test(msg), `${loc} must not mention a city`);
   }
   // Server order without a city: address is the street only.

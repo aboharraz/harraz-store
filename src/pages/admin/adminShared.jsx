@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useLocale } from "../../context/LocaleContext.tsx";
+import { useAuth } from "../../context/AuthContext.tsx";
 import { formatEGP, formatNumber } from "../../i18n/formatters.js";
 import { orderStatusLabelKey, depositStatusLabelKey } from "../../domain/orders/statusLabels.ts";
 import { numOrNull, setOrderCollected } from "../../services/api/adminApi.ts";
@@ -110,9 +111,13 @@ export function Section({ title, children }) {
 
 /** «المحصّل فعليًا» editable cell: owner types actual EGP collected
  * for this order, saves, remaining + payment state update from the
- * server response. Warns (and server rejects) above the total. */
+ * server response. Warns (and server rejects) above the total.
+ * Writes are OWNER/ADMINISTRATOR only (security finding 5, 2026-12-14),
+ * so STAFF sees the same numbers read-only instead of a dead Save. */
 export function CollectedCell({ order, onSaved }) {
   const { t } = useLocale();
+  const { user } = useAuth();
+  const canWrite = user?.role === "OWNER" || user?.role === "ADMINISTRATOR";
   const [value, setValue] = useState(String(order.collected_amount ?? "0"));
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
@@ -136,16 +141,20 @@ export function CollectedCell({ order, onSaved }) {
     PARTIAL: "admin.paymentPartial", UNPAID: "admin.paymentUnpaid" }[order.payment_state];
   return (
     <span className="admin-collected-cell">
-      <span className="admin-collected-row">
-        <input type="number" min="0" step="0.01" inputMode="decimal"
-          aria-label={t("admin.colCollected")} value={value}
-          disabled={busy || order.id == null}
-          onChange={(e) => setValue(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter") save(); }} />
-        <button type="button" className="btn btn-primary btn-sm"
-          disabled={busy || order.id == null} onClick={save}>
-          {t("admin.save")}</button>
-      </span>
+      {canWrite ? (
+        <span className="admin-collected-row">
+          <input type="number" min="0" step="0.01" inputMode="decimal"
+            aria-label={t("admin.colCollected")} value={value}
+            disabled={busy || order.id == null}
+            onChange={(e) => setValue(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") save(); }} />
+          <button type="button" className="btn btn-primary btn-sm"
+            disabled={busy || order.id == null} onClick={save}>
+            {t("admin.save")}</button>
+        </span>
+      ) : (
+        <span className="admin-collected-row"><Money value={order.collected_amount} /></span>
+      )}
       <br /><span className="admin-badge">{stateKey ? t(stateKey) : "—"}</span>
       <br /><span>{t("admin.collectedRemaining")}: <Money value={order.collected_remaining} /></span>
       {over && <><br /><span role="alert" className="admin-alert-inline">{t("admin.collectedOverTotal")}</span></>}

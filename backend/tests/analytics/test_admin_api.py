@@ -344,7 +344,8 @@ def test_admin_catalog_meta_counts(api_client, staff, product):
     assert brand_row["products_draft"] == 1
 
 
-def test_admin_shipping_fees_editor(api_client, staff):
+def test_admin_shipping_fees_editor(api_client, owner):
+    staff = owner  # writes are owner/admin only (finding 8)
     governorate = Governorate.objects.create(name="Test Governorate A")
     api_client.force_authenticate(staff)
 

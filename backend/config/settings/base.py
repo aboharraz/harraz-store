@@ -188,6 +188,15 @@ MOCK_WEBHOOK_SECRET = env("MOCK_WEBHOOK_SECRET", default="")
 # command expire_reservations; schedule it externally, e.g. cron).
 ORDER_RESERVATION_EXPIRY_HOURS = env.int(
     "ORDER_RESERVATION_EXPIRY_HOURS", default=48)
+# Guest (no-account) orders hold stock for a SHORTER window, and a
+# phone number may hold only a few open reservations at once, so
+# anonymous callers cannot lock the catalogue. Tune via env.
+GUEST_RESERVATION_EXPIRY_HOURS = env.int(
+    "GUEST_RESERVATION_EXPIRY_HOURS", default=12)
+GUEST_MAX_OPEN_ORDERS_PER_PHONE = env.int(
+    "GUEST_MAX_OPEN_ORDERS_PER_PHONE", default=2)
+GUEST_MAX_UNITS_PER_LINE = env.int("GUEST_MAX_UNITS_PER_LINE", default=10)
+GUEST_MAX_UNITS_PER_ORDER = env.int("GUEST_MAX_UNITS_PER_ORDER", default=20)
 
 SPECTACULAR_SETTINGS = {
     "TITLE": "HARRAZ STORE API",

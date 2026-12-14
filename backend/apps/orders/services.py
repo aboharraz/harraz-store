@@ -17,6 +17,7 @@ from decimal import ROUND_CEILING, Decimal
 from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.audit.services import record_audit
@@ -298,6 +299,18 @@ def _token_hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+class GuestOrderLimit(ValidationError):
+    """A guest order hit one of the anti-hoarding limits (finding 4).
+
+    Carries ``limit`` so the storefront can answer with an actionable
+    message instead of the generic "request could not be processed".
+    """
+
+    def __init__(self, message: str, limit: str):
+        super().__init__(message)
+        self.limit = limit
+
+
 def guest_checkout(*, idempotency_key: str, recipient_name: str, phone: str,
                    governorate_id: int, address: str, notes: str = "",
                    items: list[dict],
@@ -334,6 +347,28 @@ def _guest_checkout_atomic(*, idempotency_key, recipient_name, phone,
         return existing, False
     if not items or len(items) > 50:
         raise ValidationError("Between 1 and 50 item lines are required.")
+    max_line = settings.GUEST_MAX_UNITS_PER_LINE
+    max_order = settings.GUEST_MAX_UNITS_PER_ORDER
+    if any(i["quantity"] > max_line for i in items):
+        raise GuestOrderLimit(
+            f"Guest orders allow at most {max_line} units per item. "
+            "Sign in or contact the store for larger orders.",
+            limit="units_per_line")
+    if sum(i["quantity"] for i in items) > max_order:
+        raise GuestOrderLimit(
+            f"Guest orders allow at most {max_order} units in total. "
+            "Sign in or contact the store for larger orders.",
+            limit="units_per_order")
+    open_orders = Order.objects.filter(
+        user__isnull=True, phone=phone, status=OrderStatus.PLACED,
+        stock_state=StockState.RESERVED,
+        deposit_status__in=(DepositStatus.PENDING, DepositStatus.REJECTED),
+    ).count()
+    if open_orders >= settings.GUEST_MAX_OPEN_ORDERS_PER_PHONE:
+        raise GuestOrderLimit(
+            "You already have open orders waiting for the deposit. "
+            "Complete or cancel them before placing a new one.",
+            limit="open_orders")
     governorate = Governorate.objects.filter(
         pk=governorate_id, is_active=True).first()
     if governorate is None:
@@ -433,11 +468,19 @@ def expire_reservations(*, hours: int | None = None, dry_run: bool = False,
     expire_reservations management command (external cron)."""
     if hours is None:
         hours = settings.ORDER_RESERVATION_EXPIRY_HOURS
-    cutoff = (now or timezone.now()) - timedelta(hours=hours)
+        # Guest orders use the shorter window (never longer than hours).
+        guest_hours = min(settings.GUEST_RESERVATION_EXPIRY_HOURS, hours)
+    else:
+        guest_hours = hours
+    current = now or timezone.now()
+    cutoff = current - timedelta(hours=hours)
+    guest_cutoff = current - timedelta(hours=guest_hours)
     candidate_ids = list(Order.objects.filter(
         status=OrderStatus.PLACED, stock_state=StockState.RESERVED,
-        created_at__lt=cutoff,
         deposit_status__in=(DepositStatus.PENDING, DepositStatus.REJECTED),
+    ).filter(
+        Q(created_at__lt=cutoff)
+        | Q(user__isnull=True, created_at__lt=guest_cutoff)
     ).values_list("pk", flat=True))
     expired = []
     for pk in candidate_ids:
@@ -445,7 +488,8 @@ def expire_reservations(*, hours: int | None = None, dry_run: bool = False,
             order = Order.objects.select_for_update().get(pk=pk)
             if not (order.status == OrderStatus.PLACED
                     and order.stock_state == StockState.RESERVED
-                    and order.created_at < cutoff
+                    and order.created_at < (
+                        guest_cutoff if order.user_id is None else cutoff)
                     and order.deposit_status in (
                         DepositStatus.PENDING, DepositStatus.REJECTED)):
                 continue

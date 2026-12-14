@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocale } from "../../context/LocaleContext.tsx";
+import { useAuth } from "../../context/AuthContext.tsx";
 import { errorMessageKey } from "../../services/api/client.ts";
 import {
   getShippingFees, patchShippingFee, listDeliveryAreas,
@@ -27,6 +28,11 @@ const feeOf = (row) => pick(row, ["fee", "shipping_fee", "amount", "price"]);
 
 export function AdminShippingPage() {
   const { t, locale } = useLocale();
+  // Fee/area writes are OWNER/ADMINISTRATOR only (security finding 8,
+  // 2026-12-14). STAFF keeps the read view, without controls that would
+  // only come back as 403.
+  const { user } = useAuth();
+  const canWrite = user?.role === "OWNER" || user?.role === "ADMINISTRATOR";
   const [rows, setRows] = useState(null);
   const [drafts, setDrafts] = useState({});
   const [error, setError] = useState(null);
@@ -115,6 +121,7 @@ export function AdminShippingPage() {
     <div>
       <AdminTitle titleKey="pages.adminShipping" />
       <p className="admin-note">{t("admin.shippingNote")}</p>
+      {!canWrite && <p className="admin-note">{t("admin.ownerOnlyWrite")}</p>}
       {notice && <p role="status" className="admin-notice">{notice}</p>}
       <AdminState error={error} loading={!rows && !error} empty={!!rows && rows.length === 0} />
       {rows && rows.length > 0 && (
@@ -130,14 +137,18 @@ export function AdminShippingPage() {
                 <td>{govName(row, locale)}</td>
                 <td><Money value={feeOf(row)} /></td>
                 <td>
-                  <input className="admin-inline-input" type="number" min="0" step="0.01" inputMode="decimal" dir="ltr"
-                    aria-label={`${t("admin.fee")} — ${govName(row, locale)}`}
-                    value={drafts[key] ?? String(feeOf(row) ?? "")}
-                    onChange={(e) => setDrafts((d) => ({ ...d, [key]: e.target.value }))} />
+                  {canWrite ? (
+                    <input className="admin-inline-input" type="number" min="0" step="0.01" inputMode="decimal" dir="ltr"
+                      aria-label={`${t("admin.fee")} — ${govName(row, locale)}`}
+                      value={drafts[key] ?? String(feeOf(row) ?? "")}
+                      onChange={(e) => setDrafts((d) => ({ ...d, [key]: e.target.value }))} />
+                  ) : <Money value={feeOf(row)} />}
                 </td>
                 <td>
-                  <button type="button" className="btn btn-primary btn-sm" disabled={busyKey === key}
-                    onClick={() => save(row, key)}>{t("admin.save")}</button>
+                  {canWrite && (
+                    <button type="button" className="btn btn-primary btn-sm" disabled={busyKey === key}
+                      onClick={() => save(row, key)}>{t("admin.save")}</button>
+                  )}
                 </td>
               </tr>
             );
@@ -147,6 +158,7 @@ export function AdminShippingPage() {
 
       <h2 className="admin-card-title">{t("admin.areasTitle")}</h2>
       <p className="admin-note">{t("admin.areasNote")}</p>
+      {canWrite && (
       <form className="admin-filters" onSubmit={addArea}>
         <label>{t("admin.areaSearch")}
           <input type="search" value={areaQuery}
@@ -179,6 +191,7 @@ export function AdminShippingPage() {
         <button type="submit" className="btn btn-primary btn-md"
           disabled={busyKey === "area-add"}>{t("admin.addArea")}</button>
       </form>
+      )}
       <AdminState error={null} loading={!areas && !error}
         empty={!!areas && visibleAreas.length === 0} />
       {areas && visibleAreas.length > 0 && (
@@ -204,13 +217,16 @@ export function AdminShippingPage() {
                   : area.governorate_name)}</td>
                 <td><Money value={area.fee} /></td>
                 <td>
-                  <input className="admin-inline-input" type="number" min="0" step="0.01" inputMode="decimal" dir="ltr"
-                    aria-label={`${t("admin.fee")} — ${area.name_ar}`}
-                    value={areaDrafts[area.id] ?? String(area.fee ?? "")}
-                    onChange={(e) => setAreaDrafts((d) => ({ ...d, [area.id]: e.target.value }))} />
+                  {canWrite ? (
+                    <input className="admin-inline-input" type="number" min="0" step="0.01" inputMode="decimal" dir="ltr"
+                      aria-label={`${t("admin.fee")} — ${area.name_ar}`}
+                      value={areaDrafts[area.id] ?? String(area.fee ?? "")}
+                      onChange={(e) => setAreaDrafts((d) => ({ ...d, [area.id]: e.target.value }))} />
+                  ) : <Money value={area.fee} />}
                 </td>
                 <td>{dash(area.note)}</td>
                 <td>
+                  {canWrite && (<>
                   <button type="button" className="btn btn-primary btn-sm"
                     disabled={busyKey === `area-${area.id}`}
                     onClick={() => saveAreaFee(area)}>{t("admin.save")}</button>{" "}
@@ -219,6 +235,7 @@ export function AdminShippingPage() {
                     onClick={() => toggleArea(area)}>
                     {area.is_active ? t("admin.deactivate") : t("admin.activate")}
                   </button>
+                  </>)}
                 </td>
               </tr>
             ))}</tbody>

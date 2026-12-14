@@ -27,7 +27,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import Role, User, WholesaleStatus
-from apps.accounts.permissions import IsStaffRole
+from apps.accounts.permissions import IsOwnerOrAdministrator, IsStaffRole
 from apps.audit.models import AuditLog
 from apps.audit.services import record_audit
 from apps.catalog.models import (
@@ -53,6 +53,20 @@ class AdminPagination(PageNumberPagination):
 
 class _StaffView(APIView):
     permission_classes = [IsStaffRole]
+
+
+class _OwnerAdminView(APIView):
+    """Money-affecting writes: OWNER / ADMINISTRATOR only."""
+    permission_classes = [IsOwnerOrAdministrator]
+
+
+class _StaffReadOwnerWriteView(APIView):
+    """STAFF may read; only OWNER / ADMINISTRATOR may write."""
+
+    def get_permissions(self):
+        cls = (IsStaffRole if self.request.method in ("GET", "HEAD", "OPTIONS")
+               else IsOwnerOrAdministrator)
+        return [cls()]
 
 
 def _money(value) -> str:
@@ -562,7 +576,7 @@ class AdminOrderTransitionView(_StaffView):
         return Response(_order_row(annotated, detail=True))
 
 
-class AdminOrderCollectedView(_StaffView):
+class AdminOrderCollectedView(_OwnerAdminView):
     """POST /api/v1/admin/orders/<id>/collected/
     {"collected_amount": "123.45"} — owner records actual EGP
     collected for this order («المحصّل فعليًا»). Validated
@@ -825,7 +839,7 @@ class AdminShippingFeeListView(_StaffView):
             {"results": [_shipping_fee_row(g) for g in governorates]})
 
 
-class AdminShippingFeeUpdateView(_StaffView):
+class AdminShippingFeeUpdateView(_OwnerAdminView):
     """PATCH /api/v1/admin/shipping-fees/<governorate_id>/.
 
     Editor upsert: creates the ShippingRate when the governorate has
@@ -938,7 +952,7 @@ def _parse_area_fee(raw):
     return fee
 
 
-class AdminDeliveryAreaListView(_StaffView):
+class AdminDeliveryAreaListView(_StaffReadOwnerWriteView):
     """GET /api/v1/admin/delivery-areas/?governorate=&q= — ALL areas
     (active + deactivated) for the editor; POST creates a new area.
     225 Dakahlia rows come back in one list (no pagination) so the
@@ -983,7 +997,7 @@ class AdminDeliveryAreaListView(_StaffView):
                         status=status.HTTP_201_CREATED)
 
 
-class AdminDeliveryAreaUpdateView(_StaffView):
+class AdminDeliveryAreaUpdateView(_OwnerAdminView):
     """PATCH /api/v1/admin/delivery-areas/<id>/ {fee?, name_ar?,
     is_active?} — edit fee, rename, deactivate/reactivate. Placed
     orders keep their snapshot; only new checkouts see the change."""

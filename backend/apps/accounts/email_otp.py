@@ -83,6 +83,11 @@ def verify_email_code(user, code: str) -> tuple[bool, str | None]:
     account is activated with email_verified=True.
     """
     code = (code or "").strip()
+    # A deactivated account (staff action) that has logged in before
+    # must not be re-enabled by an emailed code. Only a never-logged-in
+    # registration awaiting verification is activated here.
+    if not user.is_active and user.last_login is not None:
+        return False, "invalid_code"
     with transaction.atomic():
         record = (
             EmailVerificationCode.objects.select_for_update()

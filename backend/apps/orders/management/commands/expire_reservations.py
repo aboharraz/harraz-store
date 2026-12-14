@@ -1,7 +1,8 @@
 """Expire stale stock reservations (schedule externally, e.g. cron).
 
 Cancels PLACED orders holding a reservation older than
-ORDER_RESERVATION_EXPIRY_HOURS (default 48) and releases tracked
+ORDER_RESERVATION_EXPIRY_HOURS (default 48; guest orders use
+GUEST_RESERVATION_EXPIRY_HOURS, default 12) and releases tracked
 stock. Idempotent; safe to run repeatedly.
 """
 from django.core.management.base import BaseCommand

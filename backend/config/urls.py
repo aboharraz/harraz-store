@@ -3,8 +3,8 @@ from django.conf.urls.static import static
 from django.contrib import admin
 from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
-from rest_framework.permissions import IsAdminUser
 
+from apps.accounts.permissions import IsOwner
 from apps.core.media_views import serve_media
 
 urlpatterns = [
@@ -18,8 +18,8 @@ urlpatterns = [
     path("api/v1/", include("apps.payments.urls")),
     path("api/v1/", include("apps.shipping.urls")),
     path("api/v1/", include("apps.analytics.urls")),
-    path("api/schema/", SpectacularAPIView.as_view(permission_classes=[IsAdminUser]), name="schema"),
-    path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema", permission_classes=[IsAdminUser]), name="swagger-ui"),
+    path("api/schema/", SpectacularAPIView.as_view(permission_classes=[IsOwner]), name="schema"),
+    path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema", permission_classes=[IsOwner]), name="swagger-ui"),
     # Public product media, served from database storage in every
     # environment: Render's filesystem is ephemeral, so bytes live in
     # PostgreSQL (apps.core.storage.DatabaseStorage). The view

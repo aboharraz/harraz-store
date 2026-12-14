@@ -70,6 +70,9 @@ class PaymentTransaction(TimeStampedModel):
     class Meta:
         ordering = ["-created_at"]
         constraints = [
+            models.CheckConstraint(
+                condition=models.Q(amount__gte=0),
+                name="paymenttxn_amount_nonnegative"),
             models.UniqueConstraint(
                 fields=["provider", "provider_transaction_id"],
                 condition=models.Q(provider_transaction_id__gt=""),
@@ -164,6 +167,11 @@ class Refund(TimeStampedModel):
 
     class Meta:
         ordering = ["-created_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(amount__gt=0),
+                name="refund_amount_positive"),
+        ]
 
 
 class WebhookEvent(TimeStampedModel):

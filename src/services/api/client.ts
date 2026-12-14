@@ -50,6 +50,19 @@ export function errorMessageKey(err: unknown): string {
   return "shop.orderErrorGeneric";
 }
 
+/** «guest_limit» refusal from guest checkout → localized message key.
+ *  The server sends error.code = "guest_limit" with details.limit; the
+ *  customer gets copy that says what to do (sign in / finish open
+ *  orders) instead of the generic "invalid request". */
+export function guestLimitMessageKey(err: unknown): string | null {
+  if (!(err instanceof ApiError) || err.status !== 400) return null;
+  const b = err.body as { error?: { code?: string; details?: { limit?: string } } } | null | undefined;
+  if (b?.error?.code !== "guest_limit") return null;
+  return b.error.details?.limit === "open_orders"
+    ? "shop.guestLimitOpenOrders"
+    : "shop.guestLimitUnits";
+}
+
 /** Field-level errors from a DRF-style body, for form mapping (FE-45).
  *  Returns {} when the body carries no usable field detail. */
 export function fieldErrors(err: unknown): Record<string, string> {

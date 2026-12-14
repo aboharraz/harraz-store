@@ -104,7 +104,9 @@ def _user_from_uid(uid: str):
 
 
 def _invalidate_other_sessions(user, current_session_key):
-    for session in Session.objects.all():
+    from django.utils import timezone
+
+    for session in Session.objects.filter(expire_date__gt=timezone.now()):
         data = session.get_decoded()
         if str(data.get("_auth_user_id")) == str(user.pk):
             if session.session_key != current_session_key:

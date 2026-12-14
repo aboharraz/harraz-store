@@ -26,9 +26,11 @@ class StockLevelViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [IsStaffRole]
 
     def get_queryset(self):
-        qs = StockLevel.objects.select_related("product", "variant", "warehouse")
+        qs = StockLevel.objects.select_related("product", "variant", "warehouse").order_by("pk")
         if self.request.query_params.get("low_stock") in ("1", "true"):
-            qs = [lvl for lvl in qs if lvl.is_low_stock]
+            from django.db.models import F
+
+            qs = qs.filter(quantity__lte=F("reserved") + F("low_stock_threshold"))
         return qs
 
     @action(detail=False, methods=["post"], url_path="adjust")

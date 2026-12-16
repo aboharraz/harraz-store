@@ -48,5 +48,5 @@ amount <= 0 it will fail. Check first:
 - The admin console hides the controls whose writes are now OWNER /
   ADMINISTRATOR only (collected amount, shipping fee, delivery areas), so
   a STAFF account sees the numbers read-only instead of a Save that 403s.
-- `.github/workflows/ci.yml` is now in the branch (it could not be pushed
-  through the GitHub App, which has no workflows permission).
+- `.github/workflows/ci.yml` requires the repository workflows
+  permission before it can be added to the default branch.

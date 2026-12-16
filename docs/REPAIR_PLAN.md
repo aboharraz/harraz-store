@@ -8,7 +8,7 @@ data touched.
 ## Baseline (before changes)
 - Frontend: `npm test` 69/69, typecheck exit 0, lint 0 errors/14 warnings.
 - Backend: pytest 2 failures — (1) stale category test vs Ahmed's
-  empty-categories-hidden rule, (2) secret-key boot test polluted by a local
+  empty-categories-hidden rule, (2) secret-key boot test affected by a local
   untracked `.env` (removed from work copy; not in repo tree).
   `manage.py check` clean, `makemigrations --check` clean.
 
@@ -27,7 +27,7 @@ data touched.
 
 ### P1
 3. Reservation expiry service + `expire_reservations` command (scheduling on
-   Render still needs owner approval — not deployed).
+   Render scheduling is not enabled).
 4. Role ↔ `is_staff`/`is_superuser` sync (least privilege).
 5. Remaining 50% COD collection completing `FULLY_PAID` via verified attempt.
 6. Frontend: SKU search, variant display/selection, auth-unknown state
@@ -37,14 +37,14 @@ data touched.
 ### P2/P3 (documented, not all implemented)
 Django-admin service bypass, refund payout proof, shipment divergence,
 payment-proof upload UI, pagination of full-catalog rendering, dependency
-audit (offline), PG concurrency suite (no PG in VM), Brevo live mail,
-governorate shipping rates (owner data — never invented), admin password
-rotation (owner), SMTP/OTP enablement.
+audit (offline), PostgreSQL concurrency suite, Brevo live mail,
+governorate shipping rates (entered from courier quotes),
+admin password rotation, SMTP/OTP enablement.
 
 ## Risks
 - Migrations `catalog/0002`, `orders/0003` are additive only; deploy requires
-  Ahmed approval + DB snapshot first.
+  a release review and database snapshot first.
 - Guest endpoint abuse: throttled 10/hour/IP scope + phone validation;
   monitor after launch.
-- Shipping fee unknown until owner enters rates: orders persist with
+- Shipping fee unknown until rates are configured: orders persist with
   `shipping_fee_known=False`, deposit provisional on known total.

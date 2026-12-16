@@ -68,5 +68,5 @@ wholesale stripped, accounts/OTP, security fixes 968604d) and are marked so.
 - Full-catalog render unpaginated (553) — perf on low-end Android.
 - Dependency audit not run (offline); PG concurrency tests not run (no PG).
 - Brevo SMTP not configured: OTP/reset mail does not send yet.
-- Governorate shipping rates not entered (owner data; never invented).
-- Admin password rotation owed (owner action, secure flow only).
+- Governorate shipping rates require courier quotes.
+- Admin password rotation through the secure account flow.

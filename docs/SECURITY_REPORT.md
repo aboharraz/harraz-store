@@ -31,6 +31,6 @@ API, Neon Postgres, WhatsApp hand-off, DB-backed media.
 - No CSP from Django (LOW); SameSite=None defensive note (MEDIUM).
 - Email enumeration at registration (LOW); no distributed lockout (LOW).
 - Dependency audit (pip-audit/npm audit) not run — offline.
-- Brevo not configured: reset/OTP mail dummy until owner sets env.
-- Admin password rotation owed by owner (secure flow, never chat).
+- Brevo is not configured, so reset/OTP mail is inactive.
+- Admin password rotation through the secure account flow.
 - No claim of zero unknown vulnerabilities is made.

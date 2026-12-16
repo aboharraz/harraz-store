@@ -153,7 +153,7 @@ products_draft,products_archived}]}` — unpaginated.
 `{results: [{governorate_id, name, name_ar, is_active, has_rate,
 rate_id|null, fee|null, estimated_days_min|null,
 estimated_days_max|null, rate_is_active|null}]}` — **every**
-governorate; `fee: null` means the owner has not configured one yet
+governorate; `fee: null` means no rate has been configured yet
 (a fee is never invented).
 
 ### `PATCH /admin/shipping-fees/<governorate_id>/`

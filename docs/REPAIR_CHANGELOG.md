@@ -1,9 +1,8 @@
-# HARRAZ STORE — Repair Changelog (2026-12-12, local only, NOT deployed)
+# HARRAZ STORE — Repair Changelog (2026-12-12)
 
 Base: `821371ab854f71ba1f5a488e337da010c6c81c8f`.
 Local commits: `cd72eef` frontend repair, `524500a` backend repair.
-47 files changed, +1531/−141 lines. Push = deploy, so nothing was pushed;
-Ahmed approval required before publishing.
+47 files changed, +1531/−141 lines.
 
 ## Backend (19 files)
 - `backend/apps/orders/models.py` + migration `0003`: nullable user,
@@ -20,7 +19,7 @@ Ahmed approval required before publishing.
 - `backend/apps/orders/management/commands/expire_reservations.py`: new.
 - `backend/config/settings/base.py`: guest_checkout throttle rate.
 - Tests: `backend/tests/orders/test_guest_checkout_repair.py` (13 new),
-  stale category test corrected to Ahmed's empty-category rule.
+  stale category test corrected to the empty-category rule.
 
 ## Frontend (28 files)
 - `src/pages/store/CheckoutPage.tsx` + `src/services/api/ordersApi.ts`:

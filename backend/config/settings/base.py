@@ -215,6 +215,18 @@ def _lockout_tiers(raw: str):
 LOGIN_LOCKOUT_ENABLED = env.bool("LOGIN_LOCKOUT_ENABLED", default=True)
 LOGIN_LOCKOUT_TIERS = _lockout_tiers(
     env("LOGIN_LOCKOUT_TIERS", default="5:60,8:300,12:900"))
+# Account-wide counter (all IPs) catching IP-rotating guessing; the
+# lockout state is DB-backed since the 2026-12-16 security audit
+# (the cache version never triggered through the proxy chain).
+LOGIN_LOCKOUT_GLOBAL_TIERS = _lockout_tiers(
+    env("LOGIN_LOCKOUT_GLOBAL_TIERS", default="20:900"))
+# Explicit request-size ceilings (audit 2026-12-16): JSON/form bodies
+# stay small; image uploads are bounded separately per-file/per-request
+# in the catalog serializers and do not count towards DATA_UPLOAD.
+DATA_UPLOAD_MAX_MEMORY_SIZE = env.int(
+    "DATA_UPLOAD_MAX_MEMORY_SIZE", default=5 * 1024 * 1024)
+DATA_UPLOAD_MAX_NUMBER_FIELDS = env.int(
+    "DATA_UPLOAD_MAX_NUMBER_FIELDS", default=1000)
 # Sessions: 12 hours, fixed from sign-in by default. Set true to extend
 # the session on every request (sliding idle timeout) — note that costs
 # one session-table write per authenticated request on Postgres.

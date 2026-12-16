@@ -296,3 +296,25 @@ def test_me_sets_the_csrf_cookie(api_client, customer):
     resp = api_client.get("/api/v1/auth/me/")
     assert resp.status_code == 200
     assert "csrftoken" in resp.cookies
+
+
+@override_settings(LOGIN_LOCKOUT_TIERS=((100, 60),),
+                   LOGIN_LOCKOUT_GLOBAL_TIERS=((6, 900),))
+def test_lockout_catches_ip_rotating_guessing(api_client, no_burst_throttle):
+    """Audit 2026-12-16: live probes rotated past the cache/IP lockout.
+
+    The DB-backed account-wide counter must lock even when every
+    attempt arrives from a different client address.
+    """
+    User.objects.create_user(email="rotate@example.com", password=PWD)
+    for i in range(5):
+        resp = _login(api_client, "rotate@example.com", "Wrong!Pass123",
+                      REMOTE_ADDR=f"10.9.0.{i + 1}")
+        assert resp.status_code == 400
+    resp = _login(api_client, "rotate@example.com", "Wrong!Pass123",
+                  REMOTE_ADDR="10.9.0.99")
+    assert resp.status_code == 429
+    assert resp.data["error"]["code"] == "account_locked"
+    # Correct password from a fresh address is still locked out.
+    resp = _login(api_client, "rotate@example.com", REMOTE_ADDR="10.9.1.1")
+    assert resp.status_code == 429

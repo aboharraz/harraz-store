@@ -212,3 +212,38 @@ class PasswordResetCode(models.Model):
 
     def __str__(self) -> str:
         return f"Password reset code for {self.user_id} ({self.created_at:%Y-%m-%d %H:%M})"
+
+
+class LoginLockout(models.Model):
+    """DB-backed password-guessing counter (security audit 2026-12-16).
+
+    The previous cache-only lockout did not trigger in production:
+    live probes made 8 wrong-password attempts through both the
+    Vercel rewrite and the Render origin without a lock, because the
+    per-process cache and/or the trusted-hop IP key are not stable
+    across the proxy chain. Counters therefore live in PostgreSQL,
+    keyed by (email digest, client IP); the row with client_ip=""
+    is the account-wide counter that also catches IP rotation.
+    Only a SHA-256 prefix of the email is stored, never the address.
+    """
+
+    email_digest = models.CharField(max_length=64, db_index=True)
+    client_ip = models.CharField(max_length=64, blank=True, default="")
+    failures = models.PositiveIntegerField(default=0)
+    window_started_at = models.DateTimeField()
+    locked_until = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["email_digest", "client_ip"],
+                name="accounts_login_lockout_unique"),
+        ]
+        indexes = [
+            models.Index(fields=["email_digest", "locked_until"],
+                         name="accounts_lockout_lookup_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Login lockout {self.email_digest[:8]} ip={self.client_ip or '*'}"

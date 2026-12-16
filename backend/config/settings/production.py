@@ -47,9 +47,9 @@ _COOKIE_SAMESITE = env(  # noqa: F405
     default=env("SESSION_COOKIE_SAMESITE", default="Lax"))  # noqa: F405
 SESSION_COOKIE_SAMESITE = _COOKIE_SAMESITE
 CSRF_COOKIE_SAMESITE = _COOKIE_SAMESITE
-SECURE_HSTS_SECONDS = 60 * 60 * 24 * 30  # 30 days; raise after confirming HTTPS.
+SECURE_HSTS_SECONDS = 60 * 60 * 24 * 365  # 1 year; HTTPS confirmed live (audit 2026-12-16).
 SECURE_HSTS_INCLUDE_SUBDOMAINS = True
-SECURE_HSTS_PRELOAD = False  # preload needs >=1y; enable with the raise
+SECURE_HSTS_PRELOAD = False  # onrender.com subdomain: preload is the platform owner's call, not ours
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 # Stronger passwords in production (owner account included).

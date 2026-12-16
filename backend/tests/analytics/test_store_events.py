@@ -5,7 +5,8 @@ import pytest
 from django.conf import settings
 from django.core.cache import cache
 
-from apps.analytics.event_views import StoreEventIngestView, StoreEventThrottle
+from apps.analytics.event_views import (
+    StoreEventIngestView, StoreEventIpThrottle, StoreEventThrottle)
 from apps.analytics.models import StoreEvent
 from apps.catalog.models import Product, ProductStatus
 
@@ -136,7 +137,8 @@ def test_throttle_config_is_scoped_120_per_minute():
     rates = settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]
     assert rates["store_events"] == "120/min"
     assert StoreEventIngestView.throttle_scope == "store_events"
-    assert StoreEventIngestView.throttle_classes == [StoreEventThrottle]
+    assert StoreEventIngestView.throttle_classes == [
+        StoreEventThrottle, StoreEventIpThrottle]
 
 
 def test_throttle_actually_limits(api_client, monkeypatch):

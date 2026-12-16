@@ -46,6 +46,9 @@ class StockLevelViewSet(viewsets.ReadOnlyModelViewSet):
             )
         except (Product.DoesNotExist, ProductVariant.DoesNotExist):
             raise ValidationError("Unknown product or variant.")
+        if variant is not None and variant.product_id != product.pk:
+            raise ValidationError(
+                "Variant does not belong to this product.")
         try:
             level = adjust_stock(
                 actor=request.user, product=product, variant=variant,

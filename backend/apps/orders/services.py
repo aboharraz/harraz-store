@@ -388,7 +388,13 @@ def _guest_checkout_atomic(*, idempotency_key, recipient_name, phone,
         raise ValidationError("Between 1 and 50 item lines are required.")
     max_line = settings.GUEST_MAX_UNITS_PER_LINE
     max_order = settings.GUEST_MAX_UNITS_PER_ORDER
-    if any(i["quantity"] > max_line for i in items):
+    # Duplicate lines of the same product/variant aggregate toward
+    # the per-line cap (splitting 20 into 10+10 must not bypass it).
+    per_line: dict = {}
+    for i in items:
+        key = (i["product_id"], i.get("variant_id"))
+        per_line[key] = per_line.get(key, 0) + i["quantity"]
+    if any(qty > max_line for qty in per_line.values()):
         raise GuestOrderLimit(
             f"Guest orders allow at most {max_line} units per item. "
             "Sign in or contact the store for larger orders.",
@@ -398,9 +404,13 @@ def _guest_checkout_atomic(*, idempotency_key, recipient_name, phone,
             f"Guest orders allow at most {max_order} units in total. "
             "Sign in or contact the store for larger orders.",
             limit="units_per_order")
+    # Untracked products hold no reservation (stock_state NONE) but a
+    # PLACED guest order is still an open commitment awaiting the
+    # store's availability decision — it counts toward the cap too,
+    # otherwise the anti-hoarding limit is bypassed by the whole
+    # untracked catalogue (audit 2026-12-16).
     open_orders = Order.objects.filter(
         user__isnull=True, phone=phone, status=OrderStatus.PLACED,
-        stock_state=StockState.RESERVED,
         deposit_status__in=(DepositStatus.PENDING, DepositStatus.REJECTED),
     ).count()
     if open_orders >= settings.GUEST_MAX_OPEN_ORDERS_PER_PHONE:
@@ -516,6 +526,10 @@ def expire_reservations(*, hours: int | None = None, dry_run: bool = False,
     current = now or timezone.now()
     cutoff = current - timedelta(hours=hours)
     guest_cutoff = current - timedelta(hours=guest_hours)
+    # NOTE (audit 2026-12-16): expiring untracked (NONE) PLACED orders
+    # too was prepared but deliberately NOT shipped — auto-cancelling
+    # an undecided availability order is an owner decision, and the
+    # expiry command is not scheduled yet.
     candidate_ids = list(Order.objects.filter(
         status=OrderStatus.PLACED, stock_state=StockState.RESERVED,
         deposit_status__in=(DepositStatus.PENDING, DepositStatus.REJECTED),

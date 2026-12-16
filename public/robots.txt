@@ -1,9 +1,22 @@
 User-agent: *
 Allow: /
+
+# Private / transactional / account surfaces: no SEO value, keep out of indexes.
+# (robots.txt is a crawler hint, not a security control.)
 Disallow: /store-ops
 Disallow: /checkout
 Disallow: /cart
+Disallow: /account
+Disallow: /login
+Disallow: /register
+Disallow: /forgot-password
+Disallow: /reset-password
+Disallow: /track-order
 Disallow: /notifications
+Disallow: /wishlist
+Disallow: /compare
+Disallow: /wholesale/register
+Disallow: /wholesale/login
 Disallow: /ui-kit
 Disallow: /search
 Disallow: /api/

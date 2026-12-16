@@ -85,7 +85,12 @@ def test_admin_endpoints_permission_matrix(api_client, owner, administrator,
     for user in (staff, administrator, owner):
         api_client.force_authenticate(user)
         for url in get_urls:
-            assert api_client.get(url).status_code == 200, (user.role, url)
+            # Product export carries cost/wholesale: owner/admin only
+            # (audit 2026-12-16); STAFF gets 403 there, 200 elsewhere.
+            expected = (403 if user is staff
+                        and url.endswith("/export/") else 200)
+            assert api_client.get(url).status_code == expected, (
+                user.role, url)
 
 
 # ---------------------------------------------------------------------------
@@ -199,11 +204,11 @@ def test_admin_products_page_size_capped_at_200(api_client, staff, category):
     assert len(data["results"]) == 200
 
 
-def test_admin_products_export_csv(api_client, staff, product):
+def test_admin_products_export_csv(api_client, owner, product):
     Product.objects.create(
         name="Drafty", slug="drafty", sku="DR-1", category=product.category,
         base_price="10.00", status=ProductStatus.DRAFT)
-    api_client.force_authenticate(staff)
+    api_client.force_authenticate(owner)
     response = api_client.get("/api/v1/admin/products/export/?status=DRAFT")
     assert response.status_code == 200
     assert response["Content-Type"].startswith("text/csv")

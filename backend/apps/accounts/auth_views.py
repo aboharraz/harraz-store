@@ -407,6 +407,19 @@ class PasswordResetRequestView(APIView):
     def post(self, request):
         serializer = PasswordResetRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        # Honesty (parked channel): when no real mail backend is
+        # configured, say so for EVERY caller instead of a fake
+        # "sent" 204. This reveals channel status only, never
+        # whether the account exists.
+        backend = str(getattr(settings, "EMAIL_BACKEND", ""))
+        if backend.endswith(("dummy.EmailBackend",
+                             "console.EmailBackend")) and not settings.DEBUG:
+            return _error(
+                "email_unavailable",
+                "إعادة التعيين بالبريد مش متاحة دلوقتي. تواصل مع "
+                "المتجر على واتساب. Email reset is not available "
+                "right now; contact the store on WhatsApp.",
+                status.HTTP_503_SERVICE_UNAVAILABLE)
         email = serializer.validated_data["email"].strip().lower()
         user = User.objects.filter(email=email, is_active=True).first()
         if user is not None:

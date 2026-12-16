@@ -58,3 +58,33 @@ class AdminLoginThrottleMiddleware:
                 except ValueError:
                     cache.set(key, 1, WINDOW_SECONDS)
         return response
+
+
+class ContentSecurityPolicyMiddleware:
+    """Baseline CSP for the API origin (audit 2026-12-16).
+
+    The API serves JSON + product images only, so the default policy
+    denies everything; Django admin (same origin, inline styles/
+    scripts from Django itself) and the owner-only Swagger UI get a
+    narrow same-origin policy. The storefront's own CSP lives in the
+    frontend deployment and is unaffected.
+    """
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        response = self.get_response(request)
+        if "Content-Security-Policy" not in response:
+            if request.path.startswith(("/admin/", "/api/docs/")):
+                response["Content-Security-Policy"] = (
+                    "default-src 'self'; img-src 'self' data:; "
+                    "style-src 'self' 'unsafe-inline'; "
+                    "script-src 'self' 'unsafe-inline'; "
+                    "frame-ancestors 'none'; base-uri 'self'; "
+                    "form-action 'self'")
+            else:
+                response["Content-Security-Policy"] = (
+                    "default-src 'none'; frame-ancestors 'none'; "
+                    "base-uri 'none'; form-action 'none'")
+        return response

@@ -28,7 +28,7 @@ def _area(name):
 def _guest(api_client, product, governorate, key, area=None, qty=1,
            **extra):
     payload = {
-        "idempotency_key": key, "recipient_name": "Buyer",
+        "idempotency_key": key.ljust(16, "0"), "recipient_name": "Buyer",
         "phone": "01012345678", "governorate_id": governorate.pk,
         "address": "Street 1",
         "items": [{"product_id": product.pk, "quantity": qty}],

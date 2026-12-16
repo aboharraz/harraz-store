@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from apps.shipping.models import City
+from apps.shipping.models import City, Governorate
 
 from .models import Address, CustomerProfile, WholesaleApplication
 
@@ -18,8 +18,10 @@ class CustomerProfileSerializer(serializers.ModelSerializer):
 class AddressSerializer(serializers.ModelSerializer):
     # City is optional at checkout: omitted or explicit null both OK.
     city = serializers.PrimaryKeyRelatedField(
-        queryset=City.objects.all(), required=False, allow_null=True,
-        default=None)
+        queryset=City.objects.filter(is_active=True), required=False,
+        allow_null=True, default=None)
+    governorate = serializers.PrimaryKeyRelatedField(
+        queryset=Governorate.objects.filter(is_active=True))
 
     class Meta:
         model = Address

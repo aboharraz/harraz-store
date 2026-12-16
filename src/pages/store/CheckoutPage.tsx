@@ -388,7 +388,8 @@ export function CheckoutPage() {
                 <p className="text-muted">{t("shop.deliveryAreaHint")}</p>
                 {selectedArea && (
                   <p role="status">{t("shop.shippingAreaFee").replace("{area}", selectedArea.nameAr)}:{" "}
-                    <strong className="ltr-isolate">{formatEGP(selectedArea.feeMinor, locale)}</strong></p>
+                    <strong className="ltr-isolate">{formatEGP(preview.shippingMinor ?? selectedArea.feeMinor, locale)}</strong>{" "}
+                    <span className="text-muted">({t("shop.shippingShareNote")} {formatEGP(selectedArea.feeMinor, locale)} → {formatEGP(preview.shippingMinor ?? selectedArea.feeMinor, locale)})</span></p>
                 )}
               </>
             )}

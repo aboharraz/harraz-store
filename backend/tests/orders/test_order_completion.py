@@ -17,7 +17,7 @@ def _guest(api_client, product, governorate, key="c-1", qty=2):
     area = DeliveryArea.objects.get(governorate=governorate,
                                     name_ar="جديلة")
     return api_client.post("/api/v1/orders/guest-checkout/", {
-        "idempotency_key": key, "recipient_name": "Buyer",
+        "idempotency_key": key.ljust(16, "0"), "recipient_name": "Buyer",
         "phone": "01012345678", "governorate_id": governorate.pk,
         "delivery_area_id": area.pk,
         "address": "Street 1",

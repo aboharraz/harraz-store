@@ -50,7 +50,7 @@ def test_deposit_evidence_blocked_until_availability_confirmed(
     area = DeliveryArea.objects.filter(
         governorate=governorate, name_ar="جديلة").first()
     payload = {
-        "idempotency_key": "avail-1", "recipient_name": "Buyer",
+        "idempotency_key": "avail-1-00000000", "recipient_name": "Buyer",
         "phone": "01012345678", "governorate_id": governorate.pk,
         "address": "12 Nile St", "notes": "",
         "items": [{"product_id": product.pk, "quantity": 1}],

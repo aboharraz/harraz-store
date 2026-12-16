@@ -249,7 +249,7 @@ const L = {
     shippingShare: "Shipping is shared: you pay 60%, the store pays 40%", shippingDays: "Shipping days: orders are shipped on Wednesday or Thursday of each week, so your order moves on the nearest shipping day after availability and deposit confirmation.",
     address: "Delivery Address", notes: "Customer Notes", closing: "Please confirm the items are available first — I will pay the deposit after your confirmation.",
     statusNote: "Order status: Registered — waiting for the store to confirm availability. Do NOT pay the deposit yet; the store will ask for it after confirming the items are available.",
-    truncated: "[Notes shortened so this message can be sent via WhatsApp]",
+    truncated: "[Notes shortened so this message can be sent via WhatsApp]", lookupCode: "Order lookup code (keep it to track this order)",
   },
   ar: {
     title: "HARRAZ STORE — طلب جديد", ref: "رقم الطلب", customer: "العميل", phone: "رقم الهاتف",
@@ -261,7 +261,7 @@ const L = {
     shippingShare: "الشحن بالمشاركة: إنت تدفع 60% والمتجر يدفع 40%", shippingDays: "مواعيد الشحن: عملية الشحن بتتم يوم الأربعاء أو الخميس من كل أسبوع، فطلبك بيتحرك في أقرب يوم شحن بعد تأكيد التوفر والعربون.",
     address: "عنوان التوصيل", notes: "ملاحظات العميل", closing: "من فضلك أكّد الأول إن المنتجات متاحة — وهدفع العربون بعد تأكيدك.",
     statusNote: "حالة الطلب: مسجل — في انتظار تأكيد المتجر لتوفر المنتجات. متدفعش العربون دلوقتي؛ المتجر هيطلبه بعد ما يأكد التوفر.",
-    truncated: "[تم اختصار الملاحظات حتى يمكن إرسال الرسالة عبر واتساب]",
+    truncated: "[تم اختصار الملاحظات حتى يمكن إرسال الرسالة عبر واتساب]", lookupCode: "كود متابعة الطلب (احتفظ بيه عشان تتابع طلبك)",
   },
 } as const;
 
@@ -302,6 +302,12 @@ export function buildWhatsAppMessage(order: StoreOrder, locale: string): string 
       const depositSuffix = order.shippingMinor == null ? t.depositKnownTotal : "";
       out.push(`${t.deposit}${depositSuffix}: ${money(order.depositMinor)}`, `${t.remaining}: ${money(order.remainingMinor)}`, depositConfig.channelInstructions[code], t.statusNote);
     }
+    // Guest lookup code rides in the message the customer sends: the
+    // checkout auto-redirects to WhatsApp, so the hand-off screen
+    // (the only other place the code is shown) may never be read.
+    // The store already holds this code server-side; the sent
+    // message becomes the customer's durable copy for /track-order.
+    if (order.guestLookupToken) out.push(`${t.lookupCode}: ${oneLine(order.guestLookupToken)}`);
     out.push("", `${t.address}:`, `${oneLine(order.customer.governorate)}${areaName ? ` — ${t.area}: ${areaName}` : ""}`);
     out.push("", t.closing);
     return out.join("\n");

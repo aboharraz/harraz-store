@@ -128,7 +128,8 @@ class ProductViewSet(_PublicReadUnthrottled, viewsets.ModelViewSet):
                                 + ", ".join(QualityClass.values) + "."})
             qs = qs.filter(quality_class=value)
         if params.get("search"):
-            qs = qs.filter(name__icontains=params["search"])
+            # Bound the unindexed icontains scan input.
+            qs = qs.filter(name__icontains=params["search"][:100])
         ordering = params.get("ordering")
         if ordering in ("price", "-price"):
             qs = qs.order_by("base_price" if ordering == "price" else "-base_price")

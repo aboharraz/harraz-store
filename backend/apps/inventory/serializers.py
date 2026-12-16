@@ -37,5 +37,5 @@ class StockMovementSerializer(serializers.ModelSerializer):
 class AdjustStockSerializer(serializers.Serializer):
     product = serializers.IntegerField()
     variant = serializers.IntegerField(required=False, allow_null=True)
-    delta = serializers.IntegerField()
+    delta = serializers.IntegerField(min_value=-1000000, max_value=1000000)
     reason = serializers.CharField(max_length=200, required=False, allow_blank=True)

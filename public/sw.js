@@ -7,14 +7,19 @@
    - Navigations: network-first, falling back to the cached app shell offline.
    - NEVER cached: non-GET requests, checkout/admin routes, and any response
      that is not a static asset or image (no private or sensitive data). */
-const SW_VERSION = "v44-shipping-days-wed-thu";
+const SW_VERSION = "v45-frontend-audit-2026-12-16";
 const STATIC_CACHE = `harraz-static-${SW_VERSION}`;
 const IMAGE_CACHE = `harraz-images-${SW_VERSION}`;
 const PRECACHE = ["/", "/index.html", "/favicon.svg", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/maskable-512.png",
   "/demo-images/demo-1.svg", "/demo-images/demo-2.svg", "/demo-images/demo-3.svg", "/demo-images/demo-4.svg"];
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(STATIC_CACHE).then((c) => c.addAll(PRECACHE)).then(() => self.skipWaiting()));
+  // Per-asset precache: cache.addAll is atomic — one missing asset
+  // (e.g. an icon not yet published) would reject the whole install
+  // and leave the store with NO service worker. Cache what exists.
+  event.waitUntil(caches.open(STATIC_CACHE)
+    .then((c) => Promise.allSettled(PRECACHE.map((u) => c.add(u))))
+    .then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", (event) => {
   event.waitUntil(caches.keys().then((keys) => Promise.all(
@@ -69,8 +74,14 @@ self.addEventListener("fetch", (event) => {
   }
   if (request.mode === "navigate") {
     event.respondWith((async () => {
-      try { return await fetch(request); }
-      catch { const cache = await caches.open(STATIC_CACHE); return (await cache.match("/index.html")) || Response.error(); }
+      try {
+        const res = await fetch(request);
+        // Keep the offline shell fresh: without this, /index.html in
+        // cache is only as new as the last SW_VERSION bump and can
+        // point at hashed assets that no longer exist after deploys.
+        if (res.ok) { const cache = await caches.open(STATIC_CACHE); cache.put("/index.html", res.clone()); }
+        return res;
+      } catch { const cache = await caches.open(STATIC_CACHE); return (await cache.match("/index.html")) || Response.error(); }
     })());
   }
 });

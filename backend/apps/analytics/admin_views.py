@@ -328,11 +328,19 @@ def _csv_safe(value):
     return text
 
 
-class AdminProductExportView(_StaffView):
-    """GET /api/v1/admin/products/export/ — CSV, same filters as list."""
+class AdminProductExportView(_OwnerAdminView):
+    """GET /api/v1/admin/products/export/ — CSV, same filters as list.
+
+    The export contains cost + wholesale prices for the whole
+    catalogue, so it is OWNER/ADMINISTRATOR only (not STAFF) and
+    every export is audit-logged (audit 2026-12-16)."""
 
     def get(self, request):
         queryset = _admin_products_queryset(request)
+        record_audit(
+            actor=request.user, action="ADMIN_PRODUCTS_EXPORTED",
+            target_type="Product",
+            metadata={"filters": dict(request.query_params)})
         response = HttpResponse(
             content_type="text/csv; charset=utf-8")
         response["Content-Disposition"] = (
@@ -589,7 +597,10 @@ class AdminOrderCollectedView(_OwnerAdminView):
         _reject_unknown(request.data, {"collected_amount"})
         raw = request.data.get("collected_amount")
         try:
-            amount = Decimal(str(raw)).quantize(Decimal("0.01"))
+            amount = Decimal(str(raw))
+            if not amount.is_finite():
+                raise InvalidOperation
+            amount = amount.quantize(Decimal("0.01"))
         except (InvalidOperation, ValueError, TypeError):
             raise ValidationError(
                 {"collected_amount": "Enter a valid amount in EGP."})
@@ -860,6 +871,8 @@ class AdminShippingFeeUpdateView(_OwnerAdminView):
         if "fee" in request.data:
             try:
                 fee = Decimal(str(request.data["fee"]))
+                if not fee.is_finite():
+                    raise InvalidOperation
             except (InvalidOperation, ValueError):
                 raise ValidationError({"fee": "Must be a number."})
             if fee < 0:
@@ -946,6 +959,8 @@ def _delivery_area_row(area) -> dict:
 def _parse_area_fee(raw):
     try:
         fee = Decimal(str(raw))
+        if not fee.is_finite():
+            raise InvalidOperation
     except (InvalidOperation, ValueError):
         raise ValidationError({"fee": "Must be a number."})
     if fee < 0:

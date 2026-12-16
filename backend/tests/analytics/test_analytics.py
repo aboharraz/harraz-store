@@ -22,11 +22,12 @@ def test_overview_and_profit_definitions(api_client, owner, customer, staff,
     add_to_cart(user=customer, product=stocked_product, quantity=1)
     order, _ = checkout(user=customer, idempotency_key="an-1",
                         delivery_method="DELIVERY", address=address)
-    # 1 x case @200 retail + 50 shipping = 250 revenue; cost 100.
+    # 1 x case @200 retail + customer 60% of 50 shipping (=30)
+    # = 230 revenue; cost 100. (40/60 split, Ahmed 2026-12-16.)
     api_client.force_authenticate(owner)
     overview = api_client.get("/api/v1/analytics/overview/").data
     assert overview["orders_count"] == 1
-    assert Decimal(str(overview["gross_order_revenue_egp"])) == Decimal("250.00")
+    assert Decimal(str(overview["gross_order_revenue_egp"])) == Decimal("230.00")
     profit = api_client.get("/api/v1/analytics/profit/").data
     assert Decimal(str(profit["gross_profit_on_costed_items_egp"])) == Decimal("100.00")
     assert profit["cost_coverage_percent"] == 100.0

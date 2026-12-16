@@ -40,16 +40,17 @@ def test_per_line_cap_is_actionable(api_client, stocked_product, governorate):
 
 def test_per_order_cap_is_actionable(api_client, stocked_product,
                                      governorate):
-    # Three lines of 10 = 30 units: each line is at the per-line cap, the
-    # total is over the per-order cap.
+    # Three duplicate lines of 10 = 30 units of one item: duplicate
+    # lines aggregate toward the per-line cap (audit 2026-12-16), so
+    # units_per_line fires before the per-order cap.
     resp = api_client.post("/api/v1/orders/guest-checkout/", {
-        "idempotency_key": "lim-order", "recipient_name": "Guest Buyer",
+        "idempotency_key": "lim-order-000000", "recipient_name": "Guest Buyer",
         "phone": "01012345678", "governorate_id": governorate.pk,
         "address": "12 Nile St", "notes": "",
         "items": [{"product_id": stocked_product.pk, "quantity": 10}]
                  * 3,
     }, format="json")
-    _assert_guest_limit(resp, "units_per_order")
+    _assert_guest_limit(resp, "units_per_line")
 
 
 def test_open_order_cap_is_actionable(api_client, stocked_product,

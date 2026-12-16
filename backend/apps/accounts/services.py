@@ -58,6 +58,15 @@ def assign_role(*, actor: User, target: User, new_role: str) -> User:
         raise PermissionDenied("Only an owner or administrator may change roles.")
     if new_role == Role.OWNER and actor.role != Role.OWNER:
         raise PermissionDenied("Only an owner may grant the OWNER role.")
+    # Audit 2026-12-16: an ADMINISTRATOR must not demote an OWNER or a
+    # fellow ADMINISTRATOR (sole-owner lockout), nor mint new
+    # ADMINISTRATORs — privileged targets/grants are OWNER-only,
+    # mirroring set_account_active's protection.
+    if actor.role == Role.ADMINISTRATOR and (
+            target.role in _PRIVILEGED or new_role == Role.ADMINISTRATOR):
+        raise PermissionDenied(
+            "An administrator cannot change the role of an owner or "
+            "administrator, nor grant the administrator role.")
     if new_role == Role.WHOLESALE_CUSTOMER:
         raise PermissionDenied(
             "WHOLESALE_CUSTOMER is granted only through approve_wholesale(), "

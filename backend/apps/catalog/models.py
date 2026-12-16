@@ -97,7 +97,8 @@ class Product(TimeStampedModel):
         help_text="Internal only. Never exposed by the public API. "
                   "Profit analytics use it only where present.",
     )
-    min_wholesale_qty = models.PositiveIntegerField(default=1)
+    # Binding wholesale MOQ: 30 units per product (variants aggregate).
+    min_wholesale_qty = models.PositiveIntegerField(default=30)
     status = models.CharField(max_length=16, choices=ProductStatus.choices,
                               default=ProductStatus.DRAFT)
     # Imported catalog products have no StockLevel rows: stock is NOT

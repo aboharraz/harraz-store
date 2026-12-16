@@ -67,6 +67,7 @@ MIDDLEWARE = [
     "apps.core.middleware.AdminLoginThrottleMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "apps.core.middleware.ContentSecurityPolicyMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -385,6 +386,9 @@ REST_FRAMEWORK = {
         # per (trusted-hop IP, hashed session) — see
         # apps.analytics.event_views.StoreEventThrottle.
         "store_events": "120/min",
+        # IP-only ceiling behind the per-session event throttle, so
+        # rotating fake session keys cannot flood ingest unboundedly.
+        "store_events_ip": "600/min",
     },
     # Trusted XFF hops (Render/Cloudflare edge appends client+edge);
     # without this DRF keys throttles on the whole forgeable XFF string.

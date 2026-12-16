@@ -165,11 +165,22 @@ class StoreEventIngestSerializer(serializers.Serializer):
         return attrs
 
 
+class StoreEventIpThrottle(ScopedRateThrottle):
+    """Second, IP-only ceiling: rotating fake session_keys must not
+    mint unlimited ingest buckets (analytics poisoning / DB flood).
+    Generous because rewritten visitors share the Vercel egress IP."""
+
+    scope = "store_events_ip"
+
+    def get_ident(self, request):
+        return trusted_client_ip(request)
+
+
 class StoreEventIngestView(APIView):
     permission_classes = [AllowAny]
     # Scoped throttle REPLACES the default anon/user throttles:
     # 100/hour anon would strangle legitimate page-view traffic.
-    throttle_classes = [StoreEventThrottle]
+    throttle_classes = [StoreEventThrottle, StoreEventIpThrottle]
     throttle_scope = "store_events"
     serializer_class = StoreEventIngestSerializer
 

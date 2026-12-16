@@ -7,17 +7,16 @@ Customer-facing labels are exactly two:
 
 No Original / OEM / High Copy / Economical / Unverified labels in the
 customer UI (badge, filter, product page, `/quality` page, admin).
+Quality is shown **inside the product page only** — never on catalogue
+cards or beside the price. Product images are illustrative, and no
+ratings, reviews, or sales figures are invented.
 
-## Existing catalog assignment (2026-12-13)
+## Catalog assignment (recorded 2026-12-16 — verify against the DB before quoting)
 
-HIGH only where the brand is an established manufacturer with a
-verifiable identity in the product data: ANKER, Celebrat, oraimo,
-JOYROOM, Kingston, REMAX, soundcore by Anker (36 of 604 published).
-Everything else is MID (568), including lookalike/authenticity-
-unverified labels (ANKAR, Apple, JBL-labelled, Samsung, spigen-on-box,
-JEYROOM, mixed JOYROOM/Hi-CLASS, no-brand) and all former Economical
-brands. This is a quality tier, not an originality claim. Staff can
-reclassify any product in admin (Products → Quality).
+Of 604 published products: **HIGH 44, MID 560**.
+(Supersedes the 2026-12-13 figures of 36/568 in the previous revision of
+this file.) This is a quality tier, not an originality claim. Staff can
+reclassify any product in admin (Products → Quality) only as Ahmed directs.
 
 ## Future product intake rule (Ahmed)
 

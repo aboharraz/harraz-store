@@ -33,7 +33,7 @@ def _guest(api_client, product, governorate, key="g-1", qty=2,
     if variant_id:
         item["variant_id"] = variant_id
     payload = {
-        "idempotency_key": key, "recipient_name": "Guest Buyer",
+        "idempotency_key": key.ljust(16, "0"), "recipient_name": "Guest Buyer",
         "phone": phone, "governorate_id": governorate.pk,
         "address": "12 Nile St", "notes": "call first", "items": [item],
     }
@@ -115,7 +115,7 @@ def test_guest_checkout_validation(api_client, product, governorate, category):
                   variant_id=variant.pk)
     assert resp.status_code == 400
     resp = api_client.post("/api/v1/orders/guest-checkout/", {
-        "idempotency_key": "g-many", "recipient_name": "G",
+        "idempotency_key": "g-many-000000000", "recipient_name": "G",
         "phone": "01012345678", "governorate_id": governorate.pk,
         "address": "S",
         "items": [{"product_id": product.pk, "quantity": 1}] * 51,

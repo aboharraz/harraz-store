@@ -128,6 +128,17 @@ class ProductWriteSerializer(serializers.ModelSerializer):
         if cost is not None and cost < Decimal("0"):
             raise serializers.ValidationError(
                 {"cost_price": "Cost price cannot be negative."})
+        # Binding rule (Ahmed): wholesale MOQ is 30 per product. A
+        # lower value would unlock wholesale pricing below 30 units.
+        moq = attrs.get("min_wholesale_qty")
+        if moq is not None and moq < 30:
+            raise serializers.ValidationError(
+                {"min_wholesale_qty":
+                 "Wholesale minimum quantity is 30 per product."})
+        compare = pick("compare_at_price")
+        if compare is not None and compare < Decimal("0"):
+            raise serializers.ValidationError(
+                {"compare_at_price": "Cannot be negative."})
         return attrs
 
     class Meta:

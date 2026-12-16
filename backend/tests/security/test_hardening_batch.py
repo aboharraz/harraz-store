@@ -119,7 +119,7 @@ def test_guest_reservation_expires_sooner_than_account_orders(
         api_client, stocked_product, governorate):
     assert _guest(api_client, stocked_product, governorate, key="exp-1",
                   qty=1).status_code == 201
-    order = Order.objects.get(idempotency_key="exp-1")
+    order = Order.objects.get(idempotency_key="exp-1".ljust(16, "0"))
     Order.objects.filter(pk=order.pk).update(
         created_at=timezone.now() - timedelta(hours=13))
     assert expire_reservations() == [order.number]

@@ -129,7 +129,9 @@ class GuestCheckoutItemSerializer(serializers.Serializer):
 
 class GuestCheckoutSerializer(serializers.Serializer):
     """Guest payload: no prices/totals accepted — server pricing only."""
-    idempotency_key = serializers.CharField(max_length=80)
+    # Phone + this key returns the guest order and its lookup token
+    # on retry, so the key must be unguessable (frontend: UUID).
+    idempotency_key = serializers.CharField(min_length=16, max_length=80)
     recipient_name = serializers.CharField(max_length=120)
     phone = serializers.CharField(max_length=25)
     governorate_id = serializers.IntegerField()

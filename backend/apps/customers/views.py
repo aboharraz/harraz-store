@@ -60,6 +60,9 @@ class AddressViewSet(viewsets.ModelViewSet):
 class WholesaleApplicationViewSet(viewsets.ModelViewSet):
     serializer_class = WholesaleApplicationSerializer
     permission_classes = [IsAuthenticated]
+    # Applications are create/read + staff review only: no client
+    # PATCH/DELETE of a submitted (or decided) application.
+    http_method_names = ["get", "post", "head", "options"]
 
     def get_queryset(self):
         user = self.request.user

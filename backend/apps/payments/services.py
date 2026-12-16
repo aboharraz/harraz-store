@@ -36,6 +36,9 @@ def create_payment_attempt(*, order, method: str,
             idempotency_key=idempotency_key
         ).first()
         if existing is not None:
+            if existing.order_id != order.pk:
+                raise ValidationError(
+                    "Idempotency key already used for another order.")
             return existing
     return PaymentAttempt.objects.create(
         order=order, method=method, amount=order.total,
@@ -73,6 +76,11 @@ def mark_cod_collected(*, actor, attempt: PaymentAttempt) -> PaymentAttempt:
         return attempt
     if attempt.order.status != OrderStatus.DELIVERED:
         raise ValidationError("COD is collected on delivery.")
+    if not attempt.order.shipping_fee_known:
+        # Provisional total: collecting it would mark FULLY_PAID on an
+        # amount that excludes the still-unconfirmed shipping fee.
+        raise ValidationError(
+            "Shipping fee is not known yet; the total is provisional.")
     if (attempt.order.deposit_status == DepositStatus.VERIFIED
             and attempt.amount > attempt.order.remaining_amount):
         # Deposit already paid separately: collecting the full-total
@@ -208,8 +216,16 @@ def submit_deposit_evidence(*, actor, order, channel: str,
     if actor.pk != order.user_id and actor.role not in _STAFF:
         raise PermissionDenied(
             "You cannot submit deposit evidence for this order.")
+    # Lock the order row so a concurrent cancel/transition cannot
+    # race evidence onto a dead order (audit 2026-12-16).
+    order = Order.objects.select_for_update().get(pk=order.pk)
+    if order.status in (OrderStatus.CANCELLED, OrderStatus.RETURNED):
+        raise ValidationError(
+            "This order is cancelled/returned; no deposit is due.")
     if order.deposit_status == DepositStatus.FULLY_PAID:
         raise ValidationError("This order is already fully paid.")
+    if order.deposit_status == DepositStatus.VERIFIED:
+        raise ValidationError("The deposit is already verified.")
     # Availability before deposit (Ahmed 2026-12-16): no deposit is
     # accepted while the order is still PLACED awaiting the store's
     # availability confirmation.
@@ -269,6 +285,11 @@ def verify_deposit(*, actor, verification: DepositVerification,
                          VerificationStatus.REJECTED):
         return record
     order = record.order
+    if approve and order.status in (
+            OrderStatus.CANCELLED, OrderStatus.RETURNED):
+        raise ValidationError(
+            "Cannot verify a deposit for a cancelled/returned order; "
+            "reject it and refund through the refund flow instead.")
     if approve:
         record.status = VerificationStatus.VERIFIED
         record.verified_by = actor

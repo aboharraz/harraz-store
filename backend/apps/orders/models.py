@@ -124,7 +124,14 @@ class Order(TimeStampedModel):
     landmark = models.CharField(max_length=200, blank=True)
     # Money (EGP, Decimal, server-computed)
     subtotal = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0"))
+    # Shipping is shared (Ahmed 2026-12-16): the customer pays 60%
+    # of the configured fee and the store absorbs 40%. shipping_fee
+    # is the CUSTOMER share (the amount inside total/deposit);
+    # shipping_store_share is the store's 40% snapshot, so the full
+    # configured fee = shipping_fee + shipping_store_share.
     shipping_fee = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0"))
+    shipping_store_share = models.DecimalField(
+        max_digits=12, decimal_places=2, default=Decimal("0"))
     total = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0"))
     # Deposit snapshot (50% of total incl. shipping), computed
     # server-side at checkout and never recomputed afterwards, so a

@@ -23,7 +23,7 @@ import { getProduct, loc } from "../../data/catalog.ts";
 import type { Product } from "../../data/catalog.ts";
 import { cartTotals } from "../pricing/pricing.ts";
 import type { PriceMode } from "../pricing/pricing.ts";
-import { WHATSAPP_NUMBER, depositConfig, depositSplit, WHATSAPP_MESSAGE_SOFT_LIMIT, WHATSAPP_MESSAGE_HARD_LIMIT } from "../../config/checkout.config.ts";
+import { WHATSAPP_NUMBER, depositConfig, depositSplit, shippingSplit, WHATSAPP_MESSAGE_SOFT_LIMIT, WHATSAPP_MESSAGE_HARD_LIMIT } from "../../config/checkout.config.ts";
 import { formatEGP } from "../../i18n/formatters.js";
 import { normalizeEgyptianPhone } from "../../utils/phone.ts";
 
@@ -45,6 +45,11 @@ export interface StoreOrder {
   /** Real discounts only (compare-at savings). 0 when none exist. */ discountMinor: number;
   /** null = shipping not configured; confirmed with the order, never invented. */
   shippingMinor: number | null;
+  /** Full configured fee + store's 40% share (customer pays 60%). */
+  shippingFullMinor?: number | null;
+  shippingStoreMinor?: number | null;
+  /** False until the store confirms availability — deposit not due. */
+  availabilityConfirmed?: boolean;
   totalMinor: number;
   /** WhatsApp method only: 50% deposit split (checkout.config.ts).
    *  For API orders these are the SERVER-stored values. */
@@ -137,7 +142,11 @@ export function buildOrder(input: {
 
   // Re-price EVERYTHING from the catalog — cart input carries no prices.
   const totals = cartTotals(resolved, input.isWholesaleAccount === true);
-  const shippingMinor = input.shippingMinor ?? null;
+  // input.shippingMinor is the FULL configured fee; the customer
+  // pays 60%, the store absorbs 40% (Ahmed 2026-12-16).
+  const shippingFullMinor = input.shippingMinor ?? null;
+  const shipSplit = shippingFullMinor != null ? shippingSplit(shippingFullMinor) : null;
+  const shippingMinor = shipSplit?.customerMinor ?? null;
   const totalMinor = totals.subtotalMinor + (shippingMinor ?? 0);
   const warnings: string[] = totals.hasProblems ? ["below_moq_priced_retail"] : [];
   const split = input.method === "whatsapp" ? depositSplit(totalMinor) : null;
@@ -161,6 +170,9 @@ export function buildOrder(input: {
     compareTotalMinor: totals.compareTotalMinor,
     discountMinor: totals.savingsMinor,
     shippingMinor,
+    shippingFullMinor,
+    shippingStoreMinor: shipSplit?.storeMinor ?? null,
+    availabilityConfirmed: false,
     totalMinor,
     depositMinor: split?.depositMinor ?? null,
     remainingMinor: split?.remainingMinor ?? null,
@@ -233,9 +245,10 @@ const L = {
     option: "Option", retail: "Retail", wholesale: "Wholesale",
     subtotal: "Subtotal", shipping: "Shipping", shippingTbd: "Shipping fee to be confirmed on WhatsApp",
     area: "Delivery Area", depositKnownTotal: " (on the known total, before shipping)",
-    discount: "Discounts", total: "Total", deposit: "Required Deposit (50%)", remaining: "Remaining Balance",
-    address: "Delivery Address", notes: "Customer Notes", closing: "Please confirm the order and deposit.",
-    statusNote: "Order status: Registered — deposit pending verification. Opening WhatsApp does NOT pay for this order, and the order is NOT confirmed or reserved until the store verifies the deposit.",
+    discount: "Discounts", total: "Total", deposit: "Deposit after availability confirmation (50%)", remaining: "Remaining Balance",
+    shippingShare: "Shipping is shared: you pay 60%, the store pays 40%",
+    address: "Delivery Address", notes: "Customer Notes", closing: "Please confirm the items are available first — I will pay the deposit after your confirmation.",
+    statusNote: "Order status: Registered — waiting for the store to confirm availability. Do NOT pay the deposit yet; the store will ask for it after confirming the items are available.",
     truncated: "[Notes shortened so this message can be sent via WhatsApp]",
   },
   ar: {
@@ -244,9 +257,10 @@ const L = {
     option: "النوع", retail: "قطاعي", wholesale: "جملة",
     subtotal: "المجموع الفرعي", shipping: "الشحن", shippingTbd: "رسوم الشحن تُؤكد على واتساب",
     area: "منطقة التوصيل", depositKnownTotal: " (على الإجمالي المعروف قبل الشحن)",
-    discount: "الخصومات", total: "الإجمالي", deposit: "العربون المطلوب (50%)", remaining: "المبلغ المتبقي",
-    address: "عنوان التوصيل", notes: "ملاحظات العميل", closing: "من فضلك أكّد الطلب والعربون.",
-    statusNote: "حالة الطلب: مسجل — العربون في انتظار التحقق. فتح واتساب لا يعني دفع الطلب، والطلب غير مؤكد وغير محجوز حتى يتحقق المتجر من العربون.",
+    discount: "الخصومات", total: "الإجمالي", deposit: "العربون بعد تأكيد التوفر (50%)", remaining: "المبلغ المتبقي",
+    shippingShare: "الشحن بالمشاركة: إنت تدفع 60% والمتجر يدفع 40%",
+    address: "عنوان التوصيل", notes: "ملاحظات العميل", closing: "من فضلك أكّد الأول إن المنتجات متاحة — وهدفع العربون بعد تأكيدك.",
+    statusNote: "حالة الطلب: مسجل — في انتظار تأكيد المتجر لتوفر المنتجات. متدفعش العربون دلوقتي؛ المتجر هيطلبه بعد ما يأكد التوفر.",
     truncated: "[تم اختصار الملاحظات حتى يمكن إرسال الرسالة عبر واتساب]",
   },
 } as const;
@@ -277,6 +291,9 @@ export function buildWhatsAppMessage(order: StoreOrder, locale: string): string 
     out.push(areaName && order.shippingMinor != null
       ? `${t.shipping} (${areaName}): ${money(order.shippingMinor)}`
       : `${t.shipping}: ${order.shippingMinor != null ? money(order.shippingMinor) : t.shippingTbd}`);
+    if (order.shippingMinor != null && order.shippingFullMinor != null && order.shippingStoreMinor != null) {
+      out.push(`${t.shippingShare} (${money(order.shippingFullMinor)} → ${money(order.shippingMinor)})`);
+    }
     out.push(`${t.total}: ${money(order.totalMinor)}`);
     if (order.method === "whatsapp" && order.depositMinor != null && order.remainingMinor != null) {
       // Unknown shipping: the deposit is on the known total only and

@@ -92,8 +92,9 @@ def test_storefront_sequence_end_to_end(api_client, customer, stocked_product,
     assert resp.status_code == 201, resp.data
     # Server numbers the WhatsApp message must use verbatim:
     assert resp.data["number"].startswith("HZ-")
-    assert Decimal(resp.data["shipping_fee"]) == Decimal("45.00")
-    assert Decimal(resp.data["total"]) == Decimal(resp.data["subtotal"]) + Decimal("45.00")
+    assert Decimal(resp.data["shipping_fee"]) == Decimal("27.00")  # 60% of 45
+    assert Decimal(resp.data["shipping_store_share"]) == Decimal("18.00")
+    assert Decimal(resp.data["total"]) == Decimal(resp.data["subtotal"]) + Decimal("27.00")
     # Duplicate submit with the same key returns the SAME order (200).
     again = api_client.post("/api/v1/checkout/", {
         "idempotency_key": "storefront-contract-1",

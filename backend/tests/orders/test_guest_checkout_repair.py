@@ -86,7 +86,10 @@ def test_guest_checkout_with_rate_and_idempotent_retry(
                    use_area=False)
     assert first.status_code == 201
     assert first.data["shipping_fee_known"] is True
-    assert Decimal(first.data["total"]) == Decimal("250.00")
+    assert Decimal(first.data["total"]) == Decimal("230.00")  # 200 + 60% of 50 shipping
+    assert Decimal(first.data["shipping_store_share"]) == Decimal("20.00")
+    assert first.data["availability_confirmed"] is False
+    assert first.data["deposit_due_now"] is False
     second = _guest(api_client, product, governorate, qty=1,
                     phone="01012345678",
                     use_area=False)  # same normalized phone + key
@@ -268,7 +271,7 @@ def test_collect_remaining_balance(api_client, customer, staff, product,
                            {}, format="json")
     assert resp.status_code == 200, resp.data
     assert resp.data["deposit_status"] == "FULLY_PAID"
-    assert Decimal(resp.data["remaining_payment_attempt"]["amount"]) == Decimal("125.00")
+    assert Decimal(resp.data["remaining_payment_attempt"]["amount"]) == Decimal("115.00")
     # Idempotent repeat: same attempt, one transaction.
     again = api_client.post(f"/api/v1/orders/{order_id}/collect-remaining/",
                             {}, format="json")

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildOrder, createOrderIdempotent, generateOrderRef, buildWhatsAppMessage, buildWhatsAppUrl, listOrders } from "../src/domain/orders/orders.ts";
-import { depositSplit, depositConfig, WHATSAPP_NUMBER } from "../src/config/checkout.config.ts";
+import { depositSplit, depositConfig, shippingSplit, depositPreview, WHATSAPP_NUMBER } from "../src/config/checkout.config.ts";
 import { getProduct, setCatalogData } from "../src/data/catalog.ts";
 import { DEMO_PRODUCTS, DEMO_CATEGORIES } from "../src/data/fixtures/demoCatalog.ts";
 // Phase 6B: the runtime catalog starts empty (production = real API);
@@ -106,12 +106,16 @@ test("deposit includes shipping when a shipping amount is actually configured", 
   const r = buildOrder({ lines: [{ slug: "gan-charger-25w", qty: 1, mode: "retail" }], customer, method: "whatsapp", shippingMinor: 6001, random: rng });
   assert.equal(r.ok, true);
   const p = getProduct("gan-charger-25w");
-  assert.equal(r.order.totalMinor, p.priceMinor + 6001);
-  assert.equal(r.order.depositMinor, Math.ceil((p.priceMinor + 6001) / 2));
+  // Shipping shared 40/60: full 6001 -> customer 3601, store 2400.
+  assert.equal(r.order.shippingMinor, 3601);
+  assert.equal(r.order.shippingStoreMinor, 2400);
+  assert.equal(r.order.totalMinor, p.priceMinor + 3601);
+  assert.equal(r.order.depositMinor, Math.ceil((p.priceMinor + 3601) / 2));
   assert.equal(r.order.depositMinor + r.order.remainingMinor, r.order.totalMinor);
   const msg = buildWhatsAppMessage(r.order, "en");
-  assert.ok(msg.includes(`Shipping: ${formatEGP(6001, "en")}`));
-  assert.ok(msg.includes(`Required Deposit (50%): ${formatEGP(r.order.depositMinor, "en")}`));
+  assert.ok(msg.includes(`Shipping: ${formatEGP(3601, "en")}`));
+  assert.ok(msg.includes("you pay 60%, the store pays 40%"));
+  assert.ok(msg.includes(`Deposit after availability confirmation (50%): ${formatEGP(r.order.depositMinor, "en")}`));
 });
 
 test("WhatsApp message (en) has the full brief structure and correct amounts", () => {
@@ -130,17 +134,16 @@ test("WhatsApp message (en) has the full brief structure and correct amounts", (
   // Shipping unknown in this fixture: deposit is labelled as being on
   // the known total before shipping (Al-Dahshan areas, 2026-12-13).
   assert.ok(msg.includes("Shipping fee to be confirmed on WhatsApp"));
-  assert.ok(msg.includes(`Required Deposit (50%) (on the known total, before shipping): ${formatEGP(o.depositMinor, "en")}`));
+  assert.ok(msg.includes(`Deposit after availability confirmation (50%) (on the known total, before shipping): ${formatEGP(o.depositMinor, "en")}`));
   assert.ok(msg.includes(`Remaining Balance: ${formatEGP(o.remainingMinor, "en")}`));
   assert.ok(msg.includes("Vodafone Cash to 01043374349"));
   assert.ok(msg.includes("InstaPay to 01068454058"));
   assert.ok(!msg.includes("Vodafone Cash to 01068454058")); // swapped pairing must never appear
   assert.ok(!msg.includes("InstaPay to 01043374349"));
   // Phase 2.1 §7: explicit status statements.
-  assert.ok(msg.includes("deposit pending verification"));
-  assert.ok(msg.includes("does NOT pay"));
-  assert.ok(msg.includes("NOT confirmed or reserved"));
-  assert.ok(msg.includes("Please confirm the order and deposit."));
+  assert.ok(msg.includes("waiting for the store to confirm availability"));
+  assert.ok(msg.includes("Do NOT pay the deposit yet"));
+  assert.ok(msg.includes("Please confirm the items are available first"));
 });
 
 test("WhatsApp message (ar) mirrors the structure in Arabic", () => {
@@ -150,9 +153,9 @@ test("WhatsApp message (ar) mirrors the structure in Arabic", () => {
   assert.ok(msg.includes(`رقم الطلب: ${o.ref}`));
   assert.ok(msg.includes("فودافون كاش إلى 01043374349"));
   assert.ok(msg.includes("إنستا باي إلى 01068454058"));
-  assert.ok(msg.includes("العربون في انتظار التحقق"));
-  assert.ok(msg.includes("غير مؤكد وغير محجوز"));
-  assert.ok(msg.includes("العربون المطلوب (50%)"));
+  assert.ok(msg.includes("في انتظار تأكيد المتجر لتوفر المنتجات"));
+  assert.ok(msg.includes("متدفعش العربون دلوقتي"));
+  assert.ok(msg.includes("العربون بعد تأكيد التوفر (50%)"));
 });
 
 test("wa.me URL targets the official number and round-trips the exact message", () => {
@@ -243,4 +246,13 @@ test("WhatsApp message carries cart + governorate/address and NO city (2026-12-1
   assert.equal("city" in body, false);
   assert.equal(body.governorate, 4);
   assert.equal(body.street, cust.address);
+});
+
+test("shipping split 40/60 and preview include only customer share", () => {
+  assert.deepEqual(shippingSplit(3000), { customerMinor: 1800, storeMinor: 1200 });
+  const prev = depositPreview(20000, 3000);
+  assert.equal(prev.shippingMinor, 1800);
+  assert.equal(prev.shippingStoreMinor, 1200);
+  assert.equal(prev.totalMinor, 21800);
+  assert.equal(prev.depositMinor, 10900);
 });

@@ -84,6 +84,19 @@ class OrderItemSerializer(serializers.ModelSerializer):
 
 class OrderSerializer(serializers.ModelSerializer):
     items = OrderItemSerializer(many=True, read_only=True)
+    # Availability-before-deposit (Ahmed 2026-12-16): a PLACED order
+    # is waiting for the store to confirm the items are available;
+    # the deposit is only due after that confirmation (CONFIRMED+).
+    availability_confirmed = serializers.SerializerMethodField()
+    deposit_due_now = serializers.SerializerMethodField()
+
+    def get_availability_confirmed(self, obj):
+        return obj.status in ("CONFIRMED", "PREPARING", "SHIPPED",
+                              "DELIVERED", "RETURNED")
+
+    def get_deposit_due_now(self, obj):
+        return (self.get_availability_confirmed(obj)
+                and obj.deposit_status in ("PENDING", "REJECTED"))
 
     class Meta:
         model = Order
@@ -92,8 +105,10 @@ class OrderSerializer(serializers.ModelSerializer):
             "delivery_method", "recipient_name", "phone", "governorate_name",
             "city_name", "delivery_area", "delivery_area_name",
             "street", "building", "apartment", "landmark",
-            "subtotal", "shipping_fee", "shipping_fee_known", "total",
+            "subtotal", "shipping_fee", "shipping_store_share",
+            "shipping_fee_known", "total",
             "deposit_amount", "remaining_amount", "deposit_status",
+            "availability_confirmed", "deposit_due_now",
             "customer_notes",
             "created_at", "updated_at",
         ]

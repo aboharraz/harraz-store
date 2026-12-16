@@ -478,7 +478,10 @@ def _order_row(order, *, detail=False) -> dict:
             or sum(item.quantity for item in items)),
         "subtotal": _money(order.subtotal),
         "shipping_fee": _money(order.shipping_fee),
+        "shipping_store_share": _money(order.shipping_store_share),
         "shipping_fee_known": order.shipping_fee_known,
+        "availability_confirmed": order.status in (
+            "CONFIRMED", "PREPARING", "SHIPPED", "DELIVERED", "RETURNED"),
         "total": _money(order.total),
         "deposit_amount": _money(order.deposit_amount),
         "remaining_amount": _money(order.remaining_amount),

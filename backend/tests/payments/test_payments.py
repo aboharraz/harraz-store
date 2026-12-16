@@ -44,7 +44,7 @@ def test_cod_collection_flow(api_client, customer, staff, stocked_product,
     assert collected.status == "CONFIRMED"
     txn = PaymentTransaction.objects.get(attempt=attempt)
     assert txn.type == "CHARGE" and txn.status == "SUCCESS"
-    assert txn.amount == Decimal("250.00")  # 200 + 50 shipping
+    assert txn.amount == Decimal("230.00")  # 200 + 60% of 50 shipping
 
 
 def test_cod_cannot_be_collected_before_delivery(customer, staff,
@@ -163,9 +163,9 @@ def test_refund_flow_and_over_refund_protection(api_client, customer, staff,
     assert done.status == "COMPLETED"
     assert PaymentTransaction.objects.filter(
         attempt=attempt, type="REFUND", status="SUCCESS").count() == 1
-    # Remaining paid is 150; a second refund above that is rejected.
+    # Remaining paid is 130; a second refund above that is rejected.
     refund2 = request_refund(actor=customer, order=order,
-                             amount=Decimal("150.00"))
+                             amount=Decimal("130.00"))
     with pytest.raises(ValidationError):
         request_refund(actor=customer, order=order, amount=Decimal("150.01"))
     process_refund(actor=administrator, refund=refund2, approve=True)

@@ -46,8 +46,8 @@ export const depositConfig: DepositConfig = {
     { name: "InstaPay", number: "01068454058" },
   ],
   channelInstructions: {
-    en: "Pay the deposit via Vodafone Cash to 01043374349, or via InstaPay to 01068454058, then send the payment receipt/screenshot here on WhatsApp. Your reservation is NOT confirmed until the store verifies the deposit.",
-    ar: "ادفع العربون عبر فودافون كاش إلى 01043374349، أو عبر إنستا باي إلى 01068454058، ثم أرسل إيصال/لقطة الدفع هنا على واتساب. الحجز غير مؤكد حتى يتحقق المتجر من العربون.",
+    en: "Do NOT pay the deposit yet. The store first confirms the items are available, then asks you to pay the deposit via Vodafone Cash to 01043374349, or via InstaPay to 01068454058, and send the payment receipt/screenshot here on WhatsApp.",
+    ar: "متدفعش العربون دلوقتي. المتجر هيأكد الأول إن المنتجات متاحة، وبعدها هيطلب منك تدفع العربون عبر فودافون كاش إلى 01043374349، أو عبر إنستا باي إلى 01068454058، وتبعت إيصال/لقطة الدفع هنا على واتساب.",
   },
 };
 
@@ -90,13 +90,31 @@ export const WHATSAPP_MESSAGE_HARD_LIMIT = 6000; // chars — truncate notes, ne
  *  when unknown, shippingMinor is null and the caller must label the
  *  preview "before shipping — final deposit includes shipping". The
  *  server figure after placement is always final. */
+/** Shipping shared (Ahmed 2026-12-16): customer pays 60% of the
+ *  configured fee, the store absorbs 40%. Customer share rounds UP
+ *  to the piastre; shares always sum to the full fee. Mirror of the
+ *  backend shipping_split_for — the server figure stays final. */
+export const SHIPPING_CUSTOMER_PERCENT = 60;
+export const SHIPPING_STORE_PERCENT = 40;
+export function shippingSplit(fullFeeMinor: number): { customerMinor: number; storeMinor: number } {
+  const full = Math.max(0, Math.round(fullFeeMinor));
+  const customerMinor = Math.ceil((full * SHIPPING_CUSTOMER_PERCENT) / 100);
+  return { customerMinor, storeMinor: full - customerMinor };
+}
+
 export function depositPreview(subtotalMinor: number, shippingEstimateMinor: number | null): {
-  subtotalMinor: number; shippingMinor: number | null; totalMinor: number;
+  subtotalMinor: number; shippingMinor: number | null;
+  shippingFullMinor: number | null; shippingStoreMinor: number | null;
+  totalMinor: number;
   depositMinor: number; remainingMinor: number; includesShipping: boolean;
 } {
-  const shippingMinor = shippingEstimateMinor != null && Number.isFinite(shippingEstimateMinor) && shippingEstimateMinor >= 0
+  // shippingEstimateMinor is the FULL configured fee; only the
+  // customer's 60% share enters the preview total/deposit.
+  const shippingFullMinor = shippingEstimateMinor != null && Number.isFinite(shippingEstimateMinor) && shippingEstimateMinor >= 0
     ? Math.round(shippingEstimateMinor) : null;
+  const split = shippingFullMinor != null ? shippingSplit(shippingFullMinor) : null;
+  const shippingMinor = split?.customerMinor ?? null;
+  const shippingStoreMinor = split?.storeMinor ?? null;
   const totalMinor = subtotalMinor + (shippingMinor ?? 0);
-  const split = depositSplit(totalMinor);
-  return { subtotalMinor, shippingMinor, totalMinor, ...split, includesShipping: shippingMinor != null };
+  return { subtotalMinor, shippingMinor, shippingFullMinor, shippingStoreMinor, totalMinor, ...depositSplit(totalMinor), includesShipping: shippingMinor != null };
 }

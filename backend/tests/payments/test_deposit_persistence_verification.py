@@ -52,12 +52,12 @@ def test_checkout_persists_deposit_including_shipping(
         customer, stocked_product, address, shipping_rate):
     order = _order(customer, "dep-1", stocked_product,
                    delivery="DELIVERY", address=address)
-    assert order.total == Decimal("250.00")  # 200 + 50 shipping
-    assert order.deposit_amount == Decimal("125.00")
-    assert order.remaining_amount == Decimal("125.00")
+    assert order.total == Decimal("230.00")  # 200 + 60% of 50 shipping
+    assert order.deposit_amount == Decimal("115.00")
+    assert order.remaining_amount == Decimal("115.00")
     assert order.deposit_status == "PENDING"
     order.refresh_from_db()  # values are stored, not computed on read
-    assert order.deposit_amount == Decimal("125.00")
+    assert order.deposit_amount == Decimal("115.00")
 
 
 def test_checkout_response_carries_server_deposit_fields(
@@ -69,8 +69,8 @@ def test_checkout_response_carries_server_deposit_fields(
         "idempotency_key": "dep-api-1", "delivery_method": "DELIVERY",
         "address": address.pk}, format="json")
     assert created.status_code in (200, 201)
-    assert created.data["deposit_amount"] == "125.00"
-    assert created.data["remaining_amount"] == "125.00"
+    assert created.data["deposit_amount"] == "115.00"
+    assert created.data["remaining_amount"] == "115.00"
     assert created.data["deposit_status"] == "PENDING"
 
 
@@ -107,6 +107,10 @@ def test_migration_backfill_derives_deposit_from_existing_totals(
 # ── Manual verification ─────────────────────────────────────────────────────
 
 def _submit(api_client, user, order, **over):
+    # Availability confirmed by the store first (Ahmed 2026-12-16):
+    # deposit evidence is only accepted after that.
+    Order.objects.filter(pk=order.pk, status="PLACED").update(
+        status="CONFIRMED")
     api_client.force_authenticate(user)
     body = {"order": order.pk, "channel": "VODAFONE_CASH",
             "payment_reference": "vc-ref-001",

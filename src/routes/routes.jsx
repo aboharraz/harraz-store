@@ -49,6 +49,7 @@ const storeChildren = [
   { path: "/faq", element: page(() => import("../pages/store/StaticPage.tsx"), "StaticPage") },
   { path: "/shipping", element: page(() => import("../pages/store/StaticPage.tsx"), "StaticPage") },
   { path: "/returns-warranty", element: page(() => import("../pages/store/StaticPage.tsx"), "StaticPage") },
+  { path: "/returns", element: page(() => import("../pages/store/StaticPage.tsx"), "StaticPage") },
   { path: "/privacy", element: page(() => import("../pages/store/StaticPage.tsx"), "StaticPage") },
   { path: "/terms", element: page(() => import("../pages/store/StaticPage.tsx"), "StaticPage") },
   { path: "/quality", element: page(() => import("../pages/store/StaticPage.tsx"), "StaticPage") },

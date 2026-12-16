@@ -57,8 +57,9 @@ def test_server_total_includes_shipping_and_ignores_client_totals(
     from apps.orders.models import Order
     order = Order.objects.get(pk=created.data["id"])
     assert order.subtotal == Decimal("200.00")
-    assert order.shipping_fee == Decimal("50.00")
-    assert order.total == Decimal("250.00")  # NOT the client's 0.01
+    assert order.shipping_fee == Decimal("30.00")  # 60% of 50
+    assert order.shipping_store_share == Decimal("20.00")
+    assert order.total == Decimal("230.00")  # NOT the client's 0.01
     assert order.total == order.subtotal + order.shipping_fee
 
 
@@ -67,7 +68,7 @@ def test_payment_attempt_amount_equals_server_total(
     order = _order(customer, "audit-amt-1", "DELIVERY", address,
                    product=stocked_product)
     attempt = create_payment_attempt(order=order, method="COD")
-    assert attempt.amount == order.total == Decimal("250.00")
+    assert attempt.amount == order.total == Decimal("230.00")
 
 
 def test_wholesale_order_total_uses_server_wholesale_price(

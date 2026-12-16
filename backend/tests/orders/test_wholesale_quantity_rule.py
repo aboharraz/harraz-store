@@ -58,9 +58,9 @@ def test_regular_customer_above_moq_stays_retail_at_checkout(
     assert resp.data["is_wholesale"] is False
     # Deposit stored server-side = 50% of the resulting total
     # (1000 subtotal + 50 configured shipping = 1050 -> deposit 525).
-    assert Decimal(resp.data["total"]) == Decimal("1050.00")
-    assert Decimal(resp.data["deposit_amount"]) == Decimal("525.00")
-    assert Decimal(resp.data["remaining_amount"]) == Decimal("525.00")
+    assert Decimal(resp.data["total"]) == Decimal("1030.00")  # +60% of 50 shipping
+    assert Decimal(resp.data["deposit_amount"]) == Decimal("515.00")
+    assert Decimal(resp.data["remaining_amount"]) == Decimal("515.00")
 
 
 def test_regular_customer_below_moq_stays_retail_at_checkout(

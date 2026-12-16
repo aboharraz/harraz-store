@@ -112,15 +112,15 @@ test("CSV formula injection escape + BOM round-trip", () => {
 });
 
 test("deposit preview includes shipping estimate; labelled when unknown", () => {
-  const withShip = depositPreview(160000, 5000); // 1600 + 50 shipping
-  assert.equal(withShip.totalMinor, 165000);
-  assert.equal(withShip.depositMinor, 82500);
-  assert.equal(withShip.remainingMinor, 82500);
+  const withShip = depositPreview(160000, 5000); // 1600 + 60% of 50 shipping
+  assert.equal(withShip.totalMinor, 163000);
+  assert.equal(withShip.depositMinor, 81500);
+  assert.equal(withShip.remainingMinor, 81500);
   assert.equal(withShip.includesShipping, true);
   const noShip = depositPreview(160000, null);
   assert.equal(noShip.includesShipping, false);
   assert.equal(noShip.shippingMinor, null);
   assert.equal(noShip.depositMinor, depositSplit(160000).depositMinor);
   const odd = depositPreview(101, 50);
-  assert.equal(odd.depositMinor + odd.remainingMinor, 151);
+  assert.equal(odd.depositMinor + odd.remainingMinor, 131); // 101 + 60% of 50
 });

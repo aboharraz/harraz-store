@@ -79,11 +79,11 @@ def test_guest_gadila_total_and_deposit(api_client, product, governorate):
                   area=_area("جديلة"))
     assert resp.status_code == 201, resp.data
     assert Decimal(resp.data["subtotal"]) == Decimal("200.00")
-    assert Decimal(resp.data["shipping_fee"]) == Decimal("30.00")
+    assert Decimal(resp.data["shipping_fee"]) == Decimal("18.00")  # 60% of 30
     assert resp.data["shipping_fee_known"] is True
-    assert Decimal(resp.data["total"]) == Decimal("230.00")
-    assert Decimal(resp.data["deposit_amount"]) == Decimal("115.00")
-    assert Decimal(resp.data["remaining_amount"]) == Decimal("115.00")
+    assert Decimal(resp.data["total"]) == Decimal("218.00")
+    assert Decimal(resp.data["deposit_amount"]) == Decimal("109.00")
+    assert Decimal(resp.data["remaining_amount"]) == Decimal("109.00")
     assert resp.data["delivery_area_name"] == "جديلة"
     order = Order.objects.get(number=resp.data["number"])
     assert order.delivery_area_name == "جديلة"
@@ -95,9 +95,9 @@ def test_guest_dekernes_total_and_deposit(api_client, product, governorate):
     resp = _guest(api_client, product, governorate, "a-dekernes",
                   area=_area("دكرنس"))
     assert resp.status_code == 201, resp.data
-    assert Decimal(resp.data["shipping_fee"]) == Decimal("180.00")
-    assert Decimal(resp.data["total"]) == Decimal("380.00")
-    assert Decimal(resp.data["deposit_amount"]) == Decimal("190.00")
+    assert Decimal(resp.data["shipping_fee"]) == Decimal("108.00")  # 60% of 180
+    assert Decimal(resp.data["total"]) == Decimal("308.00")
+    assert Decimal(resp.data["deposit_amount"]) == Decimal("154.00")
     assert resp.data["delivery_area_name"] == "دكرنس"
 
 
@@ -107,16 +107,16 @@ def test_guest_nabroh_special_fee(api_client, product, governorate):
     resp = _guest(api_client, product, governorate, "a-nabroh",
                   area=_area("نبروه"))
     assert resp.status_code == 201, resp.data
-    assert Decimal(resp.data["shipping_fee"]) == Decimal("15.00")
-    assert Decimal(resp.data["total"]) == Decimal("215.00")
-    assert Decimal(resp.data["deposit_amount"]) == Decimal("107.50")
+    assert Decimal(resp.data["shipping_fee"]) == Decimal("9.00")  # 60% of 15
+    assert Decimal(resp.data["total"]) == Decimal("209.00")
+    assert Decimal(resp.data["deposit_amount"]) == Decimal("104.50")
     assert resp.data["delivery_area_name"] == "نبروه"
     # القرى المجاورة لنبروه is its own selectable area at 30.
     resp = _guest(api_client, product, governorate, "a-nabroh-villages",
                   area=_area("القرى المجاورة لنبروه"))
     assert resp.status_code == 201, resp.data
-    assert Decimal(resp.data["shipping_fee"]) == Decimal("30.00")
-    assert Decimal(resp.data["total"]) == Decimal("230.00")
+    assert Decimal(resp.data["shipping_fee"]) == Decimal("18.00")  # 60% of 30
+    assert Decimal(resp.data["total"]) == Decimal("218.00")
 
 
 def test_client_tampered_fee_is_ignored(api_client, product, governorate):
@@ -127,9 +127,9 @@ def test_client_tampered_fee_is_ignored(api_client, product, governorate):
                   shipping_fee="0.00", fee="0", total="1.00",
                   deposit_amount="0.00")
     assert resp.status_code == 201, resp.data
-    assert Decimal(resp.data["shipping_fee"]) == Decimal("30.00")
-    assert Decimal(resp.data["total"]) == Decimal("230.00")
-    assert Decimal(resp.data["deposit_amount"]) == Decimal("115.00")
+    assert Decimal(resp.data["shipping_fee"]) == Decimal("18.00")  # 60% of 30
+    assert Decimal(resp.data["total"]) == Decimal("218.00")
+    assert Decimal(resp.data["deposit_amount"]) == Decimal("109.00")
 
 
 def test_dakahlia_without_area_is_refused(api_client, product, governorate):
@@ -182,9 +182,9 @@ def test_registered_checkout_with_area(api_client, customer, product,
         "shipping_fee": "0.00",  # tampered: ignored
     }, format="json")
     assert resp.status_code == 201, resp.data
-    assert Decimal(resp.data["shipping_fee"]) == Decimal("180.00")
-    assert Decimal(resp.data["total"]) == Decimal("380.00")
-    assert Decimal(resp.data["deposit_amount"]) == Decimal("190.00")
+    assert Decimal(resp.data["shipping_fee"]) == Decimal("108.00")  # 60% of 180
+    assert Decimal(resp.data["total"]) == Decimal("308.00")
+    assert Decimal(resp.data["deposit_amount"]) == Decimal("154.00")
     assert resp.data["delivery_area_name"] == "دكرنس"
 
 
@@ -262,5 +262,6 @@ def test_admin_orders_carry_area_name(api_client, product, governorate,
         assert resp.status_code == 200
         row = resp.data["results"][0]
         assert row["delivery_area_name"] == "جديلة"
-        assert Decimal(row["shipping_fee"]) == Decimal("30.00")
+        assert Decimal(row["shipping_fee"]) == Decimal("18.00")
+        assert Decimal(row["shipping_store_share"]) == Decimal("12.00")
         assert row["shipping_fee_known"] is True

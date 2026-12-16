@@ -210,6 +210,13 @@ def submit_deposit_evidence(*, actor, order, channel: str,
             "You cannot submit deposit evidence for this order.")
     if order.deposit_status == DepositStatus.FULLY_PAID:
         raise ValidationError("This order is already fully paid.")
+    # Availability before deposit (Ahmed 2026-12-16): no deposit is
+    # accepted while the order is still PLACED awaiting the store's
+    # availability confirmation.
+    if order.status == "PLACED":
+        raise ValidationError(
+            "Availability is not confirmed yet — do not pay the "
+            "deposit until the store confirms the items are available.")
     reference = payment_reference.strip()
     if reference and DepositVerification.objects.filter(
             channel=channel, payment_reference=reference).exists():

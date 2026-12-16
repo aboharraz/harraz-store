@@ -7,7 +7,7 @@
    - Navigations: network-first, falling back to the cached app shell offline.
    - NEVER cached: non-GET requests, checkout/admin routes, and any response
      that is not a static asset or image (no private or sensitive data). */
-const SW_VERSION = "v42-analytics-dashboard";
+const SW_VERSION = "v43-returns-shipping-availability";
 const STATIC_CACHE = `harraz-static-${SW_VERSION}`;
 const IMAGE_CACHE = `harraz-images-${SW_VERSION}`;
 const PRECACHE = ["/", "/index.html", "/favicon.svg", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/maskable-512.png",

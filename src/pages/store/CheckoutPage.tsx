@@ -427,7 +427,11 @@ export function CheckoutPage() {
               : selectedGov
                 ? <p className="text-muted">{t("shop.shippingUnknownWhatsapp")}</p>
                 : <p className="text-muted">{t("shop.shippingNote")}</p>}
+          {preview.shippingFullMinor != null && preview.shippingStoreMinor != null && (
+            <p className="text-muted">{t("shop.shippingShareNote")} ({formatEGP(preview.shippingFullMinor, locale)} → {formatEGP(preview.shippingMinor ?? 0, locale)})</p>
+          )}
           <p>{t("shop.total")}: <strong className="ltr-isolate">{formatEGP(preview.totalMinor, locale)}</strong></p>
+          <p className="text-muted">{t("shop.returnsNote")} <Link to="/returns-warranty">{t("pages.returnsWarranty")}</Link></p>
           {preview.shippingMinor != null && !selectedArea && <p className="text-muted">{t("shop.shippingEstimateNote")}</p>}
           {method === "whatsapp" && (
             <>

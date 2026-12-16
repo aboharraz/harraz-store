@@ -12,7 +12,7 @@ Checkout is the trust boundary of the whole system:
 import hashlib
 import hmac
 from datetime import timedelta
-from decimal import ROUND_CEILING, Decimal
+from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal
 
 from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -52,6 +52,42 @@ def deposit_split_for(total: Decimal) -> tuple[Decimal, Decimal]:
     deposit = (total * Decimal("0.5")).quantize(
         Decimal("0.01"), rounding=ROUND_CEILING)
     return deposit, total - deposit
+
+
+# Owner decisions 2026-12-16: shipping shared 40% store / 60%
+# customer; change-of-mind returns deduct 10% of the item price
+# (defect / non-conformity returns are never deducted).
+SHIPPING_CUSTOMER_PERCENT = Decimal("60")
+SHIPPING_STORE_PERCENT = Decimal("40")
+RETURN_DEDUCTION_PERCENT = Decimal("10")
+
+
+def shipping_split_for(full_fee: Decimal) -> tuple[Decimal, Decimal]:
+    """(customer_share, store_share) for a configured shipping fee.
+
+    Customer share = 60% rounded UP to the piastre; store share is
+    the remainder, so the two always sum to the full fee exactly.
+    Only the customer share enters the order total and deposit.
+    """
+    if full_fee <= 0:
+        return Decimal("0"), Decimal("0")
+    customer = (full_fee * SHIPPING_CUSTOMER_PERCENT / Decimal("100")).quantize(
+        Decimal("0.01"), rounding=ROUND_CEILING)
+    return customer, full_fee - customer
+
+
+def return_refund_for(item_amount: Decimal, *, defective: bool = False) -> tuple[Decimal, Decimal]:
+    """(refund, deduction) for a returned item amount.
+
+    Change-of-mind: 10% of the item price is deducted (Ahmed
+    2026-12-16). Defective / non-conforming items: full refund, no
+    deduction and no return-shipping cost to the customer.
+    """
+    if item_amount <= 0 or defective:
+        return max(item_amount, Decimal("0")), Decimal("0")
+    deduction = (item_amount * RETURN_DEDUCTION_PERCENT / Decimal("100")).quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return item_amount - deduction, deduction
 
 
 def resolve_shipping_fee(governorate, delivery_area_id=None):
@@ -161,11 +197,13 @@ def _checkout_atomic(*, user, idempotency_key: str, delivery_method: str,
         # resolve_shipping_fee. Unknown no longer refuses checkout:
         # the fee is confirmed on WhatsApp (shipping_fee_known=False),
         # exactly like guest checkout.
-        shipping_fee, shipping_fee_known, delivery_area = \
+        full_shipping_fee, shipping_fee_known, delivery_area = \
             resolve_shipping_fee(address.governorate, delivery_area_id)
     else:
-        shipping_fee, shipping_fee_known, delivery_area = \
+        full_shipping_fee, shipping_fee_known, delivery_area = \
             Decimal("0"), True, None
+    # 40/60 split: only the customer's 60% enters total/deposit.
+    shipping_fee, shipping_store_share = shipping_split_for(full_shipping_fee)
 
     # Wholesale thresholds are per PRODUCT: aggregate the quantity of
     # every item of the same product (its variants are separate items)
@@ -205,6 +243,7 @@ def _checkout_atomic(*, user, idempotency_key: str, delivery_method: str,
         landmark=address.landmark if address else "",
         subtotal=subtotal,
         shipping_fee=shipping_fee,
+        shipping_store_share=shipping_store_share,
         total=order_total,
         deposit_amount=deposit_amount,
         remaining_amount=remaining_amount,
@@ -401,8 +440,9 @@ def _guest_checkout_atomic(*, idempotency_key, recipient_name, phone,
         line_total = unit_price * quantity
         subtotal += line_total
         priced.append((product, variant, quantity, unit_price, line_total))
-    shipping_fee, shipping_fee_known, delivery_area = \
+    full_shipping_fee, shipping_fee_known, delivery_area = \
         resolve_shipping_fee(governorate, delivery_area_id)
+    shipping_fee, shipping_store_share = shipping_split_for(full_shipping_fee)
     total = subtotal + shipping_fee
     deposit_amount, remaining_amount = deposit_split_for(total)
     order = Order.objects.create(
@@ -411,7 +451,8 @@ def _guest_checkout_atomic(*, idempotency_key, recipient_name, phone,
         governorate_name=governorate.name, street=address.strip(),
         delivery_area=delivery_area,
         delivery_area_name=delivery_area.name_ar if delivery_area else "",
-        subtotal=subtotal, shipping_fee=shipping_fee, total=total,
+        subtotal=subtotal, shipping_fee=shipping_fee,
+        shipping_store_share=shipping_store_share, total=total,
         shipping_fee_known=shipping_fee_known,
         deposit_amount=deposit_amount, remaining_amount=remaining_amount,
         is_wholesale=False, idempotency_key=idempotency_key,

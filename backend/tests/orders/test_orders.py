@@ -32,15 +32,16 @@ def test_cart_and_checkout_totals_are_server_side(api_client, customer,
     # 2 x 200 retail + 50 configured shipping fee. Any client-supplied
     # totals would be ignored: the serializer does not accept them.
     assert Decimal(resp.data["subtotal"]) == Decimal("400.00")
-    assert Decimal(resp.data["shipping_fee"]) == Decimal("50.00")
-    assert Decimal(resp.data["total"]) == Decimal("450.00")
+    assert Decimal(resp.data["shipping_fee"]) == Decimal("30.00")  # 60% of 50
+    assert Decimal(resp.data["shipping_store_share"]) == Decimal("20.00")  # store 40%
+    assert Decimal(resp.data["total"]) == Decimal("430.00")
     # Stock reserved, not yet deducted.
     level = StockLevel.objects.get(product=stocked_product)
     assert (level.quantity, level.reserved) == (20, 2)
     # A COD payment attempt was created for the exact total.
     attempt = PaymentAttempt.objects.get(order__number=resp.data["number"])
     assert attempt.method == "COD"
-    assert attempt.amount == Decimal("450.00")
+    assert attempt.amount == Decimal("430.00")
 
 
 def test_checkout_idempotency_returns_same_order(api_client, customer,

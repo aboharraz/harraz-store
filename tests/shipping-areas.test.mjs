@@ -102,12 +102,15 @@ test("other governorate: unknown label + deposit on known total", () => {
 });
 
 test("preview: area fee included in total + 50% deposit before confirm", () => {
+  // Shipping shared 40/60: only the customer's 60% enters total.
   const gadila = depositPreview(20000, 3000);
-  assert.equal(gadila.totalMinor, 23000);
-  assert.equal(gadila.depositMinor, 11500);
+  assert.equal(gadila.shippingMinor, 1800);
+  assert.equal(gadila.shippingStoreMinor, 1200);
+  assert.equal(gadila.totalMinor, 21800);
+  assert.equal(gadila.depositMinor, 10900);
   const dekernes = depositPreview(20000, 18000);
-  assert.equal(dekernes.totalMinor, 38000);
-  assert.equal(dekernes.depositMinor, 19000);
+  assert.equal(dekernes.totalMinor, 30800);
+  assert.equal(dekernes.depositMinor, 15400);
   const unknown = depositPreview(20000, null);
   assert.equal(unknown.shippingMinor, null);
   assert.equal(unknown.depositMinor, 10000); // known total only

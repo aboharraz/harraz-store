@@ -20,7 +20,9 @@ export interface ApiOrder {
   id: number; number: string; status: string; stock_state: string; is_wholesale: boolean;
   items: ApiOrderItem[]; delivery_method: string; recipient_name: string; phone: string;
   governorate_name: string; city_name?: string; street: string;
-  subtotal: string; shipping_fee: string; total: string; customer_notes: string; created_at: string;
+  subtotal: string; shipping_fee: string; shipping_store_share?: string;
+  availability_confirmed?: boolean; deposit_due_now?: boolean;
+  total: string; customer_notes: string; created_at: string;
   // Server-stored deposit snapshot (deposit persistence phase): the
   // server computes and stores these at checkout — the frontend must
   // present THESE values, never its own split, for API orders.
@@ -226,6 +228,9 @@ export function storeOrderFromApi(o: ApiOrder, method: "cod" | "whatsapp"): Stor
     // shipping_fee_known === false: the fee is NOT confirmed — show
     // TBD, never a possibly-zero fee as if it were final.
     shippingMinor: o.shipping_fee_known === false ? null : minor(o.shipping_fee),
+    shippingStoreMinor: o.shipping_fee_known === false || o.shipping_store_share == null ? null : minor(o.shipping_store_share),
+    shippingFullMinor: o.shipping_fee_known === false || o.shipping_store_share == null ? null : minor(o.shipping_fee) + minor(o.shipping_store_share),
+    availabilityConfirmed: o.availability_confirmed === true,
     totalMinor,
     depositMinor: split?.depositMinor ?? null,
     remainingMinor: split?.remainingMinor ?? null,

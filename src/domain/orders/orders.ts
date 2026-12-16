@@ -246,7 +246,7 @@ const L = {
     subtotal: "Subtotal", shipping: "Shipping", shippingTbd: "Shipping fee to be confirmed on WhatsApp",
     area: "Delivery Area", depositKnownTotal: " (on the known total, before shipping)",
     discount: "Discounts", total: "Total", deposit: "Deposit after availability confirmation (50%)", remaining: "Remaining Balance",
-    shippingShare: "Shipping is shared: you pay 60%, the store pays 40%",
+    shippingShare: "Shipping is shared: you pay 60%, the store pays 40%", shippingDays: "Shipping days: orders are shipped on Wednesday or Thursday of each week, so your order moves on the nearest shipping day after availability and deposit confirmation.",
     address: "Delivery Address", notes: "Customer Notes", closing: "Please confirm the items are available first — I will pay the deposit after your confirmation.",
     statusNote: "Order status: Registered — waiting for the store to confirm availability. Do NOT pay the deposit yet; the store will ask for it after confirming the items are available.",
     truncated: "[Notes shortened so this message can be sent via WhatsApp]",
@@ -258,7 +258,7 @@ const L = {
     subtotal: "المجموع الفرعي", shipping: "الشحن", shippingTbd: "رسوم الشحن تُؤكد على واتساب",
     area: "منطقة التوصيل", depositKnownTotal: " (على الإجمالي المعروف قبل الشحن)",
     discount: "الخصومات", total: "الإجمالي", deposit: "العربون بعد تأكيد التوفر (50%)", remaining: "المبلغ المتبقي",
-    shippingShare: "الشحن بالمشاركة: إنت تدفع 60% والمتجر يدفع 40%",
+    shippingShare: "الشحن بالمشاركة: إنت تدفع 60% والمتجر يدفع 40%", shippingDays: "مواعيد الشحن: عملية الشحن بتتم يوم الأربعاء أو الخميس من كل أسبوع، فطلبك بيتحرك في أقرب يوم شحن بعد تأكيد التوفر والعربون.",
     address: "عنوان التوصيل", notes: "ملاحظات العميل", closing: "من فضلك أكّد الأول إن المنتجات متاحة — وهدفع العربون بعد تأكيدك.",
     statusNote: "حالة الطلب: مسجل — في انتظار تأكيد المتجر لتوفر المنتجات. متدفعش العربون دلوقتي؛ المتجر هيطلبه بعد ما يأكد التوفر.",
     truncated: "[تم اختصار الملاحظات حتى يمكن إرسال الرسالة عبر واتساب]",
@@ -295,6 +295,7 @@ export function buildWhatsAppMessage(order: StoreOrder, locale: string): string 
       out.push(`${t.shippingShare} (${money(order.shippingFullMinor)} → ${money(order.shippingMinor)})`);
     }
     out.push(`${t.total}: ${money(order.totalMinor)}`);
+    out.push(t.shippingDays);
     if (order.method === "whatsapp" && order.depositMinor != null && order.remainingMinor != null) {
       // Unknown shipping: the deposit is on the known total only and
       // says so — the final deposit follows the confirmed fee.

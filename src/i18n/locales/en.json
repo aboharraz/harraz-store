@@ -697,7 +697,8 @@
     "guestLimitUnits": "Guest orders are limited to a smaller quantity than you asked for. Sign in or contact the store on WhatsApp to place a larger order — your cart is unchanged.",
     "guestLimitOpenOrders": "You already have open orders waiting for the deposit. Complete or cancel them first, then place a new one — your cart is unchanged.",
     "shippingShareNote": "Shipping is shared: you pay 60% and the store pays 40% of the shipping fee.",
-    "returnsNote": "Exchange & returns: 14 days change-of-mind with a 10% deduction from the item price; defect or non-conformity within 30 days with no deduction."
+    "returnsNote": "Exchange & returns: 14 days change-of-mind with a 10% deduction from the item price; defect or non-conformity within 30 days with no deduction.",
+    "shippingDaysNote": "Shipping days: orders are shipped on Wednesday or Thursday of each week, so your order moves on the nearest shipping day after availability and deposit confirmation."
   },
   "account": {
     "title": "My Account",

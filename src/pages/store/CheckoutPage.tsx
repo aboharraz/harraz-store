@@ -433,6 +433,7 @@ export function CheckoutPage() {
           <p>{t("shop.total")}: <strong className="ltr-isolate">{formatEGP(preview.totalMinor, locale)}</strong></p>
           <p className="text-muted">{t("shop.returnsNote")} <Link to="/returns-warranty">{t("pages.returnsWarranty")}</Link></p>
           {preview.shippingMinor != null && !selectedArea && <p className="text-muted">{t("shop.shippingEstimateNote")}</p>}
+          <p className="text-muted" role="status">{t("shop.shippingDaysNote")}</p>
           {method === "whatsapp" && (
             <>
               <p>{t("shop.depositAmount")}: <strong className="ltr-isolate">{formatEGP(preview.depositMinor, locale)}</strong></p>

@@ -1,5 +1,5 @@
-.feedback-page { max-width: 640px; margin-inline: auto; text-align: center; }
-.feedback-form { display: grid; gap: 14px; text-align: start; margin-top: 18px; }
+.feedback-page { width: 100%; max-width: 640px; margin-inline: auto; text-align: center; overflow-x: clip; }
+.feedback-form { position: relative; display: grid; gap: 14px; text-align: start; margin-top: 18px; }
 .feedback-form fieldset { border: 1px solid var(--border, #8884); border-radius: 14px; padding: 12px; display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
 .feedback-kind { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
 .feedback-form label { display: grid; gap: 6px; font-weight: 600; }
@@ -8,5 +8,13 @@
   border: 1px solid var(--border, #8884);
   background: var(--surface, transparent); color: inherit; font: inherit;
 }
-.feedback-hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+/* Honeypot: clip it in place. Never offset it off-screen (left:-9999px):
+   in this RTL layout that stretched the page ~10000px wide and mobile
+   browsers zoomed out to fit, shrinking the page to a tiny strip. */
+.feedback-hp {
+  position: absolute; inset: 0 auto auto 0;
+  width: 1px; height: 1px; margin: -1px; padding: 0;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  border: 0; opacity: 0; pointer-events: none;
+}
 .feedback-sent { font-size: 1.1rem; padding: 24px 0; }

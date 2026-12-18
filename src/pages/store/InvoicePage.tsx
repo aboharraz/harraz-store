@@ -52,9 +52,18 @@ export function InvoicePage() {
     <section className="container page-shell invoice-page">
       <div className="invoice-card">
         <header className="invoice-head">
-          <div>
-            <p className="invoice-brand">HARRAZ STORE</p>
-            <h1>{t("invoice.title")}</h1>
+          <div className="invoice-brand-block">
+            <svg className="invoice-logo" viewBox="0 0 64 64" role="img" aria-label="HARRAZ STORE">
+              <rect x="2" y="2" width="60" height="60" rx="14" fill="#4A2C1A" stroke="#A97A56" strokeWidth="1.5" />
+              <rect x="17" y="15" width="9" height="34" rx="4.5" fill="#C7CDD6" />
+              <rect x="38" y="15" width="9" height="34" rx="4.5" fill="#C7CDD6" />
+              <polygon points="17,41 47,27 47,39 17,53" fill="#A97A56" />
+            </svg>
+            <div>
+              <p className="invoice-brand">HARRAZ STORE</p>
+              <p className="invoice-brand-sub">MOBILE ACCESSORIES</p>
+              <h1>{t("invoice.title")}</h1>
+            </div>
           </div>
           <button type="button" className="btn btn-primary btn-md invoice-print-btn"
             onClick={() => window.print()}>

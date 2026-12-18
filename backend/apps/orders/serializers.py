@@ -4,6 +4,7 @@ from apps.catalog.pricing import product_quantities, resolve_unit_price
 from apps.customers.models import normalize_egyptian_phone
 
 from .models import Cart, CartItem, Order, OrderItem
+from .services import invoice_path as _invoice_path
 
 
 class CartItemSerializer(serializers.ModelSerializer):
@@ -89,6 +90,13 @@ class OrderSerializer(serializers.ModelSerializer):
     # the deposit is only due after that confirmation (CONFIRMED+).
     availability_confirmed = serializers.SerializerMethodField()
     deposit_due_now = serializers.SerializerMethodField()
+    # Online buyer invoice (2026-12-18): signed link path, issued to
+    # whoever may already see this order (buyer at checkout/track,
+    # staff in admin). The token itself is never stored.
+    invoice_path = serializers.SerializerMethodField()
+
+    def get_invoice_path(self, obj):
+        return _invoice_path(obj)
 
     def get_availability_confirmed(self, obj):
         return obj.status in ("CONFIRMED", "PREPARING", "SHIPPED",
@@ -108,7 +116,7 @@ class OrderSerializer(serializers.ModelSerializer):
             "subtotal", "shipping_fee", "shipping_store_share",
             "shipping_fee_known", "total",
             "deposit_amount", "remaining_amount", "deposit_status",
-            "availability_confirmed", "deposit_due_now",
+            "availability_confirmed", "deposit_due_now", "invoice_path",
             "customer_notes",
             "created_at", "updated_at",
         ]
@@ -172,3 +180,38 @@ class GuestTrackSerializer(serializers.Serializer):
     guest_lookup_token = serializers.CharField(max_length=128)
     phone = serializers.CharField(required=False, allow_blank=True,
                                   max_length=25, default="")
+
+
+class InvoiceSerializer(OrderSerializer):
+    """Buyer-facing online invoice: the order snapshot plus the
+    money summary a buyer needs — paid so far and still due.
+    Paid = owner-recorded collected amount when present, else the
+    deposit once verified; never assumed before verification."""
+    invoice_number = serializers.SerializerMethodField()
+    amount_paid = serializers.SerializerMethodField()
+    amount_due = serializers.SerializerMethodField()
+
+    def _paid(self, obj):
+        from decimal import Decimal
+        if obj.collected_amount and obj.collected_amount > 0:
+            return min(obj.collected_amount, obj.total)
+        if obj.deposit_status == "FULLY_PAID":
+            return obj.total
+        if obj.deposit_status == "VERIFIED":
+            return obj.deposit_amount
+        return Decimal("0")
+
+    def get_invoice_number(self, obj):
+        return f"INV-{obj.number}"
+
+    def get_amount_paid(self, obj):
+        return str(self._paid(obj))
+
+    def get_amount_due(self, obj):
+        return str(obj.total - self._paid(obj))
+
+    class Meta(OrderSerializer.Meta):
+        fields = OrderSerializer.Meta.fields + [
+            "invoice_number", "amount_paid", "amount_due",
+            "collected_amount",
+        ]

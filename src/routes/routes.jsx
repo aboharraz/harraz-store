@@ -56,6 +56,7 @@ const storeChildren = [
   { path: "/wholesale/login", element: page(() => import("../pages/store/WholesaleAuthPage.tsx"), "WholesaleLoginPage") },
   { path: "/track-order", element: page(() => import("../pages/store/TrackOrderPage.tsx"), "TrackOrderPage") },
   { path: "/feedback", element: <ErrorBoundary><FeedbackPage /></ErrorBoundary> },
+  { path: "/invoice/:orderNumber/:token", element: page(() => import("../pages/store/InvoicePage.tsx"), "InvoicePage") },
   { path: "/notifications", element: page(() => import("../pages/store/NotificationsPage.tsx"), "NotificationsPage") },
   { path: "/account", element: page(() => import("../pages/store/AccountPage.tsx"), "AccountPage") },
   { path: "/login", element: page(() => import("../pages/store/CustomerAuthPage.tsx"), "CustomerLoginPage") },

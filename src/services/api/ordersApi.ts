@@ -34,6 +34,8 @@ export interface ApiOrder {
   // Delivery-area snapshot (Al-Dahshan areas): name copied by the
   // server at checkout; fee is shipping_fee above.
   delivery_area?: number | null; delivery_area_name?: string;
+  // Online buyer invoice signed link path (2026-12-18).
+  invoice_path?: string;
 }
 
 const minor = (d: string | number): number => minorFromDecimal(d) ?? 0;
@@ -236,8 +238,18 @@ export function storeOrderFromApi(o: ApiOrder, method: "cod" | "whatsapp"): Stor
     remainingMinor: split?.remainingMinor ?? null,
     depositStatus: o.deposit_status,
     ...(o.guest_lookup_token ? { guestLookupToken: o.guest_lookup_token } : {}),
+    ...(o.invoice_path ? { invoicePath: o.invoice_path } : {}),
     ...(typeof o.shipping_fee_known === "boolean" ? { shippingFeeKnown: o.shipping_fee_known } : {}),
     fingerprint: "",
     warnings: [],
   };
 }
+
+/** Online buyer invoice by signed link (no login — token in URL). */
+export interface ApiInvoice extends ApiOrder {
+  invoice_number: string; amount_paid: string; amount_due: string;
+  collected_amount?: string; building?: string; apartment?: string;
+  landmark?: string;
+}
+export const getInvoice = (orderNumber: string, token: string): Promise<ApiInvoice> =>
+  apiFetch<ApiInvoice>(`/orders/invoice/${encodeURIComponent(orderNumber)}/${encodeURIComponent(token)}/`);

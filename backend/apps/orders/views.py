@@ -19,12 +19,13 @@ from apps.payments.services import collect_remaining_balance, create_payment_att
 from .models import CartItem, Order
 from .serializers import (
     AddToCartSerializer, CartSerializer, CheckoutSerializer,
-    GuestCheckoutSerializer, GuestTrackSerializer, OrderSerializer,
+    GuestCheckoutSerializer, GuestTrackSerializer, InvoiceSerializer,
+    OrderSerializer,
     TransitionSerializer, UpdateCartItemSerializer,
 )
 from .services import (
     GuestOrderLimit, add_to_cart, checkout, get_guest_order, get_or_create_cart,
-    guest_checkout, transition_order,
+    get_invoice_order, guest_checkout, transition_order,
 )
 
 
@@ -262,3 +263,23 @@ class GuestTrackView(APIView):
         if order is None:
             return Response(status=status.HTTP_404_NOT_FOUND)
         return Response(OrderSerializer(order).data)
+
+
+class InvoiceView(APIView):
+    """Online buyer invoice by signed link (no login needed — the
+    HMAC token in the URL is the credential). Generic 404 on any
+    mismatch, throttled like guest tracking, never cached/indexed."""
+    serializer_class = InvoiceSerializer
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "guest_tracking"
+
+    def get(self, request, order_number, token):
+        order = get_invoice_order(order_number=order_number, token=token)
+        if order is None:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        response = Response(InvoiceSerializer(order).data)
+        response["Cache-Control"] = "no-store"
+        response["X-Robots-Tag"] = "noindex, nofollow"
+        return response

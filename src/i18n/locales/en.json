@@ -878,5 +878,37 @@
       "read": "Read",
       "done": "Done"
     }
+  },
+  "invoice": {
+    "view": "Your online invoice",
+    "copyLink": "Copy invoice link",
+    "title": "Sales invoice",
+    "invoiceNumber": "Invoice number",
+    "orderNumber": "Order number",
+    "date": "Date",
+    "buyer": "Buyer",
+    "phone": "Phone",
+    "address": "Delivery address",
+    "item": "Item",
+    "sku": "SKU",
+    "qty": "Qty",
+    "unitPrice": "Unit price",
+    "lineTotal": "Total",
+    "subtotal": "Subtotal",
+    "shipping": "Shipping (your 60% share)",
+    "shippingTbd": "Shipping fee to be confirmed on WhatsApp",
+    "total": "Total",
+    "deposit": "Deposit (50%)",
+    "depositStatus": "Deposit status",
+    "paid": "Paid",
+    "due": "Amount due",
+    "print": "Print / Save PDF",
+    "notFound": "Invoice not found",
+    "notFoundBody": "This invoice link is invalid or expired. Check the link you received.",
+    "loading": "Loading invoice…",
+    "note": "Electronic sales invoice from HARRAZ STORE — 2-year warranty against manufacturing defects.",
+    "status": "Order status",
+    "wholesale": "Wholesale",
+    "retail": "Retail"
   }
 }

@@ -338,6 +338,40 @@ def _token_hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+# ---------------------------------------------------------------------------
+# Online buyer invoice (Ahmed 2026-12-18)
+# ---------------------------------------------------------------------------
+
+def derive_invoice_token(order: Order) -> str:
+    """Deterministic HMAC token for the buyer's online invoice link.
+
+    Same pattern as the guest lookup token: nothing raw is stored,
+    the link can be re-issued any time (checkout, WhatsApp, admin),
+    and guessing it requires SECRET_KEY. Rotating SECRET_KEY
+    invalidates outstanding invoice links (documented tradeoff).
+    """
+    msg = f"invoice:{order.pk}:{order.number}:{order.idempotency_key}"
+    return hmac.new(settings.SECRET_KEY.encode(), msg.encode(),
+                    hashlib.sha256).hexdigest()
+
+
+def invoice_path(order: Order) -> str:
+    return f"/invoice/{order.number}/{derive_invoice_token(order)}"
+
+
+def get_invoice_order(*, order_number: str, token: str) -> Order | None:
+    """Token-authenticated invoice lookup. Generic None on any
+    mismatch (unknown number, wrong token) — no oracle."""
+    order = Order.objects.filter(
+        number=order_number.strip()).prefetch_related("items").first()
+    if order is None:
+        return None
+    if not hmac.compare_digest(derive_invoice_token(order),
+                               (token or "").strip()):
+        return None
+    return order
+
+
 class GuestOrderLimit(ValidationError):
     """A guest order hit one of the anti-hoarding limits (finding 4).
 

@@ -3,6 +3,7 @@ from rest_framework.routers import DefaultRouter
 
 from .views import (
     CartItemView, CheckoutView, GuestCheckoutView, GuestTrackView,
+    InvoiceView,
     MyCartView, OrderViewSet,
 )
 

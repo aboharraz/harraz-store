@@ -43,6 +43,7 @@ export function OrderSuccessPage() {
         </div>
       )}
       <p style={{ textAlign: "center", marginTop: "16px" }}>
+        {order?.invoicePath && (<><Link to={order.invoicePath} className="btn btn-secondary btn-md">{t("invoice.view")}</Link>{" "}</>)}
         <Link to="/track-order" className="btn btn-secondary btn-md">{t("pages.trackOrder")}</Link>{" "}
         <Link to="/" className="btn btn-primary btn-md">{t("shop.backHome")}</Link>
       </p>

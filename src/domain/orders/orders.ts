@@ -60,6 +60,8 @@ export interface StoreOrder {
   /** Guest checkout only: server-issued lookup token for this order.
    *  Memory-only (never persisted, never put in the WhatsApp message). */
   guestLookupToken?: string;
+  /** Signed online-invoice link path issued by the server. */
+  invoicePath?: string;
   /** Guest checkout only: false = server could not confirm the
    *  shipping fee; shippingMinor is null and the fee is TBD. */
   shippingFeeKnown?: boolean;
@@ -249,7 +251,7 @@ const L = {
     shippingShare: "Shipping is shared: you pay 60%, the store pays 40%", shippingDays: "Shipping days: orders are shipped on Wednesday or Thursday of each week, so your order moves on the nearest shipping day after availability and deposit confirmation.",
     address: "Delivery Address", notes: "Customer Notes", closing: "Please confirm the items are available first — I will pay the deposit after your confirmation.",
     statusNote: "Order status: Registered — waiting for the store to confirm availability. Do NOT pay the deposit yet; the store will ask for it after confirming the items are available.",
-    truncated: "[Notes shortened so this message can be sent via WhatsApp]", lookupCode: "Order lookup code (keep it to track this order)",
+    truncated: "[Notes shortened so this message can be sent via WhatsApp]", lookupCode: "Order lookup code (keep it to track this order)", invoice: "Your online invoice",
   },
   ar: {
     title: "HARRAZ STORE — طلب جديد", ref: "رقم الطلب", customer: "العميل", phone: "رقم الهاتف",
@@ -261,7 +263,7 @@ const L = {
     shippingShare: "الشحن بالمشاركة: إنت تدفع 60% والمتجر يدفع 40%", shippingDays: "مواعيد الشحن: عملية الشحن بتتم يوم الأربعاء أو الخميس من كل أسبوع، فطلبك بيتحرك في أقرب يوم شحن بعد تأكيد التوفر والعربون.",
     address: "عنوان التوصيل", notes: "ملاحظات العميل", closing: "من فضلك أكّد الأول إن المنتجات متاحة — وهدفع العربون بعد تأكيدك.",
     statusNote: "حالة الطلب: مسجل — في انتظار تأكيد المتجر لتوفر المنتجات. متدفعش العربون دلوقتي؛ المتجر هيطلبه بعد ما يأكد التوفر.",
-    truncated: "[تم اختصار الملاحظات حتى يمكن إرسال الرسالة عبر واتساب]", lookupCode: "كود متابعة الطلب (احتفظ بيه عشان تتابع طلبك)",
+    truncated: "[تم اختصار الملاحظات حتى يمكن إرسال الرسالة عبر واتساب]", lookupCode: "كود متابعة الطلب (احتفظ بيه عشان تتابع طلبك)", invoice: "فاتورتك الأونلاين",
   },
 } as const;
 
@@ -308,6 +310,11 @@ export function buildWhatsAppMessage(order: StoreOrder, locale: string): string 
     // The store already holds this code server-side; the sent
     // message becomes the customer's durable copy for /track-order.
     if (order.guestLookupToken) out.push(`${t.lookupCode}: ${oneLine(order.guestLookupToken)}`);
+    if (order.invoicePath) {
+      const origin = typeof window !== "undefined" && window.location?.origin
+        ? window.location.origin : "https://harraz-store.vercel.app";
+      out.push(`${t.invoice}: ${origin}${order.invoicePath}`);
+    }
     out.push("", `${t.address}:`, `${oneLine(order.customer.governorate)}${areaName ? ` — ${t.area}: ${areaName}` : ""}`);
     out.push("", t.closing);
     return out.join("\n");

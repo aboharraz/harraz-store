@@ -77,6 +77,17 @@ export function AdminOrderDetailsPage() {
       {order && (
         <div>
           <p><strong>{order.number}</strong> · {order.status}</p>
+          {order.invoice_path && (
+            <p>
+              <a className="btn btn-secondary btn-md" href={order.invoice_path}
+                 target="_blank" rel="noreferrer">{t("invoice.view")}</a>{" "}
+              <button type="button" className="btn btn-secondary btn-md"
+                onClick={() => navigator.clipboard?.writeText(
+                  `${window.location.origin}${order.invoice_path}`)}>
+                {t("invoice.copyLink")}
+              </button>
+            </p>
+          )}
           <p>{t("admin.colTotal")}: <strong>{formatEGP(minor(order.total), locale)}</strong>
             {" · "}{t("admin.colDeposit")}: <strong>{formatEGP(minor(order.deposit_amount), locale)}</strong>
             {" · "}{t("admin.colRemaining")}: <strong>{formatEGP(minor(order.remaining_amount), locale)}</strong>

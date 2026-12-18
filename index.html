@@ -10,18 +10,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0F1114" />
     <meta name="theme-color" media="(prefers-color-scheme: light)" content="#F6F0E4" />
-    <script>
-      /* Theme before first paint (no flash): explicit saved choice
-         wins, otherwise follow the visitor's device setting. */
-      (function () {
-        var saved = null;
-        try { saved = localStorage.getItem("harraz-theme"); } catch (e) {}
-        var theme = saved === "light" || saved === "dark" ? saved
-          : (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
-        document.documentElement.dataset.theme = theme;
-        document.documentElement.style.colorScheme = theme;
-      })();
-    </script>
+    <script src="/theme-init.js"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>HARRAZ STORE — حراز ستور | إكسسوارات موبايل قطاعي وجملة في مصر</title>
     <meta
@@ -79,7 +68,17 @@
     </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- Loading shell (2026-12-18): never a black blank screen while
+           the JS bundle downloads on slow mobile data. React replaces
+           this on first render. Inline styles only (CSP allows them). -->
+      <div role="status" aria-label="جاري تحميل حراز ستور" style="min-height:100dvh;display:grid;place-items:center;background:#0F1114;color:#F5F7FA;font-family:system-ui,sans-serif;text-align:center;padding:24px">
+        <div>
+          <div style="font-size:28px;font-weight:800;letter-spacing:.04em">HARRAZ STORE</div>
+          <div style="margin-top:10px;color:#C7CDD6;font-size:15px">جاري التحميل…</div>
+        </div>
+      </div>
+    </div>
     <noscript>
       <p>
         حراز ستور — إكسسوارات موبايل قطاعي وجملة في مصر. هذا المتجر يحتاج

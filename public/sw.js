@@ -7,10 +7,14 @@
    - Navigations: network-first, falling back to the cached app shell offline.
    - NEVER cached: non-GET requests, checkout/admin routes, and any response
      that is not a static asset or image (no private or sensitive data). */
-const SW_VERSION = "v55-feedback-2026-12-18";
+const SW_VERSION = "v56-feedback-blackscreen-fix-2026-12-18";
 const STATIC_CACHE = `harraz-static-${SW_VERSION}`;
 const IMAGE_CACHE = `harraz-images-${SW_VERSION}`;
-const PRECACHE = ["/", "/index.html", "/favicon.svg", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/maskable-512.png",
+// NOTE: "/" and "/index.html" are deliberately NOT precached — during
+// deploy propagation that could store a stale shell pointing at dead
+// hashed chunks (black screen). The navigate handler caches the fresh
+// shell it actually served, which is the offline fallback.
+const PRECACHE = ["/favicon.svg", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/maskable-512.png",
   "/demo-images/demo-1.svg", "/demo-images/demo-2.svg", "/demo-images/demo-3.svg", "/demo-images/demo-4.svg"];
 
 self.addEventListener("install", (event) => {

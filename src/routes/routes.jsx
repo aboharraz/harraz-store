@@ -5,17 +5,34 @@ import { CheckoutLayout } from "../layouts/CheckoutLayout.jsx";
 import { AdminLayout } from "../layouts/AdminLayout.jsx";
 import { ProtectedRoute } from "./ProtectedRoute.jsx";
 import { HomePage } from "../pages/store/HomePage.tsx";
+import { FeedbackPage } from "../pages/store/FeedbackPage.tsx";
 import { ErrorBoundary, RouteErrorFallback } from "../components/feedback/ErrorBoundary.tsx";
 
 // FE-08/CT-21: route-level code splitting — admin console, checkout and
 // secondary pages are lazy chunks; shoppers download only the shell +
 // home first. FE-35: /ui-kit exists in DEV builds only. FE-10: every
 // route tree has an errorElement + boundary fallback (ar/en).
+// Stale-chunk recovery (2026-12-18 black-screen fix): after a deploy,
+// a tab/SW holding the previous shell can request a hashed chunk that
+// no longer exists (404) or fail it on flaky mobile data. One guarded
+// reload fetches the fresh shell + chunks instead of a blank screen;
+// if we already reloaded in the last minute, rethrow to the boundary.
+const loadChunk = (loader) => loader().catch((err) => {
+  try {
+    const last = Number(window.sessionStorage.getItem("harraz.chunk-reload") || 0);
+    if (Date.now() - last > 60000) {
+      window.sessionStorage.setItem("harraz.chunk-reload", String(Date.now()));
+      window.location.reload();
+      return new Promise(() => {}); // reload in flight; never settle
+    }
+  } catch { /* storage unavailable: fall through to boundary */ }
+  throw err;
+});
 const page = (loader, name) => {
-  const Lazy = lazy(() => loader().then((m) => ({ default: m[name] })));
+  const Lazy = lazy(() => loadChunk(loader).then((m) => ({ default: m[name] })));
   return (
     <ErrorBoundary>
-      <Suspense fallback={<p role="status" className="container page-shell">…</p>}>
+      <Suspense fallback={<p role="status" className="container page-shell">جاري التحميل…</p>}>
         <Lazy />
       </Suspense>
     </ErrorBoundary>
@@ -38,7 +55,7 @@ const storeChildren = [
   { path: "/wholesale/register", element: page(() => import("../pages/store/WholesaleAuthPage.tsx"), "WholesaleRegisterPage") },
   { path: "/wholesale/login", element: page(() => import("../pages/store/WholesaleAuthPage.tsx"), "WholesaleLoginPage") },
   { path: "/track-order", element: page(() => import("../pages/store/TrackOrderPage.tsx"), "TrackOrderPage") },
-  { path: "/feedback", element: page(() => import("../pages/store/FeedbackPage.tsx"), "FeedbackPage") },
+  { path: "/feedback", element: <ErrorBoundary><FeedbackPage /></ErrorBoundary> },
   { path: "/notifications", element: page(() => import("../pages/store/NotificationsPage.tsx"), "NotificationsPage") },
   { path: "/account", element: page(() => import("../pages/store/AccountPage.tsx"), "AccountPage") },
   { path: "/login", element: page(() => import("../pages/store/CustomerAuthPage.tsx"), "CustomerLoginPage") },

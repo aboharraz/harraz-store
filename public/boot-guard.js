@@ -1,4 +1,4 @@
-/* Boot guard v60 — SAFE restore (2026-12-18, owner order: keep it,
+/* Boot guard v61 — SAFE restore (2026-12-18, owner order: keep it,
    but fix it right).
    Hard rules, learned from the black-screen rounds:
    1. NEVER wipe/replace #root or its content. A live app is untouchable.

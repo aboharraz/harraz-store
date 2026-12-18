@@ -13,6 +13,7 @@ import { Breadcrumb } from "../../components/ui/Breadcrumb.jsx";
 import { ProductCard } from "../../components/commerce/ProductCard.tsx";
 import { QualityBadge } from "../../components/commerce/QualityBadge.tsx";
 import { qualityExplain, qualityLabel } from "../../domain/quality/quality.ts";
+import { cleanLocalizedProductContent } from "../../domain/product/productContent.ts";
 import { EmptyState } from "../../components/ui/States.tsx";
 import { formatEGP } from "../../i18n/formatters.js";
 import { flyToCart } from "../../utils/flyToCart.ts";
@@ -62,6 +63,12 @@ export function ProductDetailsPage() {
     : pricing.unitMinor;
   const addMode: PriceMode = pricing.unlocked ? "wholesale" : "retail";
   const related = productsInCategory(product.category).filter((p) => p.slug !== slug).slice(0, 4);
+  // Defensive cleanup also covers a catalog snapshot cached before
+  // this cleanup shipped: no Colors/Warranty/Discount metadata in
+  // the description and no duplicated specification rows.
+  const content = cleanLocalizedProductContent(product.description, product.specs);
+  const description = content.description[loc(locale)];
+  const specs = content.specs;
   const brandSlug = product.brand.toLowerCase().replace(/\s+/g, "-");
   const addToCart = (e: { currentTarget: HTMLElement }) => {
     const added = shop.addToCart(product.slug, qty, addMode, selectedVariant?.id);
@@ -113,29 +120,22 @@ export function ProductDetailsPage() {
             {product.compareAtMinor != null && product.compareAtMinor > product.priceMinor && pricing.appliedMode === "retail" && <s className="text-muted ltr-isolate">{formatEGP(product.compareAtMinor, locale)}</s>}
             {pricing.unlocked && <Badge>{t("shop.lineWholesale")}</Badge>}
 </p>
-          {/* Both prices are always shown, with THIS product's own threshold
-              in plain language — values come from the product's real data.
-              Organized as a titled info block (store-standard info column). */}
+          {/* Wholesale accounts get the dual-price explanation. Retail
+              shoppers already see the price above, so repeating it in
+              a second block only made the page feel duplicated. */}
+          {isWholesale && product.wholesalePriceMinor != null && (
           <section className="info-block">
-          <h2 className="info-block-title">{t("shop.pricingTitle")}</h2>
-          {isWholesale && product.wholesalePriceMinor != null ? (
-          <div className="dual-prices">
-            <p className="dual-price-row"><span>{t("shop.retail")}</span><strong className="ltr-isolate">{formatEGP(selectedVariant?.priceMinor ?? product.priceMinor, locale)}</strong></p>
-            <p className="dual-price-row"><span>{t("shop.wholesaleMode")}</span><strong className="ltr-isolate">{formatEGP(selectedVariant?.wholesalePriceMinor ?? product.wholesalePriceMinor, locale)}</strong></p>
-            <p className="text-muted dual-price-note">{t("shop.wholesaleAtQty").replace("{n}", String(product.moq))}</p>
-          </div>
-          ) : (
-          <div className="dual-prices">
-            <p className="dual-price-row"><span>{t("shop.retail")}</span><strong className="ltr-isolate">{formatEGP(selectedVariant?.priceMinor ?? product.priceMinor, locale)}</strong></p>
-
-          </div>
-          )}
-          {/* Live feedback as the quantity changes: pieces still needed of
-              THIS product, or confirmation that wholesale is active. */}
-          {isWholesale && (pricing.unlocked
-            ? <p className="moq-note ok" role="status">✓ {t("shop.moqOk").replace("{n}", String(product.moq))}</p>
-            : <p className="moq-note" role="status">{t("shop.piecesToUnlock").replace("{n}", String(pricing.remainingToUnlock))}{cartQtyOfProduct > 0 && <> {t("shop.countingCartQty").replace("{n}", String(cartQtyOfProduct))}</>}</p>)}
+            <h2 className="info-block-title">{t("shop.pricingTitle")}</h2>
+            <div className="dual-prices">
+              <p className="dual-price-row"><span>{t("shop.retail")}</span><strong className="ltr-isolate">{formatEGP(selectedVariant?.priceMinor ?? product.priceMinor, locale)}</strong></p>
+              <p className="dual-price-row"><span>{t("shop.wholesaleMode")}</span><strong className="ltr-isolate">{formatEGP(selectedVariant?.wholesalePriceMinor ?? product.wholesalePriceMinor, locale)}</strong></p>
+              <p className="text-muted dual-price-note">{t("shop.wholesaleAtQty").replace("{n}", String(product.moq))}</p>
+            </div>
+            {pricing.unlocked
+              ? <p className="moq-note ok" role="status">✓ {t("shop.moqOk").replace("{n}", String(product.moq))}</p>
+              : <p className="moq-note" role="status">{t("shop.piecesToUnlock").replace("{n}", String(pricing.remainingToUnlock))}{cartQtyOfProduct > 0 && <> {t("shop.countingCartQty").replace("{n}", String(cartQtyOfProduct))}</>}</p>}
           </section>
+          )}
           {variants.length > 0 && (
             <div className="variant-picker" role="radiogroup" aria-label={t("shop.chooseVariant")}>
               <p className="variant-picker-title">{t("shop.variant")}{selectedVariant ? `: ${selectedVariant.name}` : ""}</p>
@@ -159,25 +159,27 @@ export function ProductDetailsPage() {
             <button type="button" className="btn btn-secondary btn-lg" aria-pressed={shop.isCompared(product.slug)} onClick={() => shop.toggleCompare(product.slug)}>{t("shop.compare")}</button>
             {shop.compare.length > 0 && <Link to="/compare" className="btn btn-ghost btn-lg">{t("pages.compare")} ({shop.compare.length})</Link>}
           </div>
-          <section className="info-block">
-            <h2 className="info-block-title">{t("shop.deliveryTitle")}</h2>
-            <p className="text-muted">{t("shop.deliveryNote")}</p>
-          </section>
-          <section className="info-block">
+          {description && <section className="info-block product-description-block">
+            <h2 className="info-block-title">{t("shop.desc")}</h2>
+            {description.split("\n").map((line, i) => <p className="product-description" key={i}>{line}</p>)}
+          </section>}
+          {specs.length > 0 && <section className="info-block">
+            <h2 className="info-block-title">{t("shop.specs")}</h2>
+            <table className="spec-table"><tbody>{specs.map((spec, i) => <tr key={`${spec.k.en}-${i}`}><th scope="row">{spec.k[loc(locale)]}</th><td>{spec.v[loc(locale)]}</td></tr>)}</tbody></table>
+          </section>}
+          <section className="info-block quality-warranty-block">
             <h2 className="info-block-title">{locale === "en" ? "Quality class & warranty" : "تصنيف الجودة والضمان"}</h2>
             <p><QualityBadge qualityClass={product.qualityClass} /></p>
             <p className="text-muted">{qualityLabel(product.qualityClass, locale)} — {qualityExplain(product.qualityClass, locale)}{" "}
               <Link to="/quality">{locale === "en" ? "What do the classes mean?" : "يعني إيه كل تصنيف؟"}</Link></p>
-            <p>{locale === "en" ? "2-year warranty against manufacturing defects" : "ضمان سنتين ضد عيوب الصناعة"}</p>
+            <p className="quality-warranty-line">{locale === "en" ? "2-year warranty against manufacturing defects" : "ضمان سنتين ضد عيوب الصناعة"}</p>
           </section>
-          <section className="info-block">
-            <h2 className="info-block-title">{t("shop.desc")}</h2>
-            <p>{product.description[loc(locale)]}</p>
+          <section className="info-block shipping-block">
+            <h2 className="info-block-title">{t("shop.deliveryTitle")}</h2>
+            <p className="text-muted">{t("shop.deliveryNote")}</p>
+            <p className="text-muted">{t("shop.shippingShareNote")}</p>
+            <p className="text-muted">{t("shop.shippingDaysNote")}</p>
           </section>
-          {product.specs.length > 0 && <section className="info-block">
-            <h2 className="info-block-title">{t("shop.specs")}</h2>
-            <table className="spec-table"><tbody>{product.specs.map((s, i) => <tr key={i}><th scope="row">{s.k[loc(locale)]}</th><td>{s.v[loc(locale)]}</td></tr>)}</tbody></table>
-          </section>}
         </div>
       </div>
       {related.length > 0 && <section className="related-section">

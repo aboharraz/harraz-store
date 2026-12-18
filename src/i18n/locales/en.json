@@ -501,7 +501,7 @@
     "wholesaleUnlockedNote": "Wholesale price applied — this product reached its minimum of {n} pieces",
     "specs": "Specifications",
     "desc": "Description",
-    "deliveryNote": "Choose your governorate at checkout — the shipping fee is confirmed with your order, never invented here.",
+    "deliveryNote": "Choose your governorate and area at checkout to see the shipping fee before confirming your order.",
     "stepsDetails": "Details",
     "stepsConfirm": "Confirmation",
     "customerInfo": "Customer information",

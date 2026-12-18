@@ -10,6 +10,7 @@ import { fetchAllPages } from "./client.ts";
 import { readCachedCatalog, writeCachedCatalog } from "./catalogCache.ts";
 import type { Category, Product, StockStatus } from "../../data/catalog.ts";
 import { normalizeQuality } from "../../domain/quality/quality.ts";
+import { cleanLocalizedProductContent } from "../../domain/product/productContent.ts";
 
 interface ApiCategory { id: number; name: string; name_ar: string; slug: string; description?: string; is_active: boolean }
 interface ApiImage { id: number; image: string; alt_text: string; sort_order: number }
@@ -60,6 +61,13 @@ export function mapApiProduct(p: ApiProduct): Product {
   const wholesaleMinor = minor(p.wholesale_price);
   const images = [...(p.images ?? [])].sort((a, b) => a.sort_order - b.sort_order).map((i) => i.image).filter(Boolean);
   const { stockStatus, stockCap } = mapAvailability(p);
+  // Intake rows pack Colors/Warranty/Discount into description and
+  // repeat them as specifications. Clean once at the API boundary so
+  // every surface receives customer-ready, non-duplicated content.
+  const content = cleanLocalizedProductContent(
+    { ar: p.description || "", en: p.description || "" },
+    p.specifications ?? [],
+  );
   return {
     slug: p.slug,
     category: p.category_slug,
@@ -74,8 +82,8 @@ export function mapApiProduct(p: ApiProduct): Product {
     isNew: false,
     images, // empty → icon placeholder; demo art is never shown for real products
     name: { ar: p.name_ar || p.name, en: p.name },
-    description: { ar: p.description || "", en: p.description || "" },
-    specs: (p.specifications ?? []).map((s) => ({ k: { ar: s.key, en: s.key }, v: { ar: s.value, en: s.value } })),
+    description: content.description,
+    specs: content.specs,
     apiId: p.id,
     sku: p.sku,
     qualityClass: normalizeQuality(p.quality_class),

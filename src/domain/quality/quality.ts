@@ -19,16 +19,16 @@ export const QUALITY_INFO: Record<QualityClass, QualityInfo> = {
     code: "HIGH",
     label: { ar: "جودة عالية", en: "High Quality" },
     explain: {
-      ar: "براند مصنّع معروف بمعايير تصنيع عالية ومواصفات موثقة في بيانات المنتج، مع ضمان سنتين ضد عيوب الصناعة.",
-      en: "An established manufacturer brand with high production standards and documented specifications, with a 2-year warranty against manufacturing defects.",
+      ar: "براند مصنّع معروف بمعايير تصنيع عالية ومواصفات موثقة في بيانات المنتج.",
+      en: "An established manufacturer brand with high production standards and documented specifications.",
     },
   },
   MID: {
     code: "MID",
     label: { ar: "جودة متوسطة", en: "Mid Quality" },
     explain: {
-      ar: "جودة عملية تؤدي الغرض بكفاءة وسعر مناسب، مع ضمان سنتين ضد عيوب الصناعة.",
-      en: "Practical quality that does the job efficiently at a fair price, with a 2-year warranty against manufacturing defects.",
+      ar: "جودة عملية تؤدي الغرض بكفاءة وسعر مناسب.",
+      en: "Practical quality that does the job efficiently at a fair price.",
     },
   },
 };

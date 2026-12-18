@@ -270,7 +270,27 @@ def compute_insights(days=None) -> dict:
         out.sort(key=lambda r: -r["views"])
         return out
 
-    traffic_sources = _breakdown("traffic_source", TrafficSource.choices)
+    # Exact referring site first: rows with a referrer_domain are
+    # grouped by that hostname (l.facebook.com, www.google.com…);
+    # rows without one (direct, campaign tag, pre-tracking) keep
+    # their bucket. Sessions are first-touch, so summing distinct
+    # session counts across groups does not double-count.
+    _merged = {}
+    for row in page_view_events.values(
+            "referrer_domain", "traffic_source").annotate(
+            views=Count("id"),
+            sessions=Count("session_key_hash", distinct=True)):
+        key = row["referrer_domain"] or row["traffic_source"]
+        entry = _merged.setdefault(key, {
+            "traffic_source": key,
+            "referrer_domain": row["referrer_domain"],
+            "views": 0, "sessions": 0})
+        entry["views"] += row["views"]
+        entry["sessions"] += row["sessions"]
+    traffic_sources = sorted(
+        _merged.values(), key=lambda r: -r["views"])[:20]
+    for entry in traffic_sources:
+        entry["share_pct"] = _pct(entry["views"], page_views)
     devices = _breakdown("device_type", DeviceType.choices)
 
     return {

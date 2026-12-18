@@ -9,8 +9,10 @@ import { API_BASE, apiEnabled } from "./client.ts";
 
 export type EventType = "page_view" | "product_view" | "search" | "add_to_cart" | "checkout_start";
 
-/** Coarse first-touch traffic source bucket. Only this enum ever
- *  leaves the browser — never the raw referrer URL or UTM values. */
+/** Coarse first-touch traffic source bucket, plus the exact
+ *  referring SITE (hostname only, e.g. "l.facebook.com"). Only the
+ *  hostname ever leaves the browser — never the referrer path,
+ *  query string, or raw UTM values. */
 export type TrafficSource =
   | "unknown" | "direct" | "google" | "facebook" | "instagram"
   | "tiktok" | "whatsapp" | "youtube" | "x" | "search" | "social"
@@ -55,19 +57,54 @@ export function trafficSourceFrom(referrer: string, search: string, ownHost: str
   }
 }
 
-const SOURCE_KEY = "harraz.trafficSource";
+const UTM_DOMAIN: Record<string, string> = {
+  google: "www.google.com", facebook: "www.facebook.com",
+  instagram: "www.instagram.com", tiktok: "www.tiktok.com",
+  whatsapp: "www.whatsapp.com", youtube: "www.youtube.com",
+  x: "x.com", twitter: "x.com",
+};
 
-/** First-touch per tab session: the landing source sticks for the
- *  whole session so internal navigation never rewrites it. */
-function sessionTrafficSource(): TrafficSource {
+const HOSTNAME_RE = /^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+
+/** Pure — unit-testable. The exact site the visitor came from:
+ *  hostname only ("l.facebook.com", "www.google.com.eg"), never a
+ *  path/query. Empty for direct/internal visits. A domain-shaped
+ *  utm_source is used as-is; a known utm name maps to its site. */
+export function referrerDomainFrom(referrer: string, search: string, ownHost: string): string {
+  try {
+    if (referrer) {
+      const host = new URL(referrer).hostname.toLowerCase().replace(/\.$/, "");
+      if (host && host !== ownHost.toLowerCase() && HOSTNAME_RE.test(host)) return host;
+      if (host === ownHost.toLowerCase()) return "";
+    }
+    const utm = new URLSearchParams(search || "").get("utm_source")?.trim().toLowerCase() || "";
+    if (utm && HOSTNAME_RE.test(utm)) return utm;
+    if (utm && UTM_DOMAIN[utm]) return UTM_DOMAIN[utm];
+    return "";
+  } catch {
+    return "";
+  }
+}
+
+const SOURCE_KEY = "harraz.trafficSource";
+const DOMAIN_KEY = "harraz.referrerDomain";
+
+/** First-touch per tab session: the landing source + referring
+ *  site stick for the whole session so internal navigation never
+ *  rewrites them. */
+function sessionTraffic(): { source: TrafficSource; domain: string } {
   try {
     const saved = window.sessionStorage.getItem(SOURCE_KEY) as TrafficSource | null;
-    if (saved) return saved;
+    if (saved) {
+      return { source: saved, domain: window.sessionStorage.getItem(DOMAIN_KEY) || "" };
+    }
     const source = trafficSourceFrom(document.referrer, window.location.search, window.location.hostname);
+    const domain = referrerDomainFrom(document.referrer, window.location.search, window.location.hostname);
     window.sessionStorage.setItem(SOURCE_KEY, source);
-    return source;
+    window.sessionStorage.setItem(DOMAIN_KEY, domain);
+    return { source, domain };
   } catch {
-    return "unknown";
+    return { source: "unknown", domain: "" };
   }
 }
 
@@ -94,6 +131,7 @@ export function buildEventPayload(
   sessionId: string,
   extra: EventExtra = {},
   trafficSource: TrafficSource = "unknown",
+  referrerDomain: string = "",
 ): Record<string, unknown> | null {
   if (!shouldTrackPath(path)) return null;
   const payload: Record<string, unknown> = {
@@ -102,6 +140,8 @@ export function buildEventPayload(
     path: path.split("?")[0].slice(0, 200),
     traffic_source: trafficSource,
   };
+  // Exact referring site, hostname only — validated again server-side.
+  if (HOSTNAME_RE.test(referrerDomain)) payload.referrer_domain = referrerDomain;
   if (typeof extra.product_id === "number" && Number.isInteger(extra.product_id) && extra.product_id > 0) {
     payload.product_id = extra.product_id;
   }
@@ -153,7 +193,8 @@ const DEDUPE_MS = 1500;
 export function trackEvent(eventType: EventType, extra: EventExtra = {}): void {
   try {
     if (!apiEnabled || typeof window === "undefined") return;
-    const payload = buildEventPayload(eventType, window.location.pathname, sessionId(), extra, sessionTrafficSource());
+    const traffic = sessionTraffic();
+    const payload = buildEventPayload(eventType, window.location.pathname, sessionId(), extra, traffic.source, traffic.domain);
     if (!payload) return;
     const key = JSON.stringify(payload);
     const now = Date.now();

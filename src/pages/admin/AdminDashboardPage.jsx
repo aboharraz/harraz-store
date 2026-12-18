@@ -261,7 +261,10 @@ export function AdminDashboardPage() {
   };
   const bucketRows = (rows, key, labels) => (Array.isArray(rows) ? rows : [])
     .map((r) => {
-      const pair = labels[r?.[key]] ?? [String(r?.[key] ?? "—"), String(r?.[key] ?? "—")];
+      // Exact referring site (hostname) wins over the coarse bucket.
+      const domain = typeof r?.referrer_domain === "string" && r.referrer_domain ? r.referrer_domain : null;
+      const pair = domain ? [domain, domain]
+        : labels[r?.[key]] ?? [String(r?.[key] ?? "—"), String(r?.[key] ?? "—")];
       const views = numOrNull(r?.views);
       const share = numOrNull(r?.share_pct);
       return {
@@ -362,7 +365,7 @@ export function AdminDashboardPage() {
                     <BarChart rows={trafficRows} />
                     <h3 className="ad-subtitle">{L("الأجهزة", "Devices")}</h3>
                     <BarChart rows={deviceRows} />
-                    <p className="ad-sub">{L("زيارات الصفحات الحقيقية بس، من غير تخزين روابط أو عناوين IP. الزيارات القديمة قبل التفعيل بتظهر «قبل تفعيل التتبع».", "Real page views only; no links or IPs stored. Visits before activation show as “Before tracking”.")}</p>
+                    <p className="ad-sub">{L("المصدر هو الموقع اللي الزائر جاي منه بالضبط (اسم الدومين بس، من غير الرابط الكامل ولا عناوين IP). الزيارات القديمة قبل التفعيل بتظهر «قبل تفعيل التتبع».", "Source is the exact site the visitor came from (domain name only; no full links or IPs stored). Visits before activation show as “Before tracking”.")}</p>
                   </>
                 )}
             </Section>

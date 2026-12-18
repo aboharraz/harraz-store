@@ -168,6 +168,26 @@ def test_traffic_source_and_device_bucketed_privately(api_client):
     assert not field_names & {"referrer", "utm_source", "user_agent", "ip"}
 
 
+def test_referrer_domain_exact_site_hostname_only(api_client):
+    response = _post(api_client, {
+        "event_type": "page_view", "session_key": SESSION, "path": "/",
+        "traffic_source": "facebook",
+        "referrer_domain": "L.Facebook.com."})
+    assert response.status_code == 201
+    assert StoreEvent.objects.get().referrer_domain == "l.facebook.com"
+
+
+def test_referrer_domain_rejects_urls_and_ips(api_client):
+    for bad in ("https://facebook.com/post/1", "facebook.com/post",
+                "facebook.com?x=1", "user@facebook.com", "facebook.com:443",
+                "192.168.1.1", "localhost", "my_site.local", "facebook"):
+        response = _post(api_client, {
+            "event_type": "page_view", "session_key": SESSION,
+            "referrer_domain": bad})
+        assert response.status_code == 400, bad
+    assert StoreEvent.objects.count() == 0
+
+
 def test_traffic_source_rejects_raw_values(api_client):
     for bad in ("https://facebook.com/post/1", "my-secret-campaign", "fbclid123"):
         response = _post(api_client, {

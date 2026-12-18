@@ -72,6 +72,11 @@ class StoreEvent(models.Model):
     traffic_source = models.CharField(
         max_length=20, choices=TrafficSource.choices,
         default=TrafficSource.UNKNOWN, db_index=True)
+    # Exact referring SITE, hostname only (e.g. "l.facebook.com") —
+    # never a path, query string, or full referrer URL. Blank for
+    # direct/internal visits and rows recorded before this existed.
+    referrer_domain = models.CharField(
+        max_length=253, blank=True, default="", db_index=True)
     device_type = models.CharField(
         max_length=10, choices=DeviceType.choices,
         default=DeviceType.UNKNOWN, db_index=True)

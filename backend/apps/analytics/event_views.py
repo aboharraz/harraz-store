@@ -32,9 +32,15 @@ from .models import DeviceType, StoreEvent, StoreEventType, TrafficSource
 _ALLOWED_FIELDS = {
     "event_type", "product_id", "category_slug", "search_term",
     "results_count", "session_key", "path", "traffic_source",
+    "referrer_domain",
 }
 _PRODUCT_REQUIRED = {StoreEventType.PRODUCT_VIEW, StoreEventType.ADD_TO_CART}
 _SLUG_RE = re.compile(r"^[-a-zA-Z0-9_]+$")
+# Hostname only: labels + a real TLD. Rejects schemes, paths, ports,
+# userinfo, IP literals, localhost and anything with an underscore,
+# so a full referrer URL can never be stored in this field.
+_HOSTNAME_RE = re.compile(
+    r"^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
 
 
 class StoreEventThrottle(ScopedRateThrottle):
@@ -90,6 +96,9 @@ class StoreEventIngestSerializer(serializers.Serializer):
     traffic_source = serializers.ChoiceField(
         choices=TrafficSource.values, required=False,
         default=TrafficSource.UNKNOWN)
+    # Exact referring site, hostname only — validated below.
+    referrer_domain = serializers.CharField(
+        required=False, allow_blank=True, default="", max_length=253)
 
     def to_internal_value(self, data):
         if not isinstance(data, dict):
@@ -105,6 +114,15 @@ class StoreEventIngestSerializer(serializers.Serializer):
         value = value.strip()
         if value and not _SLUG_RE.match(value):
             raise serializers.ValidationError("Invalid category slug.")
+        return value
+
+    def validate_referrer_domain(self, value):
+        value = value.strip().lower().rstrip(".")
+        if not value:
+            return ""
+        if not _HOSTNAME_RE.match(value) or value.endswith(".local"):
+            raise serializers.ValidationError(
+                "Referrer domain must be a hostname only.")
         return value
 
     def validate_path(self, value):
@@ -220,6 +238,7 @@ class StoreEventIngestView(APIView):
             user=user,
             path=data["path"],
             traffic_source=data["traffic_source"],
+            referrer_domain=data["referrer_domain"],
             device_type=device_type_from_user_agent(
                 request.META.get("HTTP_USER_AGENT", "")),
         )

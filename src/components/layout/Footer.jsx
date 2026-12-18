@@ -39,7 +39,14 @@ export function Footer() {
           <Link to="/terms">{t("pages.terms")}</Link>
         </nav>
       </div>
-      <div className="container footer-base"><span>{t("footer.rights")}</span></div>
+      <div className="container footer-base">
+        <span>{t("footer.rights")}</span>
+        <span>
+          {locale === "en"
+            ? "© 2026 HARRAZ STORE. Original design, identity and imagery — all rights reserved."
+            : "© 2026 حراز ستور. التصميم والهوية والصور أصلية — جميع الحقوق محفوظة."}
+        </span>
+      </div>
     </footer>
   );
 }

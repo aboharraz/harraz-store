@@ -13,6 +13,7 @@ import "@fontsource/inter-tight/500.css";
 import "@fontsource/inter-tight/600.css";
 import "@fontsource/inter-tight/700.css";
 import "./styles/tokens.css";
+import "./styles/design-fingerprint.css";
 import "./styles/reset.css";
 import "./styles/base.css";
 import "./styles/utilities.css";

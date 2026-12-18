@@ -48,12 +48,12 @@ export function Header() {
         const delta = y - lastY;
         lastY = y;
         window.clearTimeout(stopTimer);
-        stopTimer = window.setTimeout(() => setHeaderHidden(false), 700);
+        stopTimer = window.setTimeout(() => setHeaderHidden(false), 1600);
         if (y <= 8) { accumulated = 0; setHeaderHidden(false); return; }
         if (headerRef.current?.contains(document.activeElement)) { setHeaderHidden(false); return; }
         accumulated = Math.sign(delta) === Math.sign(accumulated) ? accumulated + delta : delta;
-        if (accumulated > 24 && y > 140) { setHeaderHidden(true); accumulated = 0; }
-        else if (accumulated < -12) { setHeaderHidden(false); accumulated = 0; }
+        if (accumulated > 8 && y > 60) { setHeaderHidden(true); accumulated = 0; }
+        else if (accumulated < -8) { setHeaderHidden(false); accumulated = 0; }
       });
     };
     window.addEventListener("scroll", onScroll, { passive: true });

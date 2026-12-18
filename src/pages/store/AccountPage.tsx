@@ -105,13 +105,15 @@ export function AccountPage() {
           <>
             <p>{t("account.welcome").replace("{name}", displayName)}</p>
             {isWholesale && <p><span className="account-badge">{t("account.wholesaleBadge")}</span></p>}
-            <div className="account-profile">
-              <p>{t("account.email")}: <span className="ltr-isolate">{user.email}</span></p>
-              {user.phone && <p>{t("account.phone")}: <span className="ltr-isolate">{user.phone}</span></p>}
-              {user.business_name && <p>{user.business_name}</p>}
-              <p>{t("account.role")}: {roleLabel}</p>
-              <p>{t("account.wholesaleStatus")}: {wholesaleStatusLabel}</p>
-            </div>
+            <table className="account-profile-table">
+              <tbody>
+                <tr><th scope="row">{t("account.email")}</th><td className="ltr-isolate">{user.email}</td></tr>
+                {user.phone && <tr><th scope="row">{t("account.phone")}</th><td className="ltr-isolate">{user.phone}</td></tr>}
+                {user.business_name && <tr><th scope="row">{t("account.wholesaleBadge")}</th><td>{user.business_name}</td></tr>}
+                <tr><th scope="row">{t("account.role")}</th><td>{roleLabel}</td></tr>
+                <tr><th scope="row">{t("account.wholesaleStatus")}</th><td>{wholesaleStatusLabel}</td></tr>
+              </tbody>
+            </table>
             <WholesaleApply idPrefix="ws-account-apply" />
             <AccountSecurity />
             <ul className="account-links">

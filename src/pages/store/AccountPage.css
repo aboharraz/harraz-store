@@ -96,3 +96,13 @@
      leaving an empty half (برنامج الجملة in the screenshot). */
   .account-links li:last-child:nth-child(odd) { grid-column: span 2; }
 }
+
+/* Organized account profile table + cards (Ahmed 2026-12-18). */
+.account-profile-table { width:100%; margin-top:var(--space-4,16px); border-collapse:separate; border-spacing:0; overflow:hidden; border:1px solid var(--color-border); border-radius:var(--radius-md,12px); background:var(--color-surface-2); }
+.account-profile-table th,.account-profile-table td { padding:12px 14px; text-align:center; overflow-wrap:anywhere; border-bottom:1px solid var(--color-border); vertical-align:middle; }
+.account-profile-table tr:last-child th,.account-profile-table tr:last-child td { border-bottom:0; }
+.account-profile-table th { width:38%; color:var(--color-text-muted); font-weight:700; background:color-mix(in srgb,var(--color-surface-2) 70%,transparent); }
+.account-profile-table td { font-weight:600; }
+.account-card { display:grid; gap:var(--space-3,12px); }
+.account-card>* { margin-top:0; margin-bottom:0; }
+@media(max-width:480px){.account-profile-table th,.account-profile-table td{padding:10px 8px;font-size:.92rem}}

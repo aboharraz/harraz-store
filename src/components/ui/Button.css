@@ -56,3 +56,11 @@
   line-height: 1.2; vertical-align: middle; }
 .chip > svg, .language-toggle > svg, .gallery-zoom-toggle > svg {
   flex: none; align-self: center; }
+
+/* Button-component label wrapper (2026-12-18): Button.jsx wraps children
+   in a <span>, so the .btn > svg absolute-icon rule never matched those
+   buttons — the icon sat inline above the wrapped label (account page
+   screenshot). Lay the wrapper out as a centered icon+label row instead. */
+.btn > span { display: inline-flex; align-items: center; justify-content: center;
+  gap: 8px; min-width: 0; text-align: center; }
+.btn > span > svg { flex: none; }

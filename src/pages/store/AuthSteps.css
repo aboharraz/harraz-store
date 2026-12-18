@@ -99,3 +99,8 @@
 .phone-controls .control { min-height: var(--touch-min, 44px); }
 .country-select { flex: 0 0 auto; width: auto; min-width: 7.5rem; }
 .phone-controls input.control { flex: 1 1 auto; min-width: 0; }
+
+/* Email-not-verified note (2026-12-18): keep the shield aligned with the
+   first text line when the note wraps on phones. */
+.account-note { display: flex; align-items: flex-start; justify-content: center; }
+.account-note svg { flex: none; margin-top: 3px; }

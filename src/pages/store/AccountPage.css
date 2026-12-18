@@ -81,3 +81,18 @@
   .account-links { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .account-actions .btn, .auth-actions .btn { flex-basis: 140px; }
 }
+
+/* Account actions fix (2026-12-18, Ahmed screenshot): the two security
+   buttons sat side by side at ~140px with 46px inline padding each side,
+   leaving ~48px for text — every Arabic word wrapped onto its own line.
+   Narrower padding here, and on phones the actions stack full-width so
+   "تسجيل الخروج من كل الأجهزة" reads on one line. */
+.account-actions .btn, .auth-actions .btn { flex: 1 1 200px; padding-inline: 20px; }
+.account-logout .btn { width: min(100%, 320px); padding-inline: 20px; }
+@media (max-width: 480px) {
+  .account-actions, .auth-actions { flex-direction: column; align-items: stretch; }
+  .account-actions .btn, .auth-actions .btn { flex: none; width: 100%; }
+  /* Odd tile count: the last account link spans the row instead of
+     leaving an empty half (برنامج الجملة in the screenshot). */
+  .account-links li:last-child:nth-child(odd) { grid-column: span 2; }
+}

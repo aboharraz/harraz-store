@@ -57,10 +57,6 @@
         {
           "key": "Service-Worker-Allowed",
           "value": "/"
-        },
-        {
-          "key": "Clear-Site-Data",
-          "value": "\"cache\""
         }
       ]
     },
@@ -105,15 +101,6 @@
       ]
     },
     {
-      "source": "/boot-guard.js",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "no-cache, no-store, must-revalidate"
-        }
-      ]
-    },
-    {
       "source": "/theme-init.js",
       "headers": [
         {
@@ -128,10 +115,6 @@
         {
           "key": "Cache-Control",
           "value": "no-cache, no-store, must-revalidate"
-        },
-        {
-          "key": "Clear-Site-Data",
-          "value": "\"cache\""
         }
       ]
     }

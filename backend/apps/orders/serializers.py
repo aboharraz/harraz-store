@@ -4,7 +4,6 @@ from apps.catalog.pricing import product_quantities, resolve_unit_price
 from apps.customers.models import normalize_egyptian_phone
 
 from .models import Cart, CartItem, Order, OrderItem
-from .services import invoice_path as _invoice_path
 
 
 class CartItemSerializer(serializers.ModelSerializer):
@@ -96,7 +95,10 @@ class OrderSerializer(serializers.ModelSerializer):
     invoice_path = serializers.SerializerMethodField()
 
     def get_invoice_path(self, obj):
-        return _invoice_path(obj)
+        # Local import: services imports serializers' neighbours;
+        # keep module load order cycle-free.
+        from .services import invoice_path
+        return invoice_path(obj)
 
     def get_availability_confirmed(self, obj):
         return obj.status in ("CONFIRMED", "PREPARING", "SHIPPED",

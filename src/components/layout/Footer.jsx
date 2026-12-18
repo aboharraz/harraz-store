@@ -26,6 +26,7 @@ export function Footer() {
           <Link to="/shipping">{t("pages.shipping")}</Link>
           <Link to="/returns-warranty">{t("pages.returnsWarranty")}</Link>
           <Link to="/quality">{locale === "en" ? "Quality classification" : "تصنيف الجودة"}</Link>
+          <Link to="/feedback">{t("feedback.title")}</Link>
           <Link to="/track-order">{t("pages.trackOrder")}</Link>
           <Link to="/account">{t("nav.account")}</Link>
           <Link to="/notifications">{t("nav.notifications")}</Link>

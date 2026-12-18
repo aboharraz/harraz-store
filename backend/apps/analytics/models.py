@@ -99,3 +99,52 @@ class StoreEvent(models.Model):
 
     def __str__(self):
         return f"{self.event_type} @ {self.created_at:%Y-%m-%d %H:%M}"
+
+
+class FeedbackKind(models.TextChoices):
+    OPINION = "opinion", "Opinion"
+    ERROR = "error", "Error report"
+    IMPROVEMENT = "improvement", "Improvement suggestion"
+
+
+class FeedbackStatus(models.TextChoices):
+    NEW = "new", "New"
+    READ = "read", "Read"
+    DONE = "done", "Done"
+
+
+class CustomerFeedback(models.Model):
+    """Customer opinion / error report / improvement suggestion.
+
+    Submitted from the public /feedback page (footer + account links).
+    No IP address is stored; spam control is throttle + honeypot +
+    link limits in apps.analytics.feedback_views.
+    """
+
+    kind = models.CharField(
+        max_length=20, choices=FeedbackKind.choices, db_index=True)
+    message = models.TextField(max_length=2000)
+    name = models.CharField(max_length=80, blank=True, default="")
+    # Optional phone or email the customer chose to leave for follow-up.
+    contact = models.CharField(max_length=120, blank=True, default="")
+    page_path = models.CharField(max_length=512, blank=True, default="")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="feedback")
+    status = models.CharField(
+        max_length=10, choices=FeedbackStatus.choices,
+        default=FeedbackStatus.NEW, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["status", "created_at"],
+                         name="fb_status_created_idx"),
+            models.Index(fields=["kind", "created_at"],
+                         name="fb_kind_created_idx"),
+        ]
+
+    def __str__(self):
+        return f"{self.kind}: {self.message[:40]}"

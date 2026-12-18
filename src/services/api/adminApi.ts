@@ -163,3 +163,11 @@ export const listAuditLog = (page = 1, pageSize = 25) =>
     .then(normalizePage<Record<string, unknown>>);
 
 export const getInsights = () => apiFetch<Record<string, unknown>>("/admin/insights/");
+
+// ── Feedback / suggestions inbox ─────────────────────────────────────
+export const listAdminFeedback = (params: { page?: number; page_size?: number; status?: string; kind?: string } = {}) =>
+  apiFetch<unknown>(`/admin/feedback/${buildQuery({ ...params })}`).then(normalizePage<Record<string, unknown>>);
+export const patchAdminFeedback = (id: string | number, status: string) =>
+  apiFetch<unknown>(`/admin/feedback/${encodeURIComponent(String(id))}/`, {
+    method: "PATCH", body: JSON.stringify({ status }),
+  });

@@ -389,6 +389,8 @@ REST_FRAMEWORK = {
         # IP-only ceiling behind the per-session event throttle, so
         # rotating fake session keys cannot flood ingest unboundedly.
         "store_events_ip": "600/min",
+        # Customer feedback/suggestions: public form, per trusted IP.
+        "feedback": "5/hour",
     },
     # Trusted XFF hops (Render/Cloudflare edge appends client+edge);
     # without this DRF keys throttles on the whole forgeable XFF string.

@@ -32,6 +32,7 @@ export function AdminLayout() {
     { to: "/store-ops/requests", key: "pages.adminRequests" },
     { to: "/store-ops/catalog-meta", key: "admin.catalogMeta" },
     { to: "/store-ops/shipping", key: "admin.shipping" },
+    { to: "/store-ops/feedback", key: "pages.adminFeedback" },
     { to: "/store-ops/insights", key: "admin.insights" },
     { to: "/store-ops/audit-log", key: "admin.auditLog" },
     { to: "/store-ops/excel", key: "pages.adminExcel" },

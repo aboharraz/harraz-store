@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Bell, Heart, LogIn, LogOut, PackageSearch, ShieldCheck, Store, User, UserPlus } from "lucide-react";
+import { Bell, Heart, MessageSquarePlus, LogIn, LogOut, PackageSearch, ShieldCheck, Store, User, UserPlus } from "lucide-react";
 import { useLocale } from "../../context/LocaleContext.tsx";
 import { useAuth } from "../../context/AuthContext.tsx";
 import { Breadcrumb } from "../../components/ui/Breadcrumb.jsx";
@@ -121,6 +121,7 @@ export function AccountPage() {
                 <li><Link to="/store-ops"><ShieldCheck size={20} aria-hidden="true" />{t("account.admin")}</Link></li>
               )}
               <li><Link to="/notifications"><Bell size={20} aria-hidden="true" />{t("account.notifications")}</Link></li>
+              <li><Link to="/feedback"><MessageSquarePlus size={20} aria-hidden="true" />{t("feedback.title")}</Link></li>
               <li><Link to="/wishlist"><Heart size={20} aria-hidden="true" />{t("account.wishlist")}</Link></li>
               <li><Link to="/track-order"><PackageSearch size={20} aria-hidden="true" />{t("account.trackOrder")}</Link></li>
               <li><Link to={isWholesale ? "/wholesale" : "/shop"}><Store size={20} aria-hidden="true" />{isWholesale ? t("pages.wholesale") : t("account.shop")}</Link></li>

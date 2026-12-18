@@ -62,7 +62,9 @@
     "adminShipping": "Shipping",
     "adminInsights": "Customer Insights",
     "adminAudit": "Activity Log",
-    "adminOrderCompletion": "Order Completion"
+    "adminOrderCompletion": "Order Completion",
+    "feedback": "Suggestions & Feedback",
+    "adminFeedback": "Feedback Inbox"
   },
   "notFound": {
     "body": "The page you are looking for does not exist. Try search or browse the categories.",
@@ -852,5 +854,29 @@
     "forgotWhatsappCta": "Reset with a WhatsApp code",
     "whatsappUnavailable": "WhatsApp password reset is not available right now. Use the email link.",
     "resetTokenExpired": "That request expired or was already used. Ask for a new code."
+  },
+  "feedback": {
+    "title": "Suggestions & Feedback",
+    "intro": "Your opinion matters: share feedback, report an error, or suggest an improvement. We read every message.",
+    "kindLabel": "Message type",
+    "kind": {
+      "opinion": "Opinion",
+      "error": "Error report",
+      "improvement": "Improvement"
+    },
+    "messageLabel": "Your message",
+    "messagePlaceholder": "Write your opinion, the error you hit, or your suggestion…",
+    "nameLabel": "Your name (optional)",
+    "contactLabel": "Phone or email for follow-up (optional)",
+    "submit": "Send",
+    "sending": "Sending…",
+    "sent": "We received your message — thank you! We will read it and act on it.",
+    "statusLabel": "Status",
+    "statusAll": "All",
+    "status": {
+      "new": "New",
+      "read": "Read",
+      "done": "Done"
+    }
   }
 }

@@ -11,6 +11,9 @@ from .admin_views import (
     AdminShippingFeeListView, AdminShippingFeeUpdateView,
 )
 from .event_views import StoreEventIngestView
+from .feedback_views import (
+    AdminFeedbackListView, AdminFeedbackUpdateView, FeedbackCreateView,
+)
 from .views import (
     CustomerStatsView, InventorySummaryView, OperationsSummaryView,
     OverviewView, ProfitView, SalesOverTimeView, TopProductsView,
@@ -27,6 +30,10 @@ urlpatterns = [
     path("analytics/operations/", OperationsSummaryView.as_view(), name="analytics-operations"),
     # First-party event ingest (public, throttled, strict).
     path("events/", StoreEventIngestView.as_view(), name="store-events"),
+    # Customer feedback / suggestions (public, throttled, honeypot).
+    path("feedback/", FeedbackCreateView.as_view(), name="feedback-create"),
+    path("admin/feedback/", AdminFeedbackListView.as_view(), name="admin-feedback"),
+    path("admin/feedback/<int:pk>/", AdminFeedbackUpdateView.as_view(), name="admin-feedback-update"),
     # Staff/owner admin data APIs (admin rebuild).
     path("admin/dashboard/", AdminDashboardView.as_view(), name="admin-dashboard"),
     path("admin/products/", AdminProductListView.as_view(), name="admin-products"),

@@ -1,0 +1,12 @@
+.feedback-page { max-width: 640px; margin-inline: auto; text-align: center; }
+.feedback-form { display: grid; gap: 14px; text-align: start; margin-top: 18px; }
+.feedback-form fieldset { border: 1px solid var(--border, #8884); border-radius: 14px; padding: 12px; display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+.feedback-kind { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+.feedback-form label { display: grid; gap: 6px; font-weight: 600; }
+.feedback-form textarea, .feedback-form input[type="text"] {
+  width: 100%; border-radius: 12px; padding: 10px 12px;
+  border: 1px solid var(--border, #8884);
+  background: var(--surface, transparent); color: inherit; font: inherit;
+}
+.feedback-hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+.feedback-sent { font-size: 1.1rem; padding: 24px 0; }

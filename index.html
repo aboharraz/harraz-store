@@ -72,7 +72,7 @@
       <!-- Loading shell (2026-12-18): never a black blank screen while
            the JS bundle downloads on slow mobile data. React replaces
            this on first render. Inline styles only (CSP allows them). -->
-      <div role="status" aria-label="جاري تحميل حراز ستور" style="min-height:100dvh;display:grid;place-items:center;background:#0F1114;color:#F5F7FA;font-family:system-ui,sans-serif;text-align:center;padding:24px">
+      <div id="harraz-boot-shell" role="status" aria-label="جاري تحميل حراز ستور" style="min-height:100dvh;display:grid;place-items:center;background:#0F1114;color:#F5F7FA;font-family:system-ui,sans-serif;text-align:center;padding:24px">
         <div>
           <div style="font-size:28px;font-weight:800;letter-spacing:.04em">HARRAZ STORE</div>
           <div style="margin-top:10px;color:#C7CDD6;font-size:15px">جاري التحميل…</div>
@@ -87,6 +87,7 @@
         على واتساب 201043374349.
       </p>
     </noscript>
+    <script src="/boot-guard.js?v=60"></script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

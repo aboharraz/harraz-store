@@ -31,3 +31,5 @@ createRoot(document.getElementById("root")).render(
 );
 
 registerServiceWorker();
+// Tell boot-guard v60 the app mounted; it must never touch a live app.
+try { document.getElementById("root").dataset.booted = "1"; } catch { /* noop */ }

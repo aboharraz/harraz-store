@@ -126,11 +126,11 @@ export function ProductDetailsPage() {
           {isWholesale && product.wholesalePriceMinor != null && (
           <section className="info-block">
             <h2 className="info-block-title">{t("shop.pricingTitle")}</h2>
-            <div className="dual-prices">
-              <p className="dual-price-row"><span>{t("shop.retail")}</span><strong className="ltr-isolate">{formatEGP(selectedVariant?.priceMinor ?? product.priceMinor, locale)}</strong></p>
-              <p className="dual-price-row"><span>{t("shop.wholesaleMode")}</span><strong className="ltr-isolate">{formatEGP(selectedVariant?.wholesalePriceMinor ?? product.wholesalePriceMinor, locale)}</strong></p>
-              <p className="text-muted dual-price-note">{t("shop.wholesaleAtQty").replace("{n}", String(product.moq))}</p>
-            </div>
+            <table className="spec-table info-table"><tbody>
+              <tr><th scope="row">{t("shop.retail")}</th><td><strong className="ltr-isolate">{formatEGP(selectedVariant?.priceMinor ?? product.priceMinor, locale)}</strong></td></tr>
+              <tr><th scope="row">{t("shop.wholesaleMode")}</th><td><strong className="ltr-isolate">{formatEGP(selectedVariant?.wholesalePriceMinor ?? product.wholesalePriceMinor, locale)}</strong></td></tr>
+              <tr><th scope="row">{locale === "en" ? "Minimum quantity" : "الحد الأدنى"}</th><td>{t("shop.wholesaleAtQty").replace("{n}", String(product.moq))}</td></tr>
+            </tbody></table>
             {pricing.unlocked
               ? <p className="moq-note ok" role="status">✓ {t("shop.moqOk").replace("{n}", String(product.moq))}</p>
               : <p className="moq-note" role="status">{t("shop.piecesToUnlock").replace("{n}", String(pricing.remainingToUnlock))}{cartQtyOfProduct > 0 && <> {t("shop.countingCartQty").replace("{n}", String(cartQtyOfProduct))}</>}</p>}
@@ -159,26 +159,39 @@ export function ProductDetailsPage() {
             <button type="button" className="btn btn-secondary btn-lg" aria-pressed={shop.isCompared(product.slug)} onClick={() => shop.toggleCompare(product.slug)}>{t("shop.compare")}</button>
             {shop.compare.length > 0 && <Link to="/compare" className="btn btn-ghost btn-lg">{t("pages.compare")} ({shop.compare.length})</Link>}
           </div>
+          {/* All product information in structured tables inside cards
+              (owner order 2026-12-18) — same for every product. */}
           {description && <section className="info-block product-description-block">
             <h2 className="info-block-title">{t("shop.desc")}</h2>
-            {description.split("\n").map((line, i) => <p className="product-description" key={i}>{line}</p>)}
+            <table className="spec-table info-table"><tbody>
+              {description.split("\n").filter((line) => line.trim()).map((line, i) => (
+                <tr key={i}><th scope="row">{locale === "en" ? `Detail ${i + 1}` : `تفصيلة ${i + 1}`}</th><td>{line}</td></tr>
+              ))}
+            </tbody></table>
           </section>}
           {specs.length > 0 && <section className="info-block">
             <h2 className="info-block-title">{t("shop.specs")}</h2>
-            <table className="spec-table"><tbody>{specs.map((spec, i) => <tr key={`${spec.k.en}-${i}`}><th scope="row">{spec.k[loc(locale)]}</th><td>{spec.v[loc(locale)]}</td></tr>)}</tbody></table>
+            <table className="spec-table info-table"><tbody>{specs.map((spec, i) => <tr key={`${spec.k.en}-${i}`}><th scope="row">{spec.k[loc(locale)]}</th><td>{spec.v[loc(locale)]}</td></tr>)}</tbody></table>
           </section>}
           <section className="info-block quality-warranty-block">
             <h2 className="info-block-title">{locale === "en" ? "Quality class & warranty" : "تصنيف الجودة والضمان"}</h2>
-            <p><QualityBadge qualityClass={product.qualityClass} /></p>
-            <p className="text-muted">{qualityLabel(product.qualityClass, locale)} — {qualityExplain(product.qualityClass, locale)}{" "}
-              <Link to="/quality">{locale === "en" ? "What do the classes mean?" : "يعني إيه كل تصنيف؟"}</Link></p>
-            <p className="quality-warranty-line">{locale === "en" ? "2-year warranty against manufacturing defects" : "ضمان سنتين ضد عيوب الصناعة"}</p>
+            <table className="spec-table info-table"><tbody>
+              <tr><th scope="row">{locale === "en" ? "Quality class" : "تصنيف الجودة"}</th>
+                <td><QualityBadge qualityClass={product.qualityClass} /></td></tr>
+              <tr><th scope="row">{locale === "en" ? "What it means" : "معناه إيه"}</th>
+                <td>{qualityLabel(product.qualityClass, locale)} — {qualityExplain(product.qualityClass, locale)}{" "}
+                  <Link to="/quality">{locale === "en" ? "What do the classes mean?" : "يعني إيه كل تصنيف؟"}</Link></td></tr>
+              <tr><th scope="row">{locale === "en" ? "Warranty" : "الضمان"}</th>
+                <td className="quality-warranty-line">{locale === "en" ? "2-year warranty against manufacturing defects" : "ضمان سنتين ضد عيوب الصناعة"}</td></tr>
+            </tbody></table>
           </section>
           <section className="info-block shipping-block">
             <h2 className="info-block-title">{t("shop.deliveryTitle")}</h2>
-            <p className="text-muted">{t("shop.deliveryNote")}</p>
-            <p className="text-muted">{t("shop.shippingShareNote")}</p>
-            <p className="text-muted">{t("shop.shippingDaysNote")}</p>
+            <table className="spec-table info-table"><tbody>
+              <tr><th scope="row">{locale === "en" ? "Shipping fee" : "رسوم الشحن"}</th><td>{t("shop.deliveryNote")}</td></tr>
+              <tr><th scope="row">{locale === "en" ? "Shared shipping" : "الشحن بالمشاركة"}</th><td>{t("shop.shippingShareNote").replace(/^[^:：]+[:：]\s*/, "")}</td></tr>
+              <tr><th scope="row">{locale === "en" ? "Shipping days" : "مواعيد الشحن"}</th><td>{t("shop.shippingDaysNote").replace(/^[^:：]+[:：]\s*/, "")}</td></tr>
+            </tbody></table>
           </section>
         </div>
       </div>

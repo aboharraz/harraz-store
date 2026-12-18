@@ -16,7 +16,7 @@ from django.utils import timezone
 from apps.catalog.models import Product
 from apps.orders.models import Order, OrderItem, OrderStatus
 
-from .models import StoreEvent, StoreEventType
+from .models import DeviceType, StoreEvent, StoreEventType, TrafficSource
 
 _PRICE_BANDS = [
     (Decimal("0"), Decimal("100"), "0–99.99"),
@@ -245,6 +245,34 @@ def compute_insights(days=None) -> dict:
 
     repeat = _repeat_customers(orders)
 
+    # -- Traffic sources & devices (page views, real events only) -------
+    # Rows recorded before this tracking existed carry "unknown" and
+    # are reported as such — never back-filled with guesses.
+    page_view_events = events.filter(event_type=StoreEventType.PAGE_VIEW)
+
+    def _breakdown(field, choices):
+        rows = {
+            row[field]: row
+            for row in page_view_events.values(field).annotate(
+                views=Count("id"),
+                sessions=Count("session_key_hash", distinct=True))}
+        out = []
+        for value, _label in choices:
+            row = rows.get(value)
+            if not row or not row["views"]:
+                continue
+            out.append({
+                field: value,
+                "views": row["views"],
+                "sessions": row["sessions"],
+                "share_pct": _pct(row["views"], page_views),
+            })
+        out.sort(key=lambda r: -r["views"])
+        return out
+
+    traffic_sources = _breakdown("traffic_source", TrafficSource.choices)
+    devices = _breakdown("device_type", DeviceType.choices)
+
     return {
         "generated_at": now.isoformat(),
         "period_days": days,
@@ -280,6 +308,8 @@ def compute_insights(days=None) -> dict:
         "zero_result_searches": zero_result_searches,
         "top_cart_add_products": _event_products(
             StoreEventType.ADD_TO_CART, "adds"),
+        "traffic_sources": traffic_sources,
+        "devices": devices,
     }
 
 

@@ -9,6 +9,68 @@ import { API_BASE, apiEnabled } from "./client.ts";
 
 export type EventType = "page_view" | "product_view" | "search" | "add_to_cart" | "checkout_start";
 
+/** Coarse first-touch traffic source bucket. Only this enum ever
+ *  leaves the browser — never the raw referrer URL or UTM values. */
+export type TrafficSource =
+  | "unknown" | "direct" | "google" | "facebook" | "instagram"
+  | "tiktok" | "whatsapp" | "youtube" | "x" | "search" | "social"
+  | "referral" | "campaign";
+
+const SOURCE_RULES: Array<[RegExp, TrafficSource]> = [
+  [/(^|\.)google\./, "google"],
+  [/(^|\.)(facebook\.com|fb\.com|fb\.watch|m\.facebook\.com|l\.facebook\.com|lm\.facebook\.com)$/, "facebook"],
+  [/(^|\.)instagram\.com$/, "instagram"],
+  [/(^|\.)(tiktok\.com|vm\.tiktok\.com|vt\.tiktok\.com)$/, "tiktok"],
+  [/(^|\.)(whatsapp\.com|wa\.me)$/, "whatsapp"],
+  [/(^|\.)(youtube\.com|youtu\.be)$/, "youtube"],
+  [/(^|\.)(twitter\.com|x\.com|t\.co)$/, "x"],
+  [/(^|\.)(bing\.com|duckduckgo\.com|yahoo\.|ecosia\.org|brave\.com|yandex\.)/, "search"],
+  [/(^|\.)(snapchat\.com|telegram\.org|t\.me|linkedin\.com|pinterest\.|reddit\.com|threads\.net)$/, "social"],
+];
+
+/** Pure — unit-testable. utm_source is bucketed the same way and
+ *  never sent raw; an unrecognised campaign tag becomes "campaign". */
+export function trafficSourceFrom(referrer: string, search: string, ownHost: string): TrafficSource {
+  try {
+    const utm = new URLSearchParams(search || "").get("utm_source")?.trim().toLowerCase() || "";
+    if (utm) {
+      const hit = SOURCE_RULES.find(([re]) => re.test(utm) || re.test(`${utm}.com`));
+      if (hit) return hit[1];
+      if (/google|facebook|instagram|tiktok|whatsapp|youtube/.test(utm)) {
+        return utm.includes("google") ? "google"
+          : utm.includes("facebook") ? "facebook"
+          : utm.includes("instagram") ? "instagram"
+          : utm.includes("tiktok") ? "tiktok"
+          : utm.includes("whatsapp") ? "whatsapp" : "youtube";
+      }
+      return "campaign";
+    }
+    if (!referrer) return "direct";
+    const host = new URL(referrer).hostname.toLowerCase();
+    if (!host || host === ownHost.toLowerCase()) return "direct";
+    const hit = SOURCE_RULES.find(([re]) => re.test(host));
+    return hit ? hit[1] : "referral";
+  } catch {
+    return "unknown";
+  }
+}
+
+const SOURCE_KEY = "harraz.trafficSource";
+
+/** First-touch per tab session: the landing source sticks for the
+ *  whole session so internal navigation never rewrites it. */
+function sessionTrafficSource(): TrafficSource {
+  try {
+    const saved = window.sessionStorage.getItem(SOURCE_KEY) as TrafficSource | null;
+    if (saved) return saved;
+    const source = trafficSourceFrom(document.referrer, window.location.search, window.location.hostname);
+    window.sessionStorage.setItem(SOURCE_KEY, source);
+    return source;
+  } catch {
+    return "unknown";
+  }
+}
+
 export interface EventExtra {
   product_id?: number | null;
   category?: string | null;
@@ -31,12 +93,14 @@ export function buildEventPayload(
   path: string,
   sessionId: string,
   extra: EventExtra = {},
+  trafficSource: TrafficSource = "unknown",
 ): Record<string, unknown> | null {
   if (!shouldTrackPath(path)) return null;
   const payload: Record<string, unknown> = {
     event_type: eventType,
     session_key: sessionId,
     path: path.split("?")[0].slice(0, 200),
+    traffic_source: trafficSource,
   };
   if (typeof extra.product_id === "number" && Number.isInteger(extra.product_id) && extra.product_id > 0) {
     payload.product_id = extra.product_id;
@@ -89,7 +153,7 @@ const DEDUPE_MS = 1500;
 export function trackEvent(eventType: EventType, extra: EventExtra = {}): void {
   try {
     if (!apiEnabled || typeof window === "undefined") return;
-    const payload = buildEventPayload(eventType, window.location.pathname, sessionId(), extra);
+    const payload = buildEventPayload(eventType, window.location.pathname, sessionId(), extra, sessionTrafficSource());
     if (!payload) return;
     const key = JSON.stringify(payload);
     const now = Date.now();

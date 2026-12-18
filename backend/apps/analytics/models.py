@@ -20,6 +20,33 @@ class StoreEventType(models.TextChoices):
     CHECKOUT_START = "checkout_start", "Checkout start"
 
 
+class TrafficSource(models.TextChoices):
+    """Coarse first-touch source bucket — never a raw referrer/UTM."""
+
+    UNKNOWN = "unknown", "Unknown"
+    DIRECT = "direct", "Direct"
+    GOOGLE = "google", "Google"
+    FACEBOOK = "facebook", "Facebook"
+    INSTAGRAM = "instagram", "Instagram"
+    TIKTOK = "tiktok", "TikTok"
+    WHATSAPP = "whatsapp", "WhatsApp"
+    YOUTUBE = "youtube", "YouTube"
+    X = "x", "X"
+    SEARCH = "search", "Other search"
+    SOCIAL = "social", "Other social"
+    REFERRAL = "referral", "Other referral"
+    CAMPAIGN = "campaign", "Campaign"
+
+
+class DeviceType(models.TextChoices):
+    """Coarse device bucket derived server-side; UA is never stored."""
+
+    UNKNOWN = "unknown", "Unknown"
+    MOBILE = "mobile", "Mobile"
+    TABLET = "tablet", "Tablet"
+    DESKTOP = "desktop", "Desktop"
+
+
 class StoreEvent(models.Model):
     """One first-party storefront event.
 
@@ -42,6 +69,12 @@ class StoreEvent(models.Model):
         settings.AUTH_USER_MODEL, null=True, blank=True,
         on_delete=models.SET_NULL, related_name="store_events")
     path = models.CharField(max_length=512, blank=True, default="")
+    traffic_source = models.CharField(
+        max_length=20, choices=TrafficSource.choices,
+        default=TrafficSource.UNKNOWN, db_index=True)
+    device_type = models.CharField(
+        max_length=10, choices=DeviceType.choices,
+        default=DeviceType.UNKNOWN, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
 
     class Meta:

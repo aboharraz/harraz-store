@@ -27,11 +27,11 @@ from rest_framework.views import APIView
 from apps.catalog.models import Category, Product, ProductStatus
 from apps.core.throttling import trusted_client_ip
 
-from .models import StoreEvent, StoreEventType
+from .models import DeviceType, StoreEvent, StoreEventType, TrafficSource
 
 _ALLOWED_FIELDS = {
     "event_type", "product_id", "category_slug", "search_term",
-    "results_count", "session_key", "path",
+    "results_count", "session_key", "path", "traffic_source",
 }
 _PRODUCT_REQUIRED = {StoreEventType.PRODUCT_VIEW, StoreEventType.ADD_TO_CART}
 _SLUG_RE = re.compile(r"^[-a-zA-Z0-9_]+$")
@@ -85,6 +85,11 @@ class StoreEventIngestSerializer(serializers.Serializer):
     session_key = serializers.CharField(min_length=8, max_length=128)
     path = serializers.CharField(
         required=False, allow_blank=True, default="", max_length=512)
+    # Coarse bucket only (validated against the enum); a raw
+    # referrer URL or UTM value can never be stored.
+    traffic_source = serializers.ChoiceField(
+        choices=TrafficSource.values, required=False,
+        default=TrafficSource.UNKNOWN)
 
     def to_internal_value(self, data):
         if not isinstance(data, dict):
@@ -176,6 +181,21 @@ class StoreEventIpThrottle(ScopedRateThrottle):
         return trusted_client_ip(request)
 
 
+def device_type_from_user_agent(user_agent: str) -> str:
+    """Coarse bucket from the UA header; the UA itself is discarded."""
+    ua = (user_agent or "").lower()
+    if not ua:
+        return DeviceType.UNKNOWN
+    if any(k in ua for k in ("ipad", "tablet", "kindle", "silk/")) or (
+            "android" in ua and "mobile" not in ua):
+        return DeviceType.TABLET
+    if any(k in ua for k in (
+            "mobile", "iphone", "ipod", "android", "windows phone",
+            "blackberry", "opera mini", "iemobile")):
+        return DeviceType.MOBILE
+    return DeviceType.DESKTOP
+
+
 class StoreEventIngestView(APIView):
     permission_classes = [AllowAny]
     # Scoped throttle REPLACES the default anon/user throttles:
@@ -199,6 +219,9 @@ class StoreEventIngestView(APIView):
                 data["session_key"].encode()).hexdigest(),
             user=user,
             path=data["path"],
+            traffic_source=data["traffic_source"],
+            device_type=device_type_from_user_agent(
+                request.META.get("HTTP_USER_AGENT", "")),
         )
         return Response(
             {"id": event.pk, "event_type": event.event_type},

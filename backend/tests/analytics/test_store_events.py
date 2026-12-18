@@ -150,3 +150,40 @@ def test_throttle_actually_limits(api_client, monkeypatch):
     assert _post(api_client, payload).status_code == 201
     assert _post(api_client, payload).status_code == 429
     assert StoreEvent.objects.count() == 2
+
+
+def test_traffic_source_and_device_bucketed_privately(api_client):
+    response = api_client.post(
+        URL,
+        {"event_type": "page_view", "session_key": SESSION, "path": "/",
+         "traffic_source": "tiktok"},
+        format="json",
+        HTTP_USER_AGENT="Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) Mobile/15E148")
+    assert response.status_code == 201
+    event = StoreEvent.objects.get()
+    assert event.traffic_source == "tiktok"
+    assert event.device_type == "mobile"
+    # No raw referrer/UTM/UA/IP field exists to leak into.
+    field_names = {f.name for f in StoreEvent._meta.fields}
+    assert not field_names & {"referrer", "utm_source", "user_agent", "ip"}
+
+
+def test_traffic_source_rejects_raw_values(api_client):
+    for bad in ("https://facebook.com/post/1", "my-secret-campaign", "fbclid123"):
+        response = _post(api_client, {
+            "event_type": "page_view", "session_key": SESSION,
+            "traffic_source": bad})
+        assert response.status_code == 400
+    assert StoreEvent.objects.count() == 0
+
+
+def test_device_desktop_and_tablet(api_client):
+    api_client.post(URL, {"event_type": "page_view", "session_key": SESSION},
+                    format="json",
+                    HTTP_USER_AGENT="Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
+    api_client.post(URL, {"event_type": "page_view",
+                          "session_key": SESSION + "2"},
+                    format="json",
+                    HTTP_USER_AGENT="Mozilla/5.0 (iPad; CPU OS 17_0)")
+    assert list(StoreEvent.objects.order_by("id")
+                .values_list("device_type", flat=True)) == ["desktop", "tablet"]

@@ -14,8 +14,8 @@ import "./AdminDashboard.css";
 // inspired by a SaaS analytics reference, identity 100% HARRAZ: obsidian/
 // graphite, silver #C7CDD6, dark-brown #4A2C1A, Alexandria, centered).
 // Every number is real: GET /admin/dashboard/, GET /admin/insights/ and
-// the latest 100 orders. Metrics we do not track (traffic sources,
-// devices) say so honestly — nothing is invented, ever.
+// the latest 100 orders. Traffic sources/devices are coarse buckets
+// recorded from 2026-12-18; older visits stay "unknown" honestly.
 const KPI_DEFS = [
   [["orders_today", "today_orders"], "admin.kpiOrdersToday", false],
   [["revenue_gross"], "admin.kpiRevenueGross", true],
@@ -246,6 +246,32 @@ export function AdminDashboardPage() {
     ["orders", "admin.funnelOrders"],
   ].map(([k, lk]) => ({ label: t(lk), value: numOrNull(funnel[k]) })).filter((r) => r.value !== null);
   const trackingSince = data?.tracking_since ?? insights?.tracking_since;
+  const SOURCE_LABELS = {
+    direct: ["مباشر", "Direct"], google: ["جوجل", "Google"],
+    facebook: ["فيسبوك", "Facebook"], instagram: ["إنستجرام", "Instagram"],
+    tiktok: ["تيك توك", "TikTok"], whatsapp: ["واتساب", "WhatsApp"],
+    youtube: ["يوتيوب", "YouTube"], x: ["إكس", "X"],
+    search: ["بحث آخر", "Other search"], social: ["سوشيال آخر", "Other social"],
+    referral: ["روابط خارجية", "Referral"], campaign: ["حملة إعلانية", "Campaign"],
+    unknown: ["قبل تفعيل التتبع", "Before tracking"],
+  };
+  const DEVICE_LABELS = {
+    mobile: ["موبايل", "Mobile"], tablet: ["تابلت", "Tablet"],
+    desktop: ["كمبيوتر", "Desktop"], unknown: ["قبل تفعيل التتبع", "Before tracking"],
+  };
+  const bucketRows = (rows, key, labels) => (Array.isArray(rows) ? rows : [])
+    .map((r) => {
+      const pair = labels[r?.[key]] ?? [String(r?.[key] ?? "—"), String(r?.[key] ?? "—")];
+      const views = numOrNull(r?.views);
+      const share = numOrNull(r?.share_pct);
+      return {
+        label: share !== null ? `${L(pair[0], pair[1])} (${formatNumber(share, locale)}%)` : L(pair[0], pair[1]),
+        value: views,
+      };
+    })
+    .filter((r) => r.value !== null && r.value > 0);
+  const trafficRows = bucketRows(insights?.traffic_sources, "traffic_source", SOURCE_LABELS);
+  const deviceRows = bucketRows(insights?.devices, "device_type", DEVICE_LABELS);
   const todayLabel = new Intl.DateTimeFormat(locale === "ar" ? "ar-EG" : "en-EG",
     { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date());
 
@@ -328,7 +354,17 @@ export function AdminDashboardPage() {
               <BarChart rows={funnelRows} />
             </Section>
             <Section title={<><MonitorSmartphone size={18} aria-hidden="true" /> {L("مصادر الزيارات والأجهزة", "Traffic Sources & Devices")}</>}>
-              <p className="admin-empty">{L("غير متاح — لسه مش بنتتبع مصادر الزيارات ولا الأجهزة، فمش هنعرض أرقام مش حقيقية.", "Unavailable — we don't track traffic sources or devices yet, so we won't show made-up numbers.")}</p>
+              {trafficRows.length === 0 && deviceRows.length === 0
+                ? <p className="admin-empty">{L("التتبع اتفعّل — الأرقام الحقيقية هتظهر مع أول زيارات جديدة.", "Tracking is on — real numbers appear with the first new visits.")}</p>
+                : (
+                  <>
+                    <h3 className="ad-subtitle">{L("مصادر الزيارات", "Traffic Sources")}</h3>
+                    <BarChart rows={trafficRows} />
+                    <h3 className="ad-subtitle">{L("الأجهزة", "Devices")}</h3>
+                    <BarChart rows={deviceRows} />
+                    <p className="ad-sub">{L("زيارات الصفحات الحقيقية بس، من غير تخزين روابط أو عناوين IP. الزيارات القديمة قبل التفعيل بتظهر «قبل تفعيل التتبع».", "Real page views only; no links or IPs stored. Visits before activation show as “Before tracking”.")}</p>
+                  </>
+                )}
             </Section>
           </div>
 

@@ -7,17 +7,17 @@
   position: relative;
   overflow: hidden;
   background:
-    radial-gradient(760px 460px at 50% 58%, rgba(199, 205, 214, 0.10), transparent 64%),
-    radial-gradient(520px 320px at 88% 4%, rgba(199, 205, 214, 0.06), transparent 60%),
-    #0F1114;
-  color: #F5F7FA;
+    radial-gradient(760px 460px at 50% 58%, var(--color-glow), transparent 64%),
+    radial-gradient(520px 320px at 88% 4%, var(--color-glow-soft), transparent 60%),
+    var(--color-bg);
+  color: var(--color-text);
 }
 .hero::before {
   /* faint engineering grid, graphite lines on obsidian */
   content: ""; position: absolute; inset: 0; pointer-events: none;
   background:
-    linear-gradient(rgba(42, 47, 54, 0.55) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(42, 47, 54, 0.55) 1px, transparent 1px);
+    linear-gradient(var(--color-border-soft) 1px, transparent 1px),
+    linear-gradient(90deg, var(--color-border-soft) 1px, transparent 1px);
   background-size: 56px 56px;
   mask-image: radial-gradient(720px 520px at 50% 55%, #000 30%, transparent 78%);
   -webkit-mask-image: radial-gradient(720px 520px at 50% 55%, #000 30%, transparent 78%);
@@ -36,19 +36,19 @@
 .hero-caption {
   margin: 0; padding-inline: var(--space-3); text-align: center;
   font-size: 11px; font-weight: 600;
-  letter-spacing: 0.05em; text-transform: uppercase; color: #A8B0BA;
+  letter-spacing: 0.05em; text-transform: uppercase; color: var(--color-text-muted);
 }
 .hero-title {
   margin: 10px 0 0; max-width: 100%;
   font-family: var(--font-display); font-weight: 700;
   font-size: clamp(34px, 10.5vw, 96px); line-height: 1.05;
-  letter-spacing: -0.03em; white-space: nowrap; color: #F5F7FA;
+  letter-spacing: -0.03em; white-space: nowrap; color: var(--color-text);
 }
-.hero-title span { color: #C7CDD6; }
+.hero-title span { color: var(--color-primary); }
 .hero-desc {
   margin: 12px auto 0; max-width: 34em; padding-inline: var(--space-3);
   text-align: center; text-wrap: balance;
-  font-size: clamp(14px, 2.6vw, 17px); line-height: 1.6; color: #A8B0BA;
+  font-size: clamp(14px, 2.6vw, 17px); line-height: 1.6; color: var(--color-text-muted);
 }
 .hero-stage {
   position: relative; flex: 1 1 auto; width: 100%;
@@ -58,7 +58,7 @@
   position: absolute; left: 50%; top: 50%;
   width: min(84vw, 1120px); height: min(62%, 400px);
   transform: translate(-50%, -50%);
-  border: 1px dashed rgba(199, 205, 214, 0.28); border-radius: 50%;
+  border: 1px dashed var(--color-ribbon-line); border-radius: 50%;
   pointer-events: none;
 }
 .hero-core {
@@ -66,14 +66,14 @@
   width: clamp(52px, 11vw, 80px); height: clamp(52px, 11vw, 80px);
   transform: translate(-50%, -50%);
   display: grid; place-items: center;
-  background: #2A2F36; border: 1px solid rgba(199, 205, 214, 0.45);
+  background: var(--color-cta); border: 1px solid var(--color-cta-border);
   border-radius: 26%;
-  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5), 0 0 34px rgba(199, 205, 214, 0.16);
+  box-shadow: var(--shadow-raised), 0 0 34px var(--color-ribbon-glow);
   pointer-events: none;
 }
 .hero-core svg { width: 62%; height: 62%; }
-.hero-core-pillar { fill: #F5F7FA; }
-.hero-core-diag { fill: #C7CDD6; }
+.hero-core-pillar { fill: #C7CDD6; }
+.hero-core-diag { fill: #A97A56; }
 .hero-card {
   position: absolute; left: 50%; top: 50%; z-index: 10;
   width: clamp(118px, 30vw, 184px); min-height: clamp(104px, 24vw, 138px);
@@ -81,17 +81,17 @@
   gap: 5px; padding: 14px 14px; border-radius: 18px; overflow: hidden;
   text-align: center;
   box-sizing: border-box;
-  background: linear-gradient(150deg, #343B44, #2A2F36 58%, #22262D);
-  border: 1px solid rgba(245, 247, 250, 0.14);
-  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.5);
-  color: #F5F7FA; text-decoration: none; will-change: transform, opacity;
+  background: linear-gradient(150deg, var(--color-silver-raised), var(--color-surface) 58%, var(--color-silver-deep));
+  border: 1px solid var(--color-border-soft);
+  box-shadow: var(--shadow-card);
+  color: var(--color-text); text-decoration: none; will-change: transform, opacity;
 }
 .hero-card:hover, .hero-card:focus-visible {
-  border-color: rgba(199, 205, 214, 0.65); text-decoration: none;
+  border-color: var(--color-ribbon-border-feature); text-decoration: none;
 }
 .hero-card-num {
   position: absolute; top: 9px; inset-inline-end: 12px;
-  font-size: 11px; font-weight: 600; color: #A8B0BA;
+  font-size: 11px; font-weight: 600; color: var(--color-text-muted);
 }
 .hero-card-icon {
   display: grid; place-items: center; flex: none;
@@ -119,7 +119,7 @@
   text-align: center; padding-inline: 22px; }
 .hero-actions .btn-primary { background: var(--color-cta); color: var(--color-on-cta); border-color: var(--color-cta-border); }
 .hero-actions .btn-secondary {
-  background: #2A2F36; color: #F5F7FA; border: 1px solid rgba(245, 247, 250, 0.22);
+  background: var(--color-surface); color: var(--color-text); border: 1px solid var(--color-border-soft);
 }
 /* Reduced motion: calm static GRID — every label fully visible and
    centered, nothing overlapping or clipped, still clickable. */
@@ -162,3 +162,14 @@
   min-height: 56px; padding-block: 0; line-height: 1.2; font-size: 1rem;
   text-align: center; }
 .hero-cta > svg { top: 50%; transform: translateY(-50%); }
+
+/* Creamy theme (2026-12-18): hero follows the theme like every other
+   surface — category pastels are deepened toward the identity brown
+   so icons/lines stay readable on cream cards. */
+:root[data-theme="light"] .hero-card-icon {
+  color: color-mix(in srgb, var(--cat-color, #7A5A3E) 62%, #4A2C1A);
+  border-color: color-mix(in srgb, var(--cat-color, #7A5A3E) 55%, #4A2C1A);
+}
+:root[data-theme="light"] .hero-card-line {
+  background: color-mix(in srgb, var(--cat-color, #7A5A3E) 62%, #4A2C1A);
+}

@@ -36,7 +36,7 @@
   background: var(--color-surface); border: 1px solid var(--color-border-soft);
   border-radius: var(--radius-md); padding: var(--space-4) var(--space-5); }
 .trust-check { display: grid; place-items: center; width: 26px; height: 26px; flex: none;
-  border-radius: 50%; background: var(--color-silver-30); color: #0F1114; }
+  border-radius: 50%; background: var(--color-silver-30); color: var(--color-on-primary); }
 @media (max-width: 640px) {
   .home { gap: var(--space-12); }
   .section-head h2, .home-section > h2 { font-size: 1.3rem; }

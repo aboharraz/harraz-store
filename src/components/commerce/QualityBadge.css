@@ -7,15 +7,15 @@
   padding: 3px 12px; border-radius: var(--radius-pill, 999px);
   font-size: var(--text-caption, 0.78rem); font-weight: 700;
   line-height: 1.5; text-align: center; text-decoration: none;
-  color: #E2E7EE; background: rgba(199, 205, 214, 0.10);
-  border: 1px solid #C7CDD6;
+  color: var(--color-text); background: var(--color-glow);
+  border: 1px solid var(--color-ribbon-border-feature);
 }
-.quality-badge:hover { text-decoration: none; background: rgba(199, 205, 214, 0.18); }
-.quality-badge svg { flex: none; color: #C7CDD6; }
+.quality-badge:hover { text-decoration: none; background: var(--color-glow-strong); }
+.quality-badge svg { flex: none; color: var(--color-primary); }
 .quality-original { background: #4A2C1A; border-color: #A97A56; color: #F5EFE8; }
 .quality-original svg { color: #E2E7EE; }
 .quality-unverified {
-  border-style: dashed; border-color: rgba(199, 205, 214, 0.55);
+  border-style: dashed; border-color: var(--color-ribbon-ring);
   color: var(--color-text-muted, #A8B0BC); background: transparent;
   font-weight: 600;
 }

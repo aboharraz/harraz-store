@@ -111,3 +111,14 @@
 .info-table th { background: var(--color-surface-raised, var(--color-surface)); }
 .info-table td { line-height: 1.9; }
 @media (max-width: 640px) { .info-block { padding: var(--space-3); } }
+
+/* Sticky bar only after inline actions scroll past (2026-12-18):
+   hidden (and non-interactive) while the inline Buy/Add buttons are
+   on screen or still below it, so the two pairs never duplicate. */
+@media (max-width: 899px) {
+  .purchase-bar { opacity: 0; visibility: hidden; transform: translateY(16px); pointer-events: none; transition: opacity .22s ease, transform .22s ease, visibility .22s; }
+  .purchase-bar-visible { opacity: 1; visibility: visible; transform: none; pointer-events: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .purchase-bar { transition: none; transform: none; }
+}

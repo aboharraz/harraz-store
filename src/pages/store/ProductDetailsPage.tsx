@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useLocale } from "../../context/LocaleContext.tsx";
 import { useCatalogState } from "../../context/CatalogContext.tsx";
@@ -33,12 +33,26 @@ export function ProductDetailsPage() {
   const toast = useToast();
   const product = slug ? getProduct(slug) : undefined;
   const [qty, setQty] = useState(1);
+  // Sticky purchase bar appears ONLY after the inline actions have
+  // scrolled above the viewport — never alongside them (owner report
+  // 2026-12-18: two Buy/Add pairs on screen at once).
+  const actionsRef = useRef<HTMLDivElement | null>(null);
+  const [pastActions, setPastActions] = useState(false);
   const [variantId, setVariantId] = useState<number | null>(null);
   useEffect(() => { if (product) shop.pushRecent(product.slug); setQty(1); setVariantId(null); }, [slug]); // eslint-disable-line
   // Event tracking: product_view once the real product is known.
   useEffect(() => {
     if (product) trackEvent("product_view", { product_id: product.apiId ?? null, category: product.category });
   }, [product?.slug, product?.apiId]); // eslint-disable-line
+  useEffect(() => {
+    const el = actionsRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(([entry]) => {
+      setPastActions(!entry.isIntersecting && entry.boundingClientRect.top < 0);
+    }, { threshold: 0 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [product?.slug]);
   // Still loading: honest loading state, never "no results" (FE-09).
   if (!product && catalog.source === "api-loading") return <section className="container page-shell"><EmptyState title={t("shop.catalogLoading")} body="" /></section>;
   if (!product && catalog.source === "api-error") return <section className="container page-shell"><EmptyState title={t("shop.catalogError")} body="" actionLabel={t("shop.retry")} onAction={catalog.retry} /></section>;
@@ -152,7 +166,7 @@ export function ProductDetailsPage() {
           )}
           <QuantitySelector value={qty} onChange={setQty} min={1} max={product.stockCap == null ? 1000 : Math.max(1, product.stockCap - cartQtyOfProduct)} disabled={out}
             label={t("shop.qty")} decreaseLabel={t("uikit.qtyDecrease")} increaseLabel={t("uikit.qtyIncrease")} />
-          <div className="product-actions">
+          <div className="product-actions" ref={actionsRef}>
             <button type="button" className="btn btn-primary btn-lg" disabled={out} onClick={addToCart}>{t("shop.addToCart")}</button>
             <button type="button" className="btn btn-secondary btn-lg" disabled={out} onClick={buyNow}>{t("shop.buyNow")}</button>
             <button type="button" className="btn btn-secondary btn-lg" aria-pressed={shop.isWished(product.slug)} onClick={() => shop.toggleWishlist(product.slug)}>{t("nav.wishlist")}</button>
@@ -206,9 +220,9 @@ export function ProductDetailsPage() {
           bottom nav on product pages (StoreLayout hides it here) so the
           two never overlap. No size selector exists — accessories have
           no sizes. */}
-      <div className="purchase-bar">
+      <div className={`purchase-bar${pastActions ? " purchase-bar-visible" : ""}`} aria-hidden={!pastActions}>
         <div className="purchase-bar-top">
-          <Link to="/cart" className="purchase-bar-cart" data-cart-target aria-label={t("nav.cart")}>
+          <Link to="/cart" className="purchase-bar-cart" data-cart-target tabIndex={pastActions ? 0 : -1} aria-label={t("nav.cart")}>
 <ShoppingCart size={20} aria-hidden="true" />
             {shop.cartCount > 0 && <span className="purchase-bar-badge ltr-isolate" data-cart-badge>{shop.cartCount}</span>}
           </Link>
@@ -217,8 +231,8 @@ export function ProductDetailsPage() {
           {pricing.unlocked && <Badge>{t("shop.lineWholesale")}</Badge>}
         </div>
         <div className="purchase-bar-actions">
-          <button type="button" className="btn btn-secondary btn-lg purchase-bar-btn" disabled={out} onClick={addToCart}>{t("shop.addToCart")}</button>
-          <button type="button" className="btn btn-primary btn-lg purchase-bar-btn" disabled={out} onClick={buyNow}>{t("shop.buyNow")}</button>
+          <button type="button" className="btn btn-secondary btn-lg purchase-bar-btn" disabled={out} tabIndex={pastActions ? 0 : -1} onClick={addToCart}>{t("shop.addToCart")}</button>
+          <button type="button" className="btn btn-primary btn-lg purchase-bar-btn" disabled={out} tabIndex={pastActions ? 0 : -1} onClick={buyNow}>{t("shop.buyNow")}</button>
         </div>
       </div>
     </section>

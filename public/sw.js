@@ -7,7 +7,7 @@
    - Navigations: network-first, falling back to the cached app shell offline.
    - NEVER cached: non-GET requests, checkout/admin routes, and any response
      that is not a static asset or image (no private or sensitive data). */
-const SW_VERSION = "v56-feedback-blackscreen-fix-2026-12-18";
+const SW_VERSION = "v57-feedback-recovery-2026-12-18";
 const STATIC_CACHE = `harraz-static-${SW_VERSION}`;
 const IMAGE_CACHE = `harraz-images-${SW_VERSION}`;
 // NOTE: "/" and "/index.html" are deliberately NOT precached — during
@@ -26,9 +26,12 @@ self.addEventListener("install", (event) => {
     .then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", (event) => {
-  event.waitUntil(caches.keys().then((keys) => Promise.all(
-    keys.filter((k) => ![STATIC_CACHE, IMAGE_CACHE].includes(k)).map((k) => caches.delete(k))
-  )).then(() => self.clients.claim()));
+  // v57 recovery: purge EVERY cache (stale shells/chunks caused black
+  // screens on phones) then reload open clients once onto fresh shell.
+  event.waitUntil(caches.keys().then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
+    .then(() => self.clients.claim())
+    .then(() => self.clients.matchAll({ type: "window" }))
+    .then((clients) => Promise.all(clients.map((c) => c.navigate(c.url).catch(() => {})))));
 });
 self.addEventListener("fetch", (event) => {
   const { request } = event;
@@ -79,7 +82,7 @@ self.addEventListener("fetch", (event) => {
   if (request.mode === "navigate") {
     event.respondWith((async () => {
       try {
-        const res = await fetch(request);
+        const res = await fetch(request, { cache: "no-store" });
         // Keep the offline shell fresh: without this, /index.html in
         // cache is only as new as the last SW_VERSION bump and can
         // point at hashed assets that no longer exist after deploys.

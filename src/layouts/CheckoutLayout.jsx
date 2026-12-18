@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
 import { LanguageToggle } from "../components/layout/LanguageToggle.jsx";
+import { ThemeToggle } from "../components/layout/ThemeToggle.jsx";
 import { useLocale } from "../context/LocaleContext.tsx";
 import { trackEvent } from "../services/api/events.ts";
 import "./CheckoutLayout.css";
@@ -15,6 +16,7 @@ export function CheckoutLayout() {
         <div className="container checkout-header-inner">
           <Link to="/" className="logo">HARRAZ <span>STORE</span></Link>
           <span className="text-muted">{t("checkout.secureNote")}</span>
+          <ThemeToggle />
           <LanguageToggle />
         </div>
       </header>

@@ -5,6 +5,7 @@ import { useLocale } from "../../context/LocaleContext.tsx";
 import { Logo } from "../brand/Logo.tsx";
 import { ICON } from "../brand/iconSizes.ts";
 import { LanguageToggle } from "./LanguageToggle.jsx";
+import { ThemeToggle } from "./ThemeToggle.jsx";
 import { SearchBar } from "./SearchBar.jsx";
 import { useShop } from "../../context/ShopContext.tsx";
 import { PRODUCTS, visibleCategories } from "../../data/catalog.ts";
@@ -78,6 +79,7 @@ export function Header() {
             <NavLink to="/store-ops" className="header-action"><ShieldCheck size={ICON.header} aria-hidden="true" /><span>{t("nav.admin")}</span></NavLink>
           )}
           <NavLink to="/account" className="header-action"><User size={ICON.header} aria-hidden="true" /><span>{user || status === "checking" || status === "unknown" || status === "offline" ? t("nav.account") : t("auth.login")}</span></NavLink>
+          <ThemeToggle />
           <LanguageToggle />
         </nav>
       </div>

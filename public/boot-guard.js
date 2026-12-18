@@ -1,4 +1,4 @@
-/* Boot guard v58 — SW REMOVED (2026-12-18). Proactively unregisters
+/* Boot guard v59 — SW REMOVED (2026-12-18). Proactively unregisters
    any leftover service worker + clears caches once, so a phone stuck
    on a stale shell recovers without manual cache clearing. If the
    app still does not boot, shows a static fallback (retry / home /
@@ -33,7 +33,12 @@
   function showFallback() {
     var root = document.getElementById("root");
     if (!root || root.dataset.booted) return;
-    if (!root.querySelector('[role="status"]')) return;
+    // ONLY while the static loading shell is still the sole content.
+    // BUG FIX v59: the old check matched ANY [role=status] — including
+    // the in-app catalog-loading banner — so on slow API wake-up this
+    // guard wiped the live React app (page flashed, then black).
+    if (!root.querySelector('[aria-label="جاري تحميل حراز ستور"]')) return;
+    if (root.querySelector('header, main, footer, form')) return;
     root.innerHTML =
       '<div style="min-height:100dvh;display:grid;place-items:center;background:#0F1114;color:#F5F7FA;font-family:system-ui,sans-serif;text-align:center;padding:24px">' +
       '<div><div style="font-size:26px;font-weight:800;letter-spacing:.04em">HARRAZ STORE</div>' +
@@ -56,5 +61,5 @@
     var t = e && e.target;
     if (t && (t.tagName === "SCRIPT" || t.tagName === "LINK")) setTimeout(showFallback, 500);
   }, true);
-  setTimeout(showFallback, 9000);
+  setTimeout(showFallback, 20000);
 })();

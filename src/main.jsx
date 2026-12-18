@@ -31,3 +31,5 @@ createRoot(document.getElementById("root")).render(
 );
 
 registerServiceWorker();
+// Tell boot-guard the app mounted, so it never replaces a live app.
+try { document.getElementById("root").dataset.booted = "1"; } catch { /* noop */ }

@@ -58,6 +58,25 @@ class QualityClass(models.TextChoices):
     MID = "MID", "جودة متوسطة"
 
 
+class SupplierCode(models.TextChoices):
+    """Two-letter supplier/company code (Ahmed, 2026-12-23).
+
+    The code alone is shown on the product page; the company name
+    stays in admin only and is never sent by the public API.
+    Products without an assigned code keep "" (no code shown) —
+    never invent a supplier for existing products.
+    """
+
+    FX = "FX", "فوكس"
+    TP = "TP", "توب"
+    ST = "ST", "استرونج"
+    HI = "HI", "هاي كلاس"
+    NF = "NF", "النفاض"
+    GS = "GS", "جراب واسكرينة"
+    AC = "AC", "اكشن"
+    TM = "TM", "طاهر المحمدي"
+
+
 class Product(TimeStampedModel):
     """A mobile accessory / electronics product.
 
@@ -107,6 +126,12 @@ class Product(TimeStampedModel):
     # untracked product can never fail checkout for missing stock.
     track_stock = models.BooleanField(default=False)
     is_featured = models.BooleanField(default=False)
+    supplier_code = models.CharField(
+        max_length=2, choices=SupplierCode.choices,
+        blank=True, default="", db_index=True,
+        help_text="Two-letter supplier code shown on the product "
+                  "page only; blank = unassigned, nothing shown.",
+    )
     quality_class = models.CharField(
         max_length=16, choices=QualityClass.choices,
         default=QualityClass.MID, db_index=True,

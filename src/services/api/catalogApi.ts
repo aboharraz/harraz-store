@@ -10,6 +10,7 @@ import { fetchAllPages } from "./client.ts";
 import { readCachedCatalog, writeCachedCatalog } from "./catalogCache.ts";
 import type { Category, Product, StockStatus } from "../../data/catalog.ts";
 import { normalizeQuality } from "../../domain/quality/quality.ts";
+import { normalizeSupplierCode } from "../../domain/supplier/supplier.ts";
 import { cleanLocalizedProductContent } from "../../domain/product/productContent.ts";
 
 interface ApiCategory { id: number; name: string; name_ar: string; slug: string; description?: string; is_active: boolean }
@@ -21,7 +22,7 @@ interface ApiProduct {
   category: number; category_slug: string; brand: number | null; brand_name: string | null;
   description: string; base_price: string; compare_at_price: string | null;
   wholesale_price?: string | null; min_wholesale_qty: number; // absent for anon/retail (2026-12-12) status: string;
-  is_featured: boolean; quality_class?: string | null; variants: ApiVariant[]; images: ApiImage[]; specifications: ApiSpec[];
+  is_featured: boolean; quality_class?: string | null; supplier_code?: string | null; variants: ApiVariant[]; images: ApiImage[]; specifications: ApiSpec[];
   // Optional availability contract (used only when present):
   stock_status?: string | null; availability?: string | null;
   available_quantity?: number | null; stock_quantity?: number | null;
@@ -87,6 +88,7 @@ export function mapApiProduct(p: ApiProduct): Product {
     apiId: p.id,
     sku: p.sku,
     qualityClass: normalizeQuality(p.quality_class),
+    supplierCode: normalizeSupplierCode(p.supplier_code),
     // Variants are real purchasable options (FE-13) — map them, never
     // drop them. A malformed variant (no id / no price) is skipped
     // rather than invented; wholesale stays null unless sent.

@@ -197,6 +197,10 @@ export function ProductDetailsPage() {
                   <Link to="/quality">{locale === "en" ? "What do the classes mean?" : "يعني إيه كل تصنيف؟"}</Link></td></tr>
               <tr><th scope="row">{locale === "en" ? "Warranty" : "الضمان"}</th>
                 <td className="quality-warranty-line">{locale === "en" ? "2-year warranty against manufacturing defects" : "ضمان سنتين ضد عيوب الصناعة"}</td></tr>
+              {product.supplierCode && (
+              <tr><th scope="row">{locale === "en" ? "Supplier code" : "رمز الشركة"}</th>
+                <td className="ltr-isolate">{product.supplierCode}</td></tr>
+              )}
             </tbody></table>
           </section>
           <section className="info-block shipping-block">

@@ -17,6 +17,7 @@
 // subscribeCatalog() lets React (CatalogContext) re-render consumers
 // when the catalog arrives or changes source.
 import type { QualityClass } from "../domain/quality/quality.ts";
+import type { SupplierCode } from "../domain/supplier/supplier.ts";
 
 export type LocaleCode = "ar" | "en";
 export interface LocalizedText { ar: string; en: string }
@@ -42,6 +43,8 @@ export interface Product {
   variants?: ProductVariant[];
   /** Honest quality class from the API; absent/unknown = MID. */
   qualityClass?: QualityClass;
+  /** Two-letter supplier code (product page only); null/absent = unassigned, show nothing. */
+  supplierCode?: SupplierCode | null;
 }
 export const loc = (locale: string): LocaleCode => (locale === "en" ? "en" : "ar");
 

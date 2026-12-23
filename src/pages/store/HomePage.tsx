@@ -1,56 +1,25 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useLocale } from "../../context/LocaleContext.tsx";
-import { useShop } from "../../context/ShopContext.tsx";
 import { useCatalogState } from "../../context/CatalogContext.tsx";
-import { PRODUCTS, getProduct, loc, visibleCategories } from "../../data/catalog.ts";
+import { PRODUCTS, loc, visibleCategories } from "../../data/catalog.ts";
 import { VideoRibbonHero } from "../../components/commerce/VideoRibbonHero.tsx";
 import { ProductCard } from "../../components/commerce/ProductCard.tsx";
 import { CATEGORY_COLORS, CATEGORY_ICONS } from "../../components/brand/categoryIcons.ts";
 import { topOfferPerCategory } from "../../domain/pricing/pricing.ts";
-import { cairoDayKey, rotatingSelection, seededShuffle } from "../../domain/rotation/rotation.ts";
 import "./HomePage.css";
-// Complete homepage: announcement (in Header) → VideoRibbonHero (scroll
-// ribbon of the 8 categories landing in a grid; replaces the old Gateway3D
-// section + hero, 2026-12-10) → categories → featured → offers (data-driven,
-// hides when empty) → recently viewed. Retail/wholesale/why-us copy
-// lives on the compact /about side page (Ahmed 2026-12-12), not home.
+// Homepage (Ahmed, 2026-12-23): hero → categories → current offers
+// ONLY. No ordinary product sections on the home page — products
+// live in categories/shop/search; the only products shown here are
+// real-discount offers, and the offers section hides when empty.
 export function HomePage() {
   const { t, locale } = useLocale();
-  const { recentlyViewed } = useShop();
-  // Rotating storefront (Ahmed 2026-12-13): first products renew —
-  // a fresh category-balanced selection every day and every visit,
-  // never the same product stuck at the front. Seed is fixed for the
-  // visit so re-renders/cache never reshuffle under the shopper.
-  const [visitSeed] = useState(() => {
-    let visits = 0;
-    try {
-      visits = Number(localStorage.getItem("harraz-home-visits") ?? 0) + 1;
-      localStorage.setItem("harraz-home-visits", String(visits));
-    } catch { visits = 1; }
-    return `${cairoDayKey()}:v${visits}`;
-  });
-  const featured = rotatingSelection(PRODUCTS, 8, `${visitSeed}:featured`);
   // Current Offers (Ahmed 2026-12-12): highest-discount offer from
   // EACH non-empty category, grouped by category, groups ordered by
   // that offer's discount desc — not a flat top-12 overall.
   const offerGroups = topOfferPerCategory(PRODUCTS, visibleCategories().map((c) => c.slug))
     .map((g) => ({ ...g, category: visibleCategories().find((c) => c.slug === g.categorySlug) }))
     .filter((g) => g.category);
-  // Second product row (big-store homepage rhythm): a spotlight on the
-  // largest real category, with its own section header + view-all route.
-  // Spotlight category also rotates (was always the largest category
-  // with its first 8 products — screens stuck at the front forever).
-  const spotlightPool = visibleCategories()
-    .map((c) => ({ c, n: PRODUCTS.filter((p) => p.category === c.slug).length }))
-    .filter((x) => x.n >= 8);
-  const spotlightCat = seededShuffle(spotlightPool, `${visitSeed}:spotlight`)[0];
-  const spotlight = spotlightCat
-    ? { category: spotlightCat.c, products: rotatingSelection(
-        PRODUCTS.filter((p) => p.category === spotlightCat.c.slug), 8,
-        `${visitSeed}:spot:${spotlightCat.c.slug}`) }
-    : null;
-  const recent = recentlyViewed.map(getProduct).filter((p): p is NonNullable<typeof p> => Boolean(p));
   // Categories: show only the 4 most important first (by real product
   // count; screen protectors/speakers/cables/chargers lead the catalog),
   // rest behind «عرض المزيد» (Ahmed 2026-12-12 — not all at once).
@@ -88,7 +57,7 @@ export function HomePage() {
       els.forEach((el) => el.classList.add("is-visible"));
     }, 2500);
     return () => { io.disconnect(); window.clearTimeout(safety); };
-  }, [recent.length]);
+  }, []);
   return (
     <div className="home" ref={homeRef}>
       <VideoRibbonHero />
@@ -120,10 +89,6 @@ export function HomePage() {
         )}
       </section>
 
-      <section className="container home-section reveal" id="home-products" aria-labelledby="feat-title">
-        <div className="section-head"><h2 id="feat-title">{t("shop.featured")}</h2><Link to="/shop">{t("shop.viewAll")}</Link></div>
-        <div className="product-grid">{featured.map((p) => <ProductCard key={p.slug} product={p} />)}</div>
-      </section>
 
       {offerGroups.length > 0 && (
         <section className="container home-section reveal" aria-labelledby="promo-title">
@@ -141,21 +106,9 @@ export function HomePage() {
         </section>
       )}
 
-      {spotlight && (
-        <section className="container home-section reveal" aria-labelledby="spot-title">
-          <div className="section-head"><h2 id="spot-title">{spotlight.category.name[loc(locale)]}</h2><Link to={`/category/${spotlight.category.slug}`}>{t("shop.viewAll")}</Link></div>
-          <div className="product-grid">{spotlight.products.map((p) => <ProductCard key={p.slug} product={p} />)}</div>
-        </section>
-      )}
 
 
 
-      {recent.length > 0 && (
-        <section className="container home-section reveal" aria-labelledby="recent-title">
-          <div className="section-head"><h2 id="recent-title">{t("shop.recentlyViewed")}</h2></div>
-          <div className="product-grid">{recent.map((p) => <ProductCard key={p.slug} product={p} />)}</div>
-        </section>
-      )}
     </div>
   );
 }

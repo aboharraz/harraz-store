@@ -91,7 +91,7 @@ export function VideoRibbonHero() {
   const cardsKey = cards.map((c) => c.slug).join(",");
 
   const shopNow = () => {
-    const el = document.getElementById("home-products") || document.getElementById("home-store");
+    const el = document.getElementById("home-store");
     if (el) el.scrollIntoView({ behavior: reduced ? "auto" : "smooth" });
     else navigate("/shop");
   };

@@ -124,8 +124,11 @@ def test_seed_migration_brand_list_and_price_corrections(category):
     assert by_brand["UGOU"] == {"ECONOMICAL"}
     assert by_brand["GUOI / Hi-CLASS"] == {"ECONOMICAL"}
     assert by_brand["جوكر"] == {"ECONOMICAL"}
-    for name in ("ANKER", "ANKAR", "JOYROOM / Hi-CLASS", "Apple", None):
+    for name in ("ANKAR", "JOYROOM / Hi-CLASS", "Apple", None):
         assert by_brand[name] == {"MID"}, name
+    # ANKER rows with cost >= 350 are HIGH by Ahmed's 2026-12-23
+    # cost rule; the no-cost ANKER rows stay MID.
+    assert by_brand["ANKER"] == {"HIGH", "MID"}
     assert not Product.objects.filter(
         quality_class__in=["ORIGINAL", "OEM", "HIGH_COPY"]).exists()
 

@@ -140,6 +140,34 @@ class Product(TimeStampedModel):
                   "unspecified, ask him, never guess.",
     )
 
+    # Quality rule (Ahmed, 2026-12-23): screen protectors costing
+    # >= 30 EGP and any product costing >= 350 EGP are High Quality,
+    # current and future products. The rule only RAISES to High —
+    # a previous High decision by Ahmed below the threshold (e.g.
+    # X-SCOOT headphones) is never lowered by it.
+    SCREEN_CATEGORY_SLUG = "screen-protectors"
+    SCREEN_HIGH_MIN_COST = Decimal("30")
+    HIGH_MIN_COST = Decimal("350")
+
+    def apply_quality_rule(self):
+        cost = self.cost_price
+        if cost is None:
+            return
+        is_screen = (
+            self.category_id is not None
+            and getattr(self.category, "slug", None)
+            == self.SCREEN_CATEGORY_SLUG)
+        if cost >= self.HIGH_MIN_COST or (
+                is_screen and cost >= self.SCREEN_HIGH_MIN_COST):
+            self.quality_class = QualityClass.HIGH
+
+    def save(self, *args, **kwargs):
+        self.apply_quality_rule()
+        update_fields = kwargs.get("update_fields")
+        if update_fields is not None:
+            kwargs["update_fields"] = set(update_fields) | {"quality_class"}
+        super().save(*args, **kwargs)
+
     class Meta:
         ordering = ["name"]
         indexes = [models.Index(fields=["status", "is_featured"]),

@@ -28,3 +28,19 @@
   .price-ranges-input { width: 88px; }
   .price-ranges-counts { grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr)); }
 }
+
+/* Dashboard + bulk (2026-12-24 completion): same new-system
+   palette over both themes; layout stays responsive/RTL-safe via
+   logical properties and auto-fit grids. */
+.price-ranges-count-label { font-weight: 700; color: #E8EDF2; }
+.price-ranges-count-alert { border-top-color: #E8EDF2; background: #0F1114; }
+.price-ranges-filters select:focus { outline: 2px solid #00D1B2; outline-offset: 1px; }
+.price-ranges-bulk-summary {
+  text-align: center; font-weight: 700; margin-block: var(--space-3);
+  padding: var(--space-3) var(--pad-card-inline);
+  background: #0F1114; color: #E8EDF2;
+  border: 1px solid #2A2F36; border-inline-start: 3px solid #00D1B2;
+  border-radius: var(--radius-md);
+}
+.price-ranges-bulk-table { max-height: 480px; overflow: auto; border: 1px solid #2A2F36; border-radius: var(--radius-md); }
+.price-ranges-row-counts { display: inline-flex; flex-wrap: wrap; gap: var(--space-2); justify-content: center; font-size: var(--text-caption); }

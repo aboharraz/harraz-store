@@ -266,10 +266,10 @@ def test_price_ranges_reset_restores_defaults_and_reclassifies(
 
 
 # ---------------------------------------------------------------------------
-# Analytics (staff+)
+# Analytics (OWNER only — exposes purchase costs)
 # ---------------------------------------------------------------------------
 
-def test_classification_analytics(api_client, staff, customer):
+def test_classification_analytics(api_client, owner, staff, customer):
     chargers = _category("chargers")
     cases = _category("mobile-cases")
     _product(chargers, "A-1", "50")     # MID
@@ -282,10 +282,11 @@ def test_classification_analytics(api_client, staff, customer):
 
     url = "/api/v1/catalog/classification-analytics/"
     assert api_client.get(url).status_code in (401, 403)
-    api_client.force_authenticate(customer)
-    assert api_client.get(url).status_code == 403
+    for user in (customer, staff):
+        api_client.force_authenticate(user)
+        assert api_client.get(url).status_code == 403
 
-    api_client.force_authenticate(staff)
+    api_client.force_authenticate(owner)
     resp = api_client.get(url)
     assert resp.status_code == 200
     assert resp.data["total_products"] == 5
@@ -359,3 +360,303 @@ def test_admin_products_supplier_name_profit_and_margin(
     assert rows["P-2"]["profit_per_unit"] is None
     assert rows["P-2"]["profit_margin_pct"] is None
     assert rows["P-2"]["price_segment"] == "UNCLASSIFIED"
+
+
+# ---------------------------------------------------------------------------
+# Completion ranges (owner brief, 2026-12-24 22:20): the 21 categories
+# that were still UNCLASSIFIED live. Boundary behaviour for every one
+# of them is already covered by the parametrized test above (it
+# iterates DEFAULT_RANGES); here the exact brief values are pinned.
+# ---------------------------------------------------------------------------
+
+COMPLETION_RANGES = {
+    "speakers": (70, 250), "holders-tripods": (50, 180),
+    "headphones": (100, 300), "photography-lighting": (40, 150),
+    "watch-straps": (15, 50), "otg-adapters": (10, 35),
+    "card-readers": (15, 50), "batteries": (10, 35),
+    "phone-cooling": (80, 250), "audio-adapters-cables": (15, 60),
+    "straps-phone-accessories": (15, 60), "selfie-sticks": (50, 180),
+    "watch-accessories": (20, 80), "selfie-lights": (25, 90),
+    "portable-fans": (50, 150), "led-lights": (25, 100),
+    "phone-accessories": (15, 60), "adapters-accessories": (15, 60),
+    "gaming-accessories": (50, 200), "charging-accessories": (15, 60),
+    "neck-fans": (100, 300),
+}
+
+
+def test_completion_ranges_match_brief_exactly():
+    assert set(classification.COMPLETION_RANGE_SLUGS) == set(
+        COMPLETION_RANGES)
+    assert len(COMPLETION_RANGES) == 21
+    for slug, (mid_min, mid_max) in COMPLETION_RANGES.items():
+        default = classification.DEFAULT_RANGES[slug]
+        assert default == (
+            Decimal(mid_min), Decimal(mid_max), False), slug
+        row = CategoryPriceRange.objects.get(category_slug=slug)
+        assert (row.mid_min, row.mid_max, row.high_inclusive) == (
+            Decimal(mid_min), Decimal(mid_max), False), slug
+
+
+def test_audio_adapters_cables_is_not_audio_cables():
+    # Root cause of the live gap: two distinct categories. Each
+    # keeps its own range; a cost of 55 is MID for adapters
+    # (15-60) but HIGH for audio cables (15-50).
+    adapters = _category("audio-adapters-cables")
+    cables = _category("audio-cables")
+    assert _product(adapters, "AA-1", "55").quality_class == "MID"
+    assert _product(cables, "AC-1", "55").quality_class == "HIGH"
+    assert _product(adapters, "AA-2", "60").quality_class == "MID"
+    assert _product(adapters, "AA-3", "60.01").quality_class == "HIGH"
+    assert _product(adapters, "AA-4", "14.99").quality_class == (
+        "BELOW_RANGE")
+
+
+def test_completion_migration_seeds_and_reclassifies_unclassified_only():
+    # Simulate the pre-0009 live state: no range rows for the 21
+    # slugs, backlog products UNCLASSIFIED, plus one already
+    # classified product that must NOT be touched and one
+    # owner-configured range that must NOT be overwritten.
+    import importlib
+
+    from django.apps import apps as django_apps
+
+    migration = importlib.import_module(
+        "apps.catalog.migrations.0009_completion_price_ranges")
+    speakers = _category("speakers")          # brief 70-250
+    holders = _category("holders-tripods")    # brief 50-180
+
+    backlog_mid = _product(speakers, "M-1", "100")
+    backlog_high = _product(speakers, "M-2", "300")
+    backlog_below = _product(speakers, "M-3", "50")
+    backlog_no_cost = _product(speakers, "M-4", None)
+    backlog_zero = _product(speakers, "M-5", "0")
+    # Already classified (as if an earlier range existed): cost
+    # 100 would be MID under the brief range, stored HIGH must
+    # survive the migration untouched.
+    already = _product(speakers, "M-6", "100")
+    Product.objects.filter(pk=already.pk).update(
+        quality_class="HIGH")
+    # Owner-configured range for holders (40-90, not the brief's
+    # 50-180) + a backlog product that classifies by the OWNER row.
+    CategoryPriceRange.objects.filter(
+        category_slug="holders-tripods").update(
+            mid_min=Decimal("40"), mid_max=Decimal("90"))
+    owner_range_product = _product(holders, "M-7", "100")
+    Product.objects.filter(pk=owner_range_product.pk).update(
+        quality_class="UNCLASSIFIED")
+    # Remove the seeded speakers row to prove seeding recreates it.
+    CategoryPriceRange.objects.filter(
+        category_slug="speakers").delete()
+    for product in (backlog_mid, backlog_high, backlog_below,
+                    backlog_no_cost, backlog_zero):
+        Product.objects.filter(pk=product.pk).update(
+            quality_class="UNCLASSIFIED")
+    ClassificationChange.objects.all().delete()
+
+    migration.seed_completion_ranges_and_reclassify(django_apps, None)
+
+    row = CategoryPriceRange.objects.get(category_slug="speakers")
+    assert (row.mid_min, row.mid_max) == (Decimal("70"), Decimal("250"))
+    owner_row = CategoryPriceRange.objects.get(
+        category_slug="holders-tripods")
+    assert (owner_row.mid_min, owner_row.mid_max) == (
+        Decimal("40"), Decimal("90"))  # never overwritten
+
+    expected = {
+        backlog_mid.pk: "MID", backlog_high.pk: "HIGH",
+        backlog_below.pk: "BELOW_RANGE",
+        backlog_no_cost.pk: "UNCLASSIFIED",
+        backlog_zero.pk: "UNCLASSIFIED",
+        already.pk: "HIGH",               # untouched
+        owner_range_product.pk: "HIGH",   # owner range 40-90
+    }
+    for pk, segment in expected.items():
+        assert Product.objects.get(pk=pk).quality_class == segment, pk
+    # Exactly the four real moves are audit-logged.
+    logged = {
+        (c.product_id, c.old_value, c.new_value)
+        for c in ClassificationChange.objects.all()}
+    assert logged == {
+        (backlog_mid.pk, "UNCLASSIFIED", "MID"),
+        (backlog_high.pk, "UNCLASSIFIED", "HIGH"),
+        (backlog_below.pk, "UNCLASSIFIED", "BELOW_RANGE"),
+        (owner_range_product.pk, "UNCLASSIFIED", "HIGH"),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Bulk classification: preview (no writes) then confirmed apply
+# ---------------------------------------------------------------------------
+
+def _bulk_backlog():
+    """Speakers with a stale backlog + one correctly classified."""
+    speakers = _category("speakers")  # 70-250
+    mid = _product(speakers, "B-1", "100")
+    high = _product(speakers, "B-2", "300")
+    no_cost = _product(speakers, "B-3", None)
+    settled = _product(speakers, "B-4", "100")  # MID, stays MID
+    Product.objects.filter(pk__in=[mid.pk, high.pk]).update(
+        quality_class="UNCLASSIFIED")
+    return speakers, mid, high, no_cost, settled
+
+
+def test_bulk_preview_owner_only_and_writes_nothing(
+        api_client, owner, administrator, staff, customer):
+    _speakers, mid, high, _no_cost, _settled = _bulk_backlog()
+    url = "/api/v1/catalog/classification-bulk/preview/"
+
+    assert api_client.post(url, {}, format="json").status_code in (
+        401, 403)
+    for user in (customer, staff, administrator):
+        api_client.force_authenticate(user)
+        assert api_client.post(
+            url, {}, format="json").status_code == 403
+
+    api_client.force_authenticate(owner)
+    resp = api_client.post(
+        url, {"category_slug": "speakers", "segment": "UNCLASSIFIED"},
+        format="json")
+    assert resp.status_code == 200
+    assert resp.data["scope"] == {
+        "category_slug": "speakers", "segment": "UNCLASSIFIED"}
+    assert resp.data["total_examined"] == 3
+    assert resp.data["would_change"] == 2
+    assert resp.data["unchanged"] == 1
+    assert resp.data["missing_cost_count"] == 1
+    assert resp.data["counts_before"]["UNCLASSIFIED"] == 3
+    assert resp.data["counts_after"] == {
+        "HIGH": 1, "MID": 1, "BELOW_RANGE": 0, "UNCLASSIFIED": 1}
+    changes = {c["sku"]: c for c in resp.data["changes"]}
+    assert changes["B-1"]["old_value"] == "UNCLASSIFIED"
+    assert changes["B-1"]["new_value"] == "MID"
+    assert changes["B-1"]["cost_price"] == "100.00"
+    assert changes["B-1"]["category_slug"] == "speakers"
+    assert changes["B-2"]["new_value"] == "HIGH"
+    # Preview is a dry run: DB and audit log untouched.
+    assert Product.objects.get(pk=mid.pk).quality_class == (
+        "UNCLASSIFIED")
+    assert Product.objects.get(pk=high.pk).quality_class == (
+        "UNCLASSIFIED")
+    assert ClassificationChange.objects.count() == 0
+
+
+def test_bulk_preview_validation(api_client, owner):
+    _category("speakers")
+    api_client.force_authenticate(owner)
+    url = "/api/v1/catalog/classification-bulk/preview/"
+    for payload in (
+            {"segment": "ECONOMICAL"},
+            {"category_slug": "no-such-category"},
+            {"category_slug": "Bad Slug!"},
+            {"category_slug": 42},
+            {"surprise": True},
+            {"confirm": True}):  # confirm is apply-only
+        assert api_client.post(
+            url, payload, format="json").status_code == 400, payload
+    # Empty scope = everything, valid.
+    assert api_client.post(
+        url, {}, format="json").status_code == 200
+
+
+def test_bulk_apply_requires_confirm_and_logs_every_move(
+        api_client, owner, staff):
+    _speakers, mid, high, no_cost, settled = _bulk_backlog()
+    url = "/api/v1/catalog/classification-bulk/apply/"
+
+    api_client.force_authenticate(staff)
+    assert api_client.post(
+        url, {"confirm": True}, format="json").status_code == 403
+
+    api_client.force_authenticate(owner)
+    # No silent application: missing/false confirm is rejected and
+    # nothing changes.
+    for payload in ({}, {"confirm": False}, {"confirm": "yes"}):
+        assert api_client.post(
+            url, payload, format="json").status_code == 400, payload
+    assert Product.objects.get(pk=mid.pk).quality_class == (
+        "UNCLASSIFIED")
+
+    resp = api_client.post(
+        url,
+        {"category_slug": "speakers", "segment": "UNCLASSIFIED",
+         "confirm": True},
+        format="json")
+    assert resp.status_code == 200
+    assert resp.data["applied"] == 2
+    assert Product.objects.get(pk=mid.pk).quality_class == "MID"
+    assert Product.objects.get(pk=high.pk).quality_class == "HIGH"
+    # No supplier cost: stays UNCLASSIFIED, never guessed.
+    assert Product.objects.get(pk=no_cost.pk).quality_class == (
+        "UNCLASSIFIED")
+    # Already-classified product outside the segment scope is
+    # untouched and unlogged.
+    assert Product.objects.get(pk=settled.pk).quality_class == "MID"
+    logged = {
+        (c.product_id, c.old_value, c.new_value)
+        for c in ClassificationChange.objects.all()}
+    assert logged == {
+        (mid.pk, "UNCLASSIFIED", "MID"),
+        (high.pk, "UNCLASSIFIED", "HIGH"),
+    }
+    # Re-applying the same scope is a no-op (idempotent).
+    resp = api_client.post(
+        url,
+        {"category_slug": "speakers", "segment": "UNCLASSIFIED",
+         "confirm": True},
+        format="json")
+    assert resp.status_code == 200
+    assert resp.data["applied"] == 0
+    assert ClassificationChange.objects.count() == 2
+
+
+def test_bulk_apply_segment_scope_protects_classified_products(
+        api_client, owner):
+    # A classified product whose stored segment is stale (range row
+    # changed behind its back) must not move when the scope is
+    # segment=UNCLASSIFIED, and must move in an unscoped apply.
+    chargers = _category("chargers")  # 35-100
+    product = _product(chargers, "B-9", "150")
+    assert product.quality_class == "HIGH"
+    CategoryPriceRange.objects.filter(category_slug="chargers").update(
+        mid_max=Decimal("200"))  # 150 is now MID, stored still HIGH
+    api_client.force_authenticate(owner)
+    url = "/api/v1/catalog/classification-bulk/apply/"
+    resp = api_client.post(
+        url, {"segment": "UNCLASSIFIED", "confirm": True},
+        format="json")
+    assert resp.status_code == 200
+    assert Product.objects.get(pk=product.pk).quality_class == "HIGH"
+    resp = api_client.post(url, {"confirm": True}, format="json")
+    assert resp.status_code == 200
+    assert Product.objects.get(pk=product.pk).quality_class == "MID"
+
+
+def test_analytics_missing_cost_and_change_filters(api_client, owner):
+    speakers = _category("speakers")   # 70-250
+    chargers = _category("chargers")   # 35-100
+    _product(speakers, "F-1", "100")   # MID
+    _product(speakers, "F-2", None)    # UNCLASSIFIED, missing cost
+    _product(speakers, "F-3", "0")     # UNCLASSIFIED, missing cost
+    moved = _product(chargers, "F-4", "50")
+    moved.cost_price = Decimal("500")
+    moved.save()                       # MID -> HIGH in chargers
+    api_client.force_authenticate(owner)
+    url = "/api/v1/catalog/classification-analytics/"
+
+    resp = api_client.get(url)
+    assert resp.status_code == 200
+    assert resp.data["missing_cost_count"] == 2
+    by_slug = {row["category_slug"]: row
+               for row in resp.data["by_category"]}
+    assert by_slug["speakers"]["missing_cost_count"] == 2
+    assert by_slug["speakers"]["total"] == 3
+    assert by_slug["chargers"]["missing_cost_count"] == 0
+
+    resp = api_client.get(url + "?category_slug=chargers")
+    assert [c["sku"] for c in resp.data["recent_changes"]] == ["F-4"]
+    assert resp.data["recent_changes"][0]["category_name_ar"] is not None
+    resp = api_client.get(url + "?category_slug=speakers")
+    assert resp.data["recent_changes"] == []
+    resp = api_client.get(url + "?segment=MID")
+    assert resp.data["recent_changes"] == []
+    assert api_client.get(url + "?segment=NOPE").status_code == 400

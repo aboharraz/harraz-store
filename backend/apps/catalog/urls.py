@@ -2,7 +2,8 @@ from django.urls import path
 from rest_framework.routers import DefaultRouter
 
 from .classification_views import (
-    ClassificationAnalyticsView, PriceRangeListView,
+    ClassificationAnalyticsView, ClassificationBulkApplyView,
+    ClassificationBulkPreviewView, PriceRangeListView,
     PriceRangeResetView, PriceRangeUpdateView,
 )
 from .views import BrandViewSet, CategoryViewSet, ProductViewSet, UsedIPhoneViewSet
@@ -25,5 +26,13 @@ urlpatterns = [
     path("catalog/classification-analytics/",
          ClassificationAnalyticsView.as_view(),
          name="classification-analytics"),
+    # Bulk classification: preview first, apply only with explicit
+    # confirmation (owner only, audit-logged).
+    path("catalog/classification-bulk/preview/",
+         ClassificationBulkPreviewView.as_view(),
+         name="classification-bulk-preview"),
+    path("catalog/classification-bulk/apply/",
+         ClassificationBulkApplyView.as_view(),
+         name="classification-bulk-apply"),
     *router.urls,
 ]

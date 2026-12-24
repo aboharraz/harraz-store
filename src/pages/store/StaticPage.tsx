@@ -4,7 +4,7 @@ import { useLocale } from "../../context/LocaleContext.tsx";
 import { useCatalogState } from "../../context/CatalogContext.tsx";
 import { whatsappLink } from "../../utils/whatsappLink.js";
 import { loc } from "../../data/catalog.ts";
-import { PRICE_SEGMENT_FILTER_CLASSES, QUALITY_INFO } from "../../domain/quality/quality.ts";
+import { CUSTOMER_QUALITY_CLASSES, QUALITY_INFO } from "../../domain/quality/quality.ts";
 // Static information pages (footer «الدعم» + «الشركة», 2026-12-12):
 // real Arabic/English content stating only what the store actually
 // does. Known rules: Egypt only, mobile accessories retail +
@@ -93,11 +93,11 @@ function bodyFor(pathname: string, demo: boolean): { ar: string[]; en: string[] 
         "Wholesale prices are available only to wholesale accounts approved by the store administration and apply when a single product's quantity reaches its minimum (30 pieces of the same product) — quantities of different products never combine. The final total including shipping is confirmed by the store system when the order is placed.",
         "All products carry a 2-year warranty against manufacturing defects. Shipping days: Wednesday or Thursday of each week, after availability and deposit confirmation. Exchange & returns: change of mind within 14 days with a 10% deduction; defect or non-conformity within 30 days with no deduction; refunds within 7 days of our receiving the returned item — see the Exchange, Returns & Warranty page. The full legal Terms & Conditions are published by the store owner; what is written here summarises what actually applies in the store."] };
     case "/quality": return {
-      ar: ["في حراز ستور بنعرض لكل منتج «فئة سعرية» مبنية على نطاق سعر شرائنا للمنتج من المورد مقارنة بباقي منتجات فئته: فئة سعرية متوسطة، أو فئة سعرية عالية، أو أقل من النطاق. هتلاقي فئة كل منتج جوه صفحته في قسم الفئة السعرية والضمان، ومش بتظهر على كروت المنتجات.",
-        "مهم تعرف: الفئة السعرية دي تصنيف حسب سعر الشراء من المورد فقط، وهي ليست ضمانًا لجودة أعلى أو أقل. المنتج اللي لسه مفيش تكلفة شراء مسجلة ليه بيبقى غير مصنف ومش بنعرض ليه أي فئة لحد ما البيانات تكتمل.",
+      ar: ["في حراز ستور بنصنّف منتجاتنا بمستويين للجودة: جودة متوسطة، وجودة عالية. هتلاقي تصنيف جودة كل منتج جوه صفحته في قسم «تصنيف الجودة والضمان»، ومش بيظهر على كروت المنتجات.",
+        "جودة متوسطة يعني منتج عملي يعتمد عليه بسعر مناسب للاستخدام اليومي، وجودة عالية يعني خامات وتشطيب أعلى واختيارنا الأول لو بتدور على الأفضل في فئته. التصنيف بيساعدك تقارن بين منتجات نفس الفئة وتختار اللي يناسب احتياجك وميزانيتك.",
         "كل منتجاتنا عليها ضمان سنتين ضد عيوب الصناعة، وصور المنتجات صور توضيحية للمنتج. المواصفات المعروضة هي كما وردتنا من غير إضافة تقييمات أو أرقام مبيعات وهمية."],
-      en: ["At HARRAZ STORE each product carries a price segment based on the price range at which we buy it from the supplier compared with the rest of its category: Mid Price Segment, High Price Segment, or Below Range. You will find each product's segment inside its page, in the price segment & warranty section — never on product cards.",
-        "Important: this segment is a classification by supplier purchase price only; it is not a guarantee of higher or lower quality. A product with no recorded purchase cost yet stays unclassified, and we show no segment for it until the data is complete.",
+      en: ["At HARRAZ STORE our products carry one of two quality levels: Mid Quality or High Quality. You will find each product's quality classification inside its page, in the Quality classification & warranty section — never on product cards.",
+        "Mid Quality means a practical, dependable product at a fair price for everyday use; High Quality means better materials and finishing, and our first pick if you want the best in its class. The classification helps you compare products within the same category and choose what fits your needs and budget.",
         "All our products carry a 2-year warranty against manufacturing defects, and product photos are illustrative product images. Specifications are shown as received, with no invented ratings or sales figures."] };
     default: return { ar: [], en: [] };
   }
@@ -111,7 +111,7 @@ export function StaticPage() {
   const ar = loc(locale) === "ar";
   return (
     <section className="container page-shell">
-      <h1>{pathname === "/quality" ? (ar ? "الفئة السعرية" : "Price segment") : t(KEYS[pathname] ?? "pages.about")}</h1>
+      <h1>{pathname === "/quality" ? (ar ? "تصنيف الجودة" : "Quality classification") : t(KEYS[pathname] ?? "pages.about")}</h1>
       <div style={{ maxWidth: 760, marginInline: "auto", paddingInline: "var(--space-2)" }}>
         {paragraphs.length
           ? paragraphs.map((p, i) => <p key={i} style={{ marginTop: i ? 14 : 0 }}>{p}</p>)
@@ -142,7 +142,7 @@ export function StaticPage() {
         )}
         {pathname === "/quality" && (
           <div style={{ marginTop: 26, display: "grid", gap: 14, textAlign: "center" }}>
-            {PRICE_SEGMENT_FILTER_CLASSES.map((code) => (
+            {CUSTOMER_QUALITY_CLASSES.map((code) => (
               <article key={code} style={{ padding: "18px 16px", borderRadius: 16, background: "var(--surface, rgba(255,255,255,0.04))", border: "1px solid rgba(0,209,178,0.45)" }}>
                 <h2 style={{ margin: "0 0 8px", fontSize: "1.15rem" }}>{QUALITY_INFO[code].label[loc(locale)]}</h2>
                 <p className="text-muted" style={{ margin: 0 }}>{QUALITY_INFO[code].explain[loc(locale)]}</p>

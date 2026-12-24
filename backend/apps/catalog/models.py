@@ -58,8 +58,11 @@ class QualityClass(models.TextChoices):
     or no configured range for the category (never guessed).
     """
 
-    HIGH = "HIGH", "شريحة سعرية عالية"
-    MID = "MID", "شريحة سعرية متوسطة"
+    # Customer-facing labels are quality wording (Ahmed's
+    # correction, 2026-12-24 22:24); the computation behind them
+    # stays cost-vs-range, internal only.
+    HIGH = "HIGH", "جودة عالية"
+    MID = "MID", "جودة متوسطة"
     BELOW_RANGE = "BELOW_RANGE", "أقل من النطاق"
     UNCLASSIFIED = "UNCLASSIFIED", "غير مصنّف"
 

@@ -1,25 +1,32 @@
-"""Owner/staff endpoints for price-segment classification.
+"""Owner endpoints for price-segment classification.
 
 - GET    /api/v1/catalog/price-ranges/            (OWNER)
 - PUT|PATCH /api/v1/catalog/price-ranges/<slug>/  (OWNER)
 - POST   /api/v1/catalog/price-ranges/reset/      (OWNER)
-- GET    /api/v1/catalog/classification-analytics/ (STAFF+)
+- GET    /api/v1/catalog/classification-analytics/ (OWNER)
+- POST   /api/v1/catalog/classification-bulk/preview/ (OWNER)
+- POST   /api/v1/catalog/classification-bulk/apply/   (OWNER)
 
 Ranges are the owner's configuration: only the OWNER may read or
 change them (they reveal cost structure). Analytics expose cost
-averages and recent changes, so they are staff-gated like the rest
-of the admin APIs — never public. Money is serialized as exact
+averages, per-product purchase costs and recent changes, so they
+are owner-only too — never public, never staff. Bulk
+classification is preview-first: preview writes nothing, apply
+requires an explicit confirmation, re-runs the exact same
+computation at apply time (a stale preview cannot force stale
+results), and logs every move. Money is serialized as exact
 decimal strings, matching the admin APIs.
 """
 import re
 from decimal import Decimal, InvalidOperation
 
-from django.db.models import Avg, Count
+from django.db import transaction
+from django.db.models import Avg, Count, Q
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.accounts.permissions import IsOwner, IsStaffRole
+from apps.accounts.permissions import IsOwner
 from apps.audit.services import record_audit
 
 from . import classification
@@ -238,23 +245,39 @@ class PriceRangeResetView(APIView):
 
 
 class ClassificationAnalyticsView(APIView):
-    """GET /catalog/classification-analytics/ — STAFF/ADMIN/OWNER.
+    """GET /catalog/classification-analytics/ — OWNER only.
 
-    Segment counts, per-category distribution, average cost_price
-    per segment, and the 50 most recent classification changes.
-    Staff-gated because it exposes cost data.
+    Segment counts, products with no supplier purchase cost,
+    per-category distribution (incl. missing-cost per category),
+    average cost_price per segment, and the 50 most recent
+    classification changes. Optional filters apply to the recent
+    changes list: ?category_slug=<slug>&segment=<new segment>.
+    Owner-only because it exposes purchase-cost data.
     """
 
-    permission_classes = [IsStaffRole]
+    permission_classes = [IsOwner]
 
     def get(self, request):
-        counts = {segment: 0 for segment in QualityClass.values}
-        avg_cost = {segment: None for segment in QualityClass.values}
+        category_slug = request.query_params.get("category_slug")
+        segment = request.query_params.get("segment")
+        if segment is not None and segment not in QualityClass.values:
+            raise ValidationError({"segment": "Unknown segment."})
+        if category_slug is not None and not _SLUG_RE.match(
+                category_slug):
+            raise ValidationError(
+                {"category_slug": "Invalid slug."})
+
+        counts = {segment_: 0 for segment_ in QualityClass.values}
+        avg_cost = {segment_: None for segment_ in QualityClass.values}
         for row in (Product.objects.values("quality_class")
                     .annotate(c=Count("id"), avg=Avg("cost_price"))):
             if row["quality_class"] in counts:
                 counts[row["quality_class"]] = row["c"]
                 avg_cost[row["quality_class"]] = _money(row["avg"])
+
+        missing_cost_q = Q(cost_price__isnull=True) | Q(cost_price__lte=0)
+        missing_cost_count = Product.objects.filter(
+            missing_cost_q).count()
 
         by_category = {}
         for category in Category.objects.all().order_by("slug"):
@@ -263,7 +286,8 @@ class ClassificationAnalyticsView(APIView):
                 "category_name": category.name,
                 "category_name_ar": category.name_ar,
                 "total": 0,
-                "counts": {segment: 0 for segment in QualityClass.values},
+                "counts": {s: 0 for s in QualityClass.values},
+                "missing_cost_count": 0,
                 "avg_cost_price": None,
             }
         for row in (Product.objects.values("category__slug")
@@ -271,6 +295,12 @@ class ClassificationAnalyticsView(APIView):
             entry = by_category.get(row["category__slug"])
             if entry is not None:
                 entry["avg_cost_price"] = _money(row["avg"])
+        for row in (Product.objects.filter(missing_cost_q)
+                    .values("category__slug")
+                    .annotate(c=Count("id"))):
+            entry = by_category.get(row["category__slug"])
+            if entry is not None:
+                entry["missing_cost_count"] = row["c"]
         for row in (Product.objects
                     .values("category__slug", "quality_class")
                     .annotate(c=Count("id"))):
@@ -279,12 +309,19 @@ class ClassificationAnalyticsView(APIView):
                 entry["counts"][row["quality_class"]] = row["c"]
                 entry["total"] += row["c"]
 
-        recent = (
-            ClassificationChange.objects.select_related("product")
-            .order_by("-created_at", "-id")[:50])
+        recent_qs = (
+            ClassificationChange.objects
+            .select_related("product", "product__category")
+            .order_by("-created_at", "-id"))
+        if category_slug:
+            recent_qs = recent_qs.filter(category_slug=category_slug)
+        if segment:
+            recent_qs = recent_qs.filter(new_value=segment)
+        recent = recent_qs[:50]
         return Response({
             "total_products": sum(counts.values()),
             "counts": counts,
+            "missing_cost_count": missing_cost_count,
             "avg_cost_price": avg_cost,
             "by_category": list(by_category.values()),
             "recent_changes": [{
@@ -292,11 +329,135 @@ class ClassificationAnalyticsView(APIView):
                 "product_id": change.product_id,
                 "sku": change.product.sku,
                 "product_name": change.product.name,
+                "product_name_ar": change.product.name_ar,
                 "old_value": change.old_value,
                 "new_value": change.new_value,
                 "price_segment": change.new_value,
                 "cost_price": _money(change.cost_price),
                 "category_slug": change.category_slug,
+                "category_name": (
+                    change.product.category.name
+                    if change.product.category_id else None),
+                "category_name_ar": (
+                    change.product.category.name_ar
+                    if change.product.category_id else None),
                 "created_at": _iso(change.created_at),
             } for change in recent],
         })
+
+
+def _bulk_scope(request, *, require_confirm):
+    """Validate a bulk preview/apply body. Returns (slug, segment).
+
+    Body: {"category_slug": <slug|null>, "segment": <segment|null>}
+    plus {"confirm": true} for apply. Unknown fields, unknown
+    segments and unknown category slugs are rejected — bulk
+    classification never guesses its scope.
+    """
+    data = request.data
+    if not isinstance(data, dict):
+        raise ValidationError({"detail": "A JSON object is required."})
+    allowed = {"category_slug", "segment"}
+    if require_confirm:
+        allowed = allowed | {"confirm"}
+    unknown = sorted(set(data) - allowed)
+    if unknown:
+        raise ValidationError(
+            {field: "Unknown field." for field in unknown})
+
+    category_slug = data.get("category_slug")
+    if category_slug is not None:
+        if not isinstance(category_slug, str) or not _SLUG_RE.match(
+                category_slug):
+            raise ValidationError(
+                {"category_slug": "Invalid slug."})
+        if not Category.objects.filter(slug=category_slug).exists():
+            raise ValidationError(
+                {"category_slug": "Unknown category."})
+
+    segment = data.get("segment")
+    if segment is not None and segment not in QualityClass.values:
+        raise ValidationError({"segment": "Unknown segment."})
+
+    if require_confirm and data.get("confirm") is not True:
+        raise ValidationError(
+            {"confirm": "Explicit confirmation is required."})
+    return category_slug, segment
+
+
+def _plan_payload(plan, category_slug, segment):
+    return {
+        "scope": {"category_slug": category_slug, "segment": segment},
+        "total_examined": plan["total"],
+        "would_change": plan["would_change"],
+        "unchanged": plan["unchanged"],
+        "missing_cost_count": plan["missing_cost"],
+        "counts_before": plan["counts_before"],
+        "counts_after": plan["counts_after"],
+        "changes": [{
+            "product_id": change["product_id"],
+            "sku": change["sku"],
+            "product_name": change["product_name"],
+            "product_name_ar": change["product_name_ar"],
+            "category_slug": change["category_slug"],
+            "category_name": change["category_name"],
+            "category_name_ar": change["category_name_ar"],
+            "cost_price": _money(change["cost_price"]),
+            "old_value": change["old_value"],
+            "new_value": change["new_value"],
+        } for change in plan["changes"]],
+    }
+
+
+class ClassificationBulkPreviewView(APIView):
+    """POST /catalog/classification-bulk/preview/ — OWNER only.
+
+    Dry run: returns every product that would move (old/new
+    segment, purchase cost, category) and writes NOTHING.
+    """
+
+    permission_classes = [IsOwner]
+
+    def post(self, request):
+        category_slug, segment = _bulk_scope(
+            request, require_confirm=False)
+        plan = classification.plan_reclassification(
+            category_slug=category_slug, segment=segment)
+        return Response(_plan_payload(plan, category_slug, segment))
+
+
+class ClassificationBulkApplyView(APIView):
+    """POST /catalog/classification-bulk/apply/ — OWNER only.
+
+    Requires {"confirm": true}. The plan is recomputed at apply
+    time from live data (never trusting a stale preview), only
+    products whose segment actually moves are written, every move
+    is logged in ClassificationChange, and the run itself is
+    audit-logged. No silent application.
+    """
+
+    permission_classes = [IsOwner]
+
+    def post(self, request):
+        category_slug, segment = _bulk_scope(
+            request, require_confirm=True)
+        with transaction.atomic():
+            plan = classification.plan_reclassification(
+                category_slug=category_slug, segment=segment)
+            applied = classification.apply_reclassification_plan(plan)
+            record_audit(
+                actor=request.user,
+                action="CLASSIFICATION_BULK_APPLIED",
+                target_type="Product",
+                metadata={
+                    "category_slug": category_slug,
+                    "segment": segment,
+                    "total_examined": plan["total"],
+                    "applied": applied,
+                    "missing_cost_count": plan["missing_cost"],
+                    "counts_before": plan["counts_before"],
+                    "counts_after": plan["counts_after"],
+                })
+        payload = _plan_payload(plan, category_slug, segment)
+        payload["applied"] = applied
+        return Response(payload)

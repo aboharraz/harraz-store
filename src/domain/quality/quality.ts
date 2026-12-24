@@ -1,8 +1,11 @@
-// Price-segment classification (Ahmed, 2026-12-24): a product's class
-// is computed server-side from its SUPPLIER PURCHASE COST against the
-// per-category price ranges (owner-editable, /catalog/price-ranges/).
-// It describes where the purchase cost sits inside its category — it
-// is NOT a quality guarantee and must never be worded as one.
+// Classification engine (Ahmed, 2026-12-24): a product's class is
+// computed server-side from its SUPPLIER PURCHASE COST against the
+// per-category ranges (owner-editable, /catalog/price-ranges/).
+// Customer-facing wording is QUALITY only (Ahmed's correction,
+// 2026-12-24 22:24: «خليه بالكواليتي تاني») — جودة متوسطة / جودة
+// عالية, never price-segment or purchase-price language anywhere
+// in the frontend; admin explains the internal computation in its
+// own notes without renaming the classes.
 //   MID           cost inside the category's mid range [midMin, midMax]
 //   HIGH          cost above midMax (screen protectors: cost >= 30)
 //   BELOW_RANGE   cost below midMin
@@ -14,9 +17,14 @@ export type QualityClass = "HIGH" | "MID" | "BELOW_RANGE" | "UNCLASSIFIED";
 
 export const QUALITY_CLASSES: QualityClass[] = ["MID", "HIGH", "BELOW_RANGE", "UNCLASSIFIED"];
 
-/** Customer-facing listing filter: UNCLASSIFIED is an absence of data,
- *  not a segment a shopper picks, so it stays admin-only. */
+/** Customer-facing listing filter: UNCLASSIFIED is an absence of
+ *  data, not a class a shopper picks, so it stays admin-only.
+ *  BELOW_RANGE stays filterable as before (Ahmed, 2026-12-24). */
 export const PRICE_SEGMENT_FILTER_CLASSES: QualityClass[] = ["MID", "HIGH", "BELOW_RANGE"];
+
+/** The two customer quality levels shown on the product page and
+ *  /quality. BELOW_RANGE/UNCLASSIFIED never render there. */
+export const CUSTOMER_QUALITY_CLASSES: QualityClass[] = ["MID", "HIGH"];
 
 export interface QualityInfo {
   code: QualityClass;
@@ -27,41 +35,41 @@ export interface QualityInfo {
 export const QUALITY_INFO: Record<QualityClass, QualityInfo> = {
   HIGH: {
     code: "HIGH",
-    label: { ar: "فئة سعرية عالية", en: "High Price Segment" },
+    label: { ar: "جودة عالية", en: "High Quality" },
     explain: {
-      ar: "التصنيف ده مبني على نطاق سعر شرائنا للمنتج من المورد مقارنة بباقي منتجات فئته، وهو ليس ضمانًا لجودة أعلى.",
-      en: "This classification is based on the price range at which we buy the product from the supplier compared with the rest of its category; it is not a guarantee of higher quality.",
+      ar: "منتج مصنّف عندنا بجودة عالية ضمن منتجات فئته — خامات وتشطيب أعلى، واختيارنا الأول لو بتدور على الأفضل في فئته.",
+      en: "A product we classify as high quality within its category — better materials and finishing, and our first pick if you want the best in its class.",
     },
   },
   MID: {
     code: "MID",
-    label: { ar: "فئة سعرية متوسطة", en: "Mid Price Segment" },
+    label: { ar: "جودة متوسطة", en: "Mid Quality" },
     explain: {
-      ar: "التصنيف ده مبني على نطاق سعر شرائنا للمنتج من المورد مقارنة بباقي منتجات فئته، وهو ليس ضمانًا لمستوى جودة معين.",
-      en: "This classification is based on the price range at which we buy the product from the supplier compared with the rest of its category; it is not a guarantee of any particular quality level.",
+      ar: "منتج مصنّف عندنا بجودة متوسطة ضمن منتجات فئته — أداء عملي يعتمد عليه بسعر مناسب للاستخدام اليومي.",
+      en: "A product we classify as mid quality within its category — practical, dependable performance at a fair price for everyday use.",
     },
   },
   BELOW_RANGE: {
     code: "BELOW_RANGE",
     label: { ar: "أقل من النطاق", en: "Below Range" },
     explain: {
-      ar: "سعر شرائنا للمنتج من المورد أقل من بداية النطاق المتوسط لفئته. التصنيف مبني على سعر الشراء فقط، وهو ليس حكمًا على جودة المنتج.",
-      en: "Our supplier purchase price for this product is below the start of its category's mid range. The classification is based on purchase price only; it is not a judgement of the product's quality.",
+      ar: "منتج أقل من نطاق التصنيف المعتاد لفئته.",
+      en: "A product below the usual classification range for its category.",
     },
   },
   UNCLASSIFIED: {
     code: "UNCLASSIFIED",
     label: { ar: "غير مصنف", en: "Unclassified" },
     explain: {
-      ar: "لسه مفيش تكلفة شراء مسجلة للمنتج أو نطاق سعري لفئته، فالمنتج غير مصنف لحد ما البيانات تكتمل.",
-      en: "No supplier purchase cost is recorded for this product yet, or its category has no price range, so it stays unclassified until the data is complete.",
+      ar: "المنتج ده لسه مش مصنّف.",
+      en: "This product is not classified yet.",
     },
   },
 };
 
-/** Section/filter heading for the classification, ar/en. */
+/** Customer section/filter heading for the classification, ar/en. */
 export function qualityHeading(locale: string): string {
-  return locale === "en" ? "Price segment" : "الفئة السعرية";
+  return locale === "en" ? "Quality classification" : "تصنيف الجودة";
 }
 
 /** Unknown/legacy values normalise to UNCLASSIFIED — never guess MID. */
@@ -112,6 +120,31 @@ export const DEFAULT_PRICE_RANGES: Record<string, PriceRange> = {
   "power-banks": { midMin: 180, midMax: 450, highInclusive: false },
   "feature-phones": { midMin: 200, midMax: 450, highInclusive: false },
   "screen-protectors": { midMin: 0, midMax: 30, highInclusive: true },
+  // Completion ranges (Ahmed, 2026-12-24 22:20) for the 21
+  // categories that were still UNCLASSIFIED live. Exact live slugs.
+  // "audio-adapters-cables" (محولات ووصلة صوت) is a different
+  // category from "audio-cables" (كابلات صوت) — independent ranges.
+  "speakers": { midMin: 70, midMax: 250, highInclusive: false },
+  "holders-tripods": { midMin: 50, midMax: 180, highInclusive: false },
+  "headphones": { midMin: 100, midMax: 300, highInclusive: false },
+  "photography-lighting": { midMin: 40, midMax: 150, highInclusive: false },
+  "watch-straps": { midMin: 15, midMax: 50, highInclusive: false },
+  "otg-adapters": { midMin: 10, midMax: 35, highInclusive: false },
+  "card-readers": { midMin: 15, midMax: 50, highInclusive: false },
+  "batteries": { midMin: 10, midMax: 35, highInclusive: false },
+  "phone-cooling": { midMin: 80, midMax: 250, highInclusive: false },
+  "audio-adapters-cables": { midMin: 15, midMax: 60, highInclusive: false },
+  "straps-phone-accessories": { midMin: 15, midMax: 60, highInclusive: false },
+  "selfie-sticks": { midMin: 50, midMax: 180, highInclusive: false },
+  "watch-accessories": { midMin: 20, midMax: 80, highInclusive: false },
+  "selfie-lights": { midMin: 25, midMax: 90, highInclusive: false },
+  "portable-fans": { midMin: 50, midMax: 150, highInclusive: false },
+  "led-lights": { midMin: 25, midMax: 100, highInclusive: false },
+  "phone-accessories": { midMin: 15, midMax: 60, highInclusive: false },
+  "adapters-accessories": { midMin: 15, midMax: 60, highInclusive: false },
+  "gaming-accessories": { midMin: 50, midMax: 200, highInclusive: false },
+  "charging-accessories": { midMin: 15, midMax: 60, highInclusive: false },
+  "neck-fans": { midMin: 100, midMax: 300, highInclusive: false },
 };
 
 /** Instant admin-only preview of the class a cost would get. The
@@ -129,7 +162,9 @@ export function classifyPreview(
   if (!range) return "UNCLASSIFIED";
   if (cost === null || cost === undefined || cost === "") return "UNCLASSIFIED";
   const n = Number(cost);
-  if (!Number.isFinite(n) || n < 0) return "UNCLASSIFIED";
+  // Zero is not a real purchase cost (backend rule): UNCLASSIFIED,
+  // never MID/BELOW_RANGE — screens included.
+  if (!Number.isFinite(n) || n <= 0) return "UNCLASSIFIED";
   if (n < range.midMin) return "BELOW_RANGE";
   if (range.highInclusive ? n >= range.midMax : n > range.midMax) return "HIGH";
   return "MID";

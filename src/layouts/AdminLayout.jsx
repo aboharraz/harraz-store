@@ -27,6 +27,7 @@ export function AdminLayout() {
     { to: "/store-ops", key: "admin.dashboard", end: true },
     { to: "/store-ops/order-completion", key: "pages.adminOrderCompletion" },
     { to: "/store-ops/products", key: "pages.adminProducts" },
+    { to: "/store-ops/price-ranges", key: "pages.adminPriceRanges" },
     { to: "/store-ops/orders", key: "pages.adminOrders" },
     { to: "/store-ops/customers", key: "admin.customers" },
     { to: "/store-ops/requests", key: "pages.adminRequests" },

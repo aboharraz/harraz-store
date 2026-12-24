@@ -6,7 +6,7 @@ import { EmptyState } from "../ui/States.tsx";
 import { BRANDS, CATEGORIES, loc, visibleCategories } from "../../data/catalog.ts";
 import type { Product } from "../../data/catalog.ts";
 import { ChevronDown, LayoutGrid, List, SlidersHorizontal } from "lucide-react";
-import { QUALITY_CLASSES, matchesQuality, qualityLabel } from "../../domain/quality/quality.ts";
+import { PRICE_SEGMENT_FILTER_CLASSES, matchesQuality, qualityHeading, qualityLabel } from "../../domain/quality/quality.ts";
 import "./ProductListing.css";
 // Shared listing engine for Shop / Category / Brand / Search pages.
 // Filter bar adapted from the owner's "After" reference (2026-12-07):
@@ -75,10 +75,10 @@ export function ProductListing({ products, showFilters = true, showCategory = fa
             </select>
           </details>
           <details open>
-            <summary>{locale === "en" ? "Quality class" : "تصنيف الجودة"}</summary>
-            <select className="side-select" value={quality} onChange={(e) => setQuality(e.target.value)} aria-label={locale === "en" ? "Quality class" : "تصنيف الجودة"}>
+            <summary>{qualityHeading(locale)}</summary>
+            <select className="side-select" value={quality} onChange={(e) => setQuality(e.target.value)} aria-label={qualityHeading(locale)}>
               <option value="">{t("shop.viewAll")}</option>
-              {QUALITY_CLASSES.map((q) => <option key={q} value={q}>{qualityLabel(q, locale)}</option>)}
+              {PRICE_SEGMENT_FILTER_CLASSES.map((q) => <option key={q} value={q}>{qualityLabel(q, locale)}</option>)}
             </select>
           </details>
           <details open>
@@ -128,10 +128,10 @@ export function ProductListing({ products, showFilters = true, showCategory = fa
                 {PRICE_RANGES.filter((r) => r.value).map((r) => <option key={r.value} value={r.value}>≤ {r.value} {locale === "ar" ? "ج.م" : "EGP"}</option>)}
               </select><ChevronDown size={14} aria-hidden="true" className="chip-chevron" />
             </label>
-            <label className="chip chip-select"><span>{chipLabel(locale === "en" ? "Quality class" : "تصنيف الجودة", quality ? qualityLabel(quality, locale) : "")}</span>
-              <select value={quality} onChange={(e) => setQuality(e.target.value)} aria-label={locale === "en" ? "Quality class" : "تصنيف الجودة"}>
+            <label className="chip chip-select"><span>{chipLabel(qualityHeading(locale), quality ? qualityLabel(quality, locale) : "")}</span>
+              <select value={quality} onChange={(e) => setQuality(e.target.value)} aria-label={qualityHeading(locale)}>
                 <option value="">{t("shop.viewAll")}</option>
-                {QUALITY_CLASSES.map((q) => <option key={q} value={q}>{qualityLabel(q, locale)}</option>)}
+                {PRICE_SEGMENT_FILTER_CLASSES.map((q) => <option key={q} value={q}>{qualityLabel(q, locale)}</option>)}
               </select><ChevronDown size={14} aria-hidden="true" className="chip-chevron" />
             </label>
             <label className="chip chip-select"><span>{t("shop.availability")}</span>

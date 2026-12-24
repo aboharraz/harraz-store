@@ -1,9 +1,12 @@
 from decimal import Decimal
 
+from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
-from django.db import models
+from django.db import models, transaction
 
 from apps.core.models import TimeStampedModel
+
+from . import classification
 
 
 class Category(TimeStampedModel):
@@ -42,20 +45,88 @@ class ProductStatus(models.TextChoices):
 
 
 class QualityClass(models.TextChoices):
-    """Two-tier quality classification (Ahmed, 2026-12-13).
+    """Price-segment classification (owner brief, 2026-12-24).
 
-    Exactly two customer-facing labels: HIGH (جودة عالية) and MID
-    (جودة متوسطة). HIGH is assigned only where the brand is an
-    established manufacturer with a verifiable identity in the
-    product data; everything else is MID. This is a quality tier,
-    not an originality claim. For FUTURE products Ahmed decides
-    High/Mid at intake; if he did not say, ASK him — never
-    default or guess (admin create form enforces an explicit
-    choice; the DB default MID is only a safety net).
+    The field keeps its historical name ``quality_class`` for
+    compatibility, but the value is a PRICE SEGMENT derived only
+    from ``cost_price`` against the category's configured range
+    (see ``apps.catalog.classification``) — it is not a quality
+    guarantee and is never set by hand: Product.save recomputes it
+    on every save, and write serializers ignore any client-sent
+    value. HIGH = cost above the category's mid range, MID = cost
+    inside it, BELOW_RANGE = cost under it, UNCLASSIFIED = no cost
+    or no configured range for the category (never guessed).
     """
 
-    HIGH = "HIGH", "جودة عالية"
-    MID = "MID", "جودة متوسطة"
+    HIGH = "HIGH", "شريحة سعرية عالية"
+    MID = "MID", "شريحة سعرية متوسطة"
+    BELOW_RANGE = "BELOW_RANGE", "أقل من النطاق"
+    UNCLASSIFIED = "UNCLASSIFIED", "غير مصنّف"
+
+
+class CategoryPriceRange(TimeStampedModel):
+    """Owner-configured MID cost range for one category slug.
+
+    Central source of truth for classification (seeded from
+    ``classification.DEFAULT_RANGES`` by migration 0008, editable
+    by the owner through /catalog/price-ranges/). A category slug
+    with no row here is unconfigured: its products classify as
+    UNCLASSIFIED. ``high_inclusive`` is the screen-protector shape:
+    reaching ``mid_max`` already counts as HIGH and there is no
+    BELOW_RANGE.
+    """
+
+    category_slug = models.SlugField(unique=True, db_index=True)
+    mid_min = models.DecimalField(
+        max_digits=12, decimal_places=2,
+        validators=[MinValueValidator(Decimal("0"))])
+    mid_max = models.DecimalField(
+        max_digits=12, decimal_places=2,
+        validators=[MinValueValidator(Decimal("0"))])
+    high_inclusive = models.BooleanField(default=False)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="+")
+
+    class Meta:
+        ordering = ["category_slug"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(mid_min__gte=0)
+                & models.Q(mid_max__gt=models.F("mid_min")),
+                name="catalog_price_range_min_lt_max"),
+        ]
+
+    def __str__(self):
+        return (f"{self.category_slug}: {self.mid_min}–{self.mid_max}"
+                f"{' (high inclusive)' if self.high_inclusive else ''}")
+
+
+class ClassificationChange(models.Model):
+    """Audit trail of price-segment changes.
+
+    Written whenever a product's segment actually moves: from
+    Product.save (cost/category edit) and from bulk reclassification
+    (range edit / reset). Initial classification on creation is not
+    a change and is not logged.
+    """
+
+    product = models.ForeignKey(
+        "Product", on_delete=models.CASCADE,
+        related_name="classification_changes")
+    old_value = models.CharField(max_length=16, choices=QualityClass.choices)
+    new_value = models.CharField(max_length=16, choices=QualityClass.choices)
+    cost_price = models.DecimalField(
+        max_digits=12, decimal_places=2, null=True, blank=True)
+    category_slug = models.SlugField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self):
+        return (f"{self.product_id}: {self.old_value} -> "
+                f"{self.new_value}")
 
 
 class SupplierCode(models.TextChoices):
@@ -132,41 +203,61 @@ class Product(TimeStampedModel):
         help_text="Two-letter supplier code shown on the product "
                   "page only; blank = unassigned, nothing shown.",
     )
+    supplier_name = models.CharField(
+        max_length=120, blank=True, default="",
+        help_text="Internal only (admin). Never exposed by the "
+                  "public API, exactly like cost_price.",
+    )
     quality_class = models.CharField(
         max_length=16, choices=QualityClass.choices,
-        default=QualityClass.MID, db_index=True,
-        help_text="Two-tier quality shown publicly: HIGH or MID. "
-                  "Future products: Ahmed decides at intake; if "
-                  "unspecified, ask him, never guess.",
+        default=QualityClass.UNCLASSIFIED, db_index=True,
+        help_text="Price segment derived from cost_price against "
+                  "the category's configured range (HIGH / MID / "
+                  "BELOW_RANGE / UNCLASSIFIED). Read-only: "
+                  "recomputed on every save, never set by hand.",
     )
 
-    # Quality rule (Ahmed, 2026-12-23): screen protectors costing
-    # >= 30 EGP and any product costing >= 350 EGP are High Quality,
-    # current and future products. The rule only RAISES to High —
-    # a previous High decision by Ahmed below the threshold (e.g.
-    # X-SCOOT headphones) is never lowered by it.
-    SCREEN_CATEGORY_SLUG = "screen-protectors"
-    SCREEN_HIGH_MIN_COST = Decimal("30")
-    HIGH_MIN_COST = Decimal("350")
+    def _category_slug(self):
+        if self.category_id is None:
+            return ""
+        cached = self.__dict__.get("category")
+        if cached is not None and cached.pk == self.category_id:
+            return cached.slug
+        return (Category.objects.filter(pk=self.category_id)
+                .values_list("slug", flat=True).first() or "")
 
-    def apply_quality_rule(self):
-        cost = self.cost_price
-        if cost is None:
-            return
-        is_screen = (
-            self.category_id is not None
-            and getattr(self.category, "slug", None)
-            == self.SCREEN_CATEGORY_SLUG)
-        if cost >= self.HIGH_MIN_COST or (
-                is_screen and cost >= self.SCREEN_HIGH_MIN_COST):
-            self.quality_class = QualityClass.HIGH
+    def compute_quality_class(self, category_slug=None):
+        """The segment this product should have right now, from
+        cost_price + the category's configured range only."""
+        slug = (self._category_slug() if category_slug is None
+                else category_slug)
+        return classification.classify(slug, self.cost_price)
 
     def save(self, *args, **kwargs):
-        self.apply_quality_rule()
+        # Classification is derived, never manual: recompute on
+        # EVERY save (cost or category may have changed), ignoring
+        # whatever quality_class was assigned in memory / sent by a
+        # client. A negative cost_price is rejected by serializer
+        # validation; if one reaches the ORM directly it classifies
+        # as UNCLASSIFIED rather than guessing a segment.
+        slug = self._category_slug()
+        new_value = classification.classify(slug, self.cost_price)
+        old_value = None
+        if self.pk is not None:
+            old_value = (Product.objects.filter(pk=self.pk)
+                         .values_list("quality_class", flat=True)
+                         .first())
+        self.quality_class = new_value
         update_fields = kwargs.get("update_fields")
         if update_fields is not None:
             kwargs["update_fields"] = set(update_fields) | {"quality_class"}
-        super().save(*args, **kwargs)
+        with transaction.atomic():
+            super().save(*args, **kwargs)
+            if old_value is not None and old_value != new_value:
+                ClassificationChange.objects.create(
+                    product=self, old_value=old_value,
+                    new_value=new_value, cost_price=self.cost_price,
+                    category_slug=slug)
 
     class Meta:
         ordering = ["name"]

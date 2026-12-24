@@ -1,16 +1,23 @@
-"""Quality classification + verified price corrections (2026-12-13).
+"""Price-segment classification + verified price corrections.
 
-Honesty contract: two tiers only HIGH/MID (Ahmed 2026-12-13), default MID,
-public API exposes quality_class (never cost/wholesale to anon), the
-?quality= filter validates its input, and staff can reclassify via
-PATCH while customers cannot.
+Updated for the owner brief of 2026-12-24 (superseding the
+2026-12-13 two-tier quality contract): quality_class is now a
+price segment (HIGH/MID/BELOW_RANGE/UNCLASSIFIED) derived only
+from cost_price against the category's configured range. It is
+read-only — staff change it only by changing cost/category — the
+public API exposes quality_class + price_segment (never cost,
+supplier_name or wholesale to anon), and the ?quality= / ?segment=
+filters validate their input. The historical 0003/0004 migration
+tests below still pin those migrations' own behaviour.
 """
 from decimal import Decimal
 
 import pytest
 from django.apps import apps as django_apps
 
-from apps.catalog.models import Brand, Product, ProductStatus, QualityClass
+from apps.catalog.models import (
+    Brand, Category, Product, ProductStatus, QualityClass,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -23,35 +30,46 @@ def _product(category, sku, brand=None, **kw):
         status=ProductStatus.ACTIVE, **kw)
 
 
-def test_default_is_mid_and_public_api_exposes_it(
+def test_unconfigured_category_is_unclassified_and_public_api_exposes_it(
         api_client, product):
-    assert product.quality_class == QualityClass.MID
+    # The fixture category ("cases") has no configured range, so
+    # the segment is UNCLASSIFIED — never a silent MID guess.
+    assert product.quality_class == QualityClass.UNCLASSIFIED
     resp = api_client.get(f"/api/v1/catalog/products/{product.pk}/")
     assert resp.status_code == 200
-    assert resp.data["quality_class"] == "MID"
-    # Credibility never leaks internals: anon sees neither price field.
+    assert resp.data["quality_class"] == "UNCLASSIFIED"
+    assert resp.data["price_segment"] == "UNCLASSIFIED"
+    # Credibility never leaks internals: anon sees none of these.
     assert "cost_price" not in resp.data
+    assert "supplier_name" not in resp.data
     assert "wholesale_price" not in resp.data
 
 
 def test_quality_filter_and_invalid_value(api_client, category):
-    ugou = Brand.objects.create(name="UGOU", slug="ugou")
-    anker = Brand.objects.create(name="ANKER", slug="anker")
-    _product(category, "Q-1", ugou, quality_class=QualityClass.MID)
-    _product(category, "Q-2", anker, quality_class=QualityClass.HIGH)
-    _product(category, "Q-3", None)   # no brand -> MID
+    # mobile-cases range is 15-45: cost decides the segment,
+    # brand/manual values no longer do.
+    cases = Category.objects.create(name="Mobile Cases", slug="mobile-cases")
+    _product(cases, "Q-1", None, cost_price=Decimal("20"))
+    _product(cases, "Q-2", None, cost_price=Decimal("100"))
+    _product(cases, "Q-3", None, cost_price=Decimal("45"))
 
     resp = api_client.get("/api/v1/catalog/products/?quality=MID")
     assert {r["sku"] for r in resp.data["results"]} == {"Q-1", "Q-3"}
     resp = api_client.get("/api/v1/catalog/products/?quality=high")
     assert {r["sku"] for r in resp.data["results"]} == {"Q-2"}
+    # ?segment= is an alias for ?quality=.
+    resp = api_client.get("/api/v1/catalog/products/?segment=HIGH")
+    assert {r["sku"] for r in resp.data["results"]} == {"Q-2"}
+    resp = api_client.get(
+        "/api/v1/catalog/products/?quality=MID&segment=HIGH")
+    assert resp.status_code == 400  # conflicting aliases
     resp = api_client.get("/api/v1/catalog/products/?quality=ECONOMICAL")
     assert resp.status_code == 400  # legacy labels are gone
     resp = api_client.get("/api/v1/catalog/products/?quality=FAKE")
     assert resp.status_code == 400
 
 
-def test_staff_can_reclassify_customer_cannot(
+def test_segment_is_read_only_manual_value_never_sticks(
         api_client, product, staff, customer):
     url = f"/api/v1/catalog/products/{product.pk}/"
     api_client.force_authenticate(customer)
@@ -59,28 +77,36 @@ def test_staff_can_reclassify_customer_cannot(
         url, {"quality_class": "HIGH"}, format="json")
     assert resp.status_code == 403
     product.refresh_from_db()
-    assert product.quality_class == QualityClass.MID
+    assert product.quality_class == QualityClass.UNCLASSIFIED
 
+    # Staff cannot set the segment by hand either: the read-only
+    # field is safely ignored (old clients do not break, but a
+    # manual value can never stick — even a nonsense one).
     api_client.force_authenticate(staff)
     resp = api_client.patch(
         url, {"quality_class": "HIGH"}, format="json")
     assert resp.status_code == 200
     product.refresh_from_db()
-    assert product.quality_class == QualityClass.HIGH
+    assert product.quality_class == QualityClass.UNCLASSIFIED
 
     resp = api_client.patch(
         url, {"quality_class": "TOTALLY-ORIGINAL"}, format="json")
-    assert resp.status_code == 400
+    assert resp.status_code == 200
+    product.refresh_from_db()
+    assert product.quality_class == QualityClass.UNCLASSIFIED
 
 
 def test_admin_products_row_and_filter(api_client, category, staff):
-    ugou = Brand.objects.create(name="UGOU", slug="ugou")
-    _product(category, "Q-9", ugou, quality_class=QualityClass.MID)
+    cases = Category.objects.create(name="Mobile Cases", slug="mobile-cases")
+    _product(cases, "Q-9", None, cost_price=Decimal("20"))
     api_client.force_authenticate(staff)
     resp = api_client.get("/api/v1/admin/products/?quality=MID")
     assert resp.status_code == 200
     assert [r["sku"] for r in resp.data["results"]] == ["Q-9"]
     assert resp.data["results"][0]["quality_class"] == "MID"
+    assert resp.data["results"][0]["price_segment"] == "MID"
+    resp = api_client.get("/api/v1/admin/products/?segment=MID")
+    assert [r["sku"] for r in resp.data["results"]] == ["Q-9"]
     resp = api_client.get("/api/v1/admin/products/?quality=NOPE")
     assert resp.status_code == 400
 
@@ -125,10 +151,12 @@ def test_seed_migration_brand_list_and_price_corrections(category):
     assert by_brand["GUOI / Hi-CLASS"] == {"ECONOMICAL"}
     assert by_brand["جوكر"] == {"ECONOMICAL"}
     for name in ("ANKAR", "JOYROOM / Hi-CLASS", "Apple", None):
-        assert by_brand[name] == {"MID"}, name
-    # ANKER rows with cost >= 350 are HIGH by Ahmed's 2026-12-23
-    # cost rule; the no-cost ANKER rows stay MID.
-    assert by_brand["ANKER"] == {"HIGH", "MID"}
+        assert by_brand[name] == {"UNCLASSIFIED"}, name
+    # ANKER is not an ECONOMICAL brand, so 0003 leaves its rows at
+    # whatever segment they already had: UNCLASSIFIED here (the
+    # fixture category has no configured range; the old >=350
+    # rule that made HZ-0041/HZ-0042 HIGH was abolished 2026-12-24).
+    assert by_brand["ANKER"] == {"UNCLASSIFIED"}
     assert not Product.objects.filter(
         quality_class__in=["ORIGINAL", "OEM", "HIGH_COPY"]).exists()
 
@@ -164,4 +192,5 @@ def test_two_tier_migration_high_brands_only(category):
     assert got["T-0"] == "HIGH" and got["T-1"] == "HIGH"
     for sku in ("T-2", "T-3", "T-4", "T-5", "T-NOBRAND"):
         assert got[sku] == "MID", sku
-    assert set(QualityClass.values) == {"HIGH", "MID"}
+    assert set(QualityClass.values) == {
+        "HIGH", "MID", "BELOW_RANGE", "UNCLASSIFIED"}

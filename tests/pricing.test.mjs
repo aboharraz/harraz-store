@@ -7,7 +7,7 @@
 // no promotions engine on either side — see PHASE1C report).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { priceLine, cartTotals, discountPercent, topOfferPerCategory } from "../src/domain/pricing/pricing.ts";
+import { priceLine, cartTotals, discountPercent, topOfferPerCategory, profitPreview } from "../src/domain/pricing/pricing.ts";
 import { buildOrder } from "../src/domain/orders/orders.ts";
 import { PRODUCTS, getProduct, setCatalogData } from "../src/data/catalog.ts";
 import { DEMO_PRODUCTS, DEMO_CATEGORIES } from "../src/data/fixtures/demoCatalog.ts";
@@ -150,4 +150,13 @@ test("topOfferPerCategory: highest discount per category, grouped + ordered", ()
     const bestInCat = Math.max(...PRODUCTS.filter((p) => p.category === g.categorySlug).map(discountPercent));
     assert.equal(g.discountPercent, bestInCat, g.categorySlug);
   }
+});
+
+test("profitPreview: profit = sale - cost, margin = profit/sale*100, zero/empty safe", () => {
+  assert.deepEqual(profitPreview(200, 120), { profit: 80, marginPct: 40 });
+  assert.deepEqual(profitPreview("150", "150"), { profit: 0, marginPct: 0 });
+  assert.equal(profitPreview(100, 130).profit, -30); // selling under cost stays honest
+  assert.deepEqual(profitPreview(0, 50), { profit: -50, marginPct: null }); // no /0
+  for (const [sale, cost] of [["", 50], [100, ""], [null, 50], [100, undefined], ["abc", 50], [-1, 50], [100, -5]])
+    assert.deepEqual(profitPreview(sale, cost), { profit: null, marginPct: null }, `${sale}/${cost}`);
 });

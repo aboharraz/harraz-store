@@ -12,7 +12,7 @@ import { Badge } from "../../components/ui/Badge.jsx";
 import { Breadcrumb } from "../../components/ui/Breadcrumb.jsx";
 import { ProductCard } from "../../components/commerce/ProductCard.tsx";
 import { QualityBadge } from "../../components/commerce/QualityBadge.tsx";
-import { qualityExplain, qualityLabel } from "../../domain/quality/quality.ts";
+import { normalizeQuality, qualityExplain, qualityHeading, qualityLabel } from "../../domain/quality/quality.ts";
 import { cleanLocalizedProductContent } from "../../domain/product/productContent.ts";
 import { EmptyState } from "../../components/ui/States.tsx";
 import { formatEGP } from "../../i18n/formatters.js";
@@ -188,13 +188,19 @@ export function ProductDetailsPage() {
             <table className="spec-table info-table"><tbody>{specs.map((spec, i) => <tr key={`${spec.k.en}-${i}`}><th scope="row">{spec.k[loc(locale)]}</th><td>{spec.v[loc(locale)]}</td></tr>)}</tbody></table>
           </section>}
           <section className="info-block quality-warranty-block">
-            <h2 className="info-block-title">{locale === "en" ? "Quality class & warranty" : "تصنيف الجودة والضمان"}</h2>
+            <h2 className="info-block-title">{locale === "en" ? "Price segment & warranty" : "الفئة السعرية والضمان"}</h2>
             <table className="spec-table info-table"><tbody>
-              <tr><th scope="row">{locale === "en" ? "Quality class" : "تصنيف الجودة"}</th>
+              {/* UNCLASSIFIED = no classification line at all (absence
+                  of data is not a segment); BELOW_RANGE shows its own
+                  honest label. The segment is a supplier purchase-price
+                  range, never a quality guarantee. */}
+              {normalizeQuality(product.qualityClass) !== "UNCLASSIFIED" && (<>
+              <tr><th scope="row">{qualityHeading(locale)}</th>
                 <td><QualityBadge qualityClass={product.qualityClass} /></td></tr>
               <tr><th scope="row">{locale === "en" ? "What it means" : "معناه إيه"}</th>
                 <td>{qualityLabel(product.qualityClass, locale)} — {qualityExplain(product.qualityClass, locale)}{" "}
-                  <Link to="/quality">{locale === "en" ? "What do the classes mean?" : "يعني إيه كل تصنيف؟"}</Link></td></tr>
+                  <Link to="/quality">{locale === "en" ? "What do the segments mean?" : "يعني إيه كل فئة؟"}</Link></td></tr>
+              </>)}
               <tr><th scope="row">{locale === "en" ? "Warranty" : "الضمان"}</th>
                 <td className="quality-warranty-line">{locale === "en" ? "2-year warranty against manufacturing defects" : "ضمان سنتين ضد عيوب الصناعة"}</td></tr>
               {product.supplierCode && (

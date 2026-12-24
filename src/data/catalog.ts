@@ -41,7 +41,7 @@ export interface Product {
   apiId?: number; sku?: string;
   /** API variants (empty/absent when the product has none). */
   variants?: ProductVariant[];
-  /** Honest quality class from the API; absent/unknown = MID. */
+  /** Price segment from the API (supplier-cost based); absent/unknown = UNCLASSIFIED. Product page only, never cards. */
   qualityClass?: QualityClass;
   /** Two-letter supplier code (product page only); null/absent = unassigned, show nothing. */
   supplierCode?: SupplierCode | null;

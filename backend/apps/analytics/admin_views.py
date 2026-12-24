@@ -234,11 +234,19 @@ def _admin_products_queryset(request=None):
         if value not in ProductStatus.values:
             raise ValidationError({"status": "Unknown product status."})
         qs = qs.filter(status=value)
+    # Price-segment filter: ?quality= and its alias ?segment=
+    # accept HIGH/MID/BELOW_RANGE/UNCLASSIFIED.
     raw_quality = params.get("quality")
+    raw_segment = params.get("segment")
+    if raw_quality and raw_segment and (
+            raw_quality.strip().upper() != raw_segment.strip().upper()):
+        raise ValidationError(
+            {"segment": "Conflicts with the quality parameter."})
+    raw_quality = raw_quality or raw_segment
     if raw_quality:
         value = raw_quality.strip().upper()
         if value not in QualityClass.values:
-            raise ValidationError({"quality": "Unknown quality class."})
+            raise ValidationError({"quality": "Unknown price segment."})
         qs = qs.filter(quality_class=value)
     for param, field in (("category", "category"), ("brand", "brand")):
         raw = params.get(param)
@@ -260,7 +268,25 @@ def _discount_pct(product):
     return 0.0
 
 
+def _profit(product):
+    """(profit_per_unit, profit_margin_pct) from base_price - cost.
+
+    Both None when cost_price is unknown — never invented. Margin
+    is profit as a percentage of the retail (base) price.
+    """
+    if product.cost_price is None:
+        return None, None
+    profit = product.base_price - product.cost_price
+    margin = None
+    if product.base_price > 0:
+        margin = float(
+            (profit / product.base_price * Decimal("100"))
+            .quantize(Decimal("0.01")))
+    return _money(profit), margin
+
+
 def _product_row(product) -> dict:
+    profit_per_unit, profit_margin_pct = _profit(product)
     return {
         "id": product.pk,
         "sku": product.sku,
@@ -291,7 +317,12 @@ def _product_row(product) -> dict:
         "min_wholesale_qty": product.min_wholesale_qty,
         "status": product.status,
         "quality_class": product.quality_class,
+        "price_segment": product.quality_class,
         "supplier_code": product.supplier_code,
+        # Admin-only (staff-gated endpoint): never in public JSON.
+        "supplier_name": product.supplier_name,
+        "profit_per_unit": profit_per_unit,
+        "profit_margin_pct": profit_margin_pct,
         "track_stock": product.track_stock,
         "stock_quantity": (
             int(product.stock_sum or 0) if product.track_stock else None),
@@ -315,7 +346,8 @@ _CSV_COLUMNS = [
     "id", "sku", "name", "name_ar", "slug", "category", "category_slug",
     "brand", "cost_price", "wholesale_price", "retail_price",
     "compare_at_price", "discount_pct", "moq", "status", "quality_class",
-    "supplier_code",
+    "price_segment", "supplier_code", "supplier_name",
+    "profit_per_unit", "profit_margin_pct",
     "track_stock",
     "stock_quantity", "images_count", "variants_count",
     "created_at", "updated_at",
@@ -360,7 +392,9 @@ class AdminProductExportView(_OwnerAdminView):
                 row["cost_price"], row["wholesale_price"],
                 row["retail_price"], row["compare_at_price"],
                 row["discount_pct"], row["moq"], row["status"],
-                row["quality_class"], row["supplier_code"],
+                row["quality_class"], row["price_segment"],
+                row["supplier_code"], row["supplier_name"],
+                row["profit_per_unit"], row["profit_margin_pct"],
                 row["track_stock"], row["stock_quantity"],
                 row["images_count"], row["variants_count"],
                 row["created_at"], row["updated_at"],

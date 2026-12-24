@@ -1,0 +1,30 @@
+/* Price ranges & classification settings (2026-12-24) — new-system
+   palette layered over the current themes: Charcoal #0F1114,
+   Graphite #2A2F36, Electric Turquoise #00D1B2. Surfaces stay on
+   theme tokens so cream/black both keep working; the palette carries
+   accents, count cards and focus states. */
+.price-ranges-page { min-width: 0; }
+.price-ranges-toolbar { justify-content: center; margin-block: var(--space-3); }
+.price-ranges-slug { color: var(--color-text-muted); font-size: var(--text-caption); }
+.price-ranges-input { width: 110px; max-width: 100%; }
+.price-ranges-input:focus { outline: 2px solid #00D1B2; outline-offset: 1px; }
+
+.price-ranges-counts {
+  display: grid; gap: var(--space-4); margin-block: var(--space-4);
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+}
+.price-ranges-count-card {
+  display: flex; flex-direction: column; align-items: center; gap: var(--space-2);
+  padding: var(--space-5) var(--pad-card-inline); text-align: center;
+  background: #2A2F36; color: #E8EDF2;
+  border: 1px solid #3A4149; border-top: 3px solid #00D1B2;
+  border-radius: var(--radius-md); min-width: 0;
+}
+.price-ranges-count-value { font-size: var(--text-h2); font-weight: 800; color: #00D1B2; overflow-wrap: anywhere; }
+.price-ranges-avg { color: #C7CDD6; font-size: var(--text-small); overflow-wrap: anywhere; }
+.price-ranges-subtitle { font-size: var(--text-h3); font-weight: 700; text-align: center; margin-block: var(--space-5) var(--space-2); }
+
+@media (max-width: 640px) {
+  .price-ranges-input { width: 88px; }
+  .price-ranges-counts { grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr)); }
+}

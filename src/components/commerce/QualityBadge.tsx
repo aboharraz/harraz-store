@@ -1,26 +1,28 @@
 import { Link } from "react-router-dom";
-import { ShieldCheck } from "lucide-react";
+import { Tags } from "lucide-react";
 import { useLocale } from "../../context/LocaleContext.tsx";
 import {
-  normalizeQuality, qualityExplain, qualityLabel,
+  normalizeQuality, qualityExplain, qualityHeading, qualityLabel,
 } from "../../domain/quality/quality.ts";
 import "./QualityBadge.css";
 
-/* Quality badge (2026-12-13): silver-on-obsidian pill, centered text,
-   explanation as tooltip (title) + aria-label, links to /quality.
-   Every product shows its honest class — including «غير موثق» — so
-   nothing silently implies “original”. */
+/* Price-segment badge (2026-12-24): shown on the product page and in
+   admin only — NEVER on product cards. UNCLASSIFIED renders nothing
+   (absence of data is not a segment). The label is a purchase-price
+   range, not a quality claim; the honest explanation rides along as
+   tooltip + aria-label and links to /quality. */
 export function QualityBadge(
   { qualityClass, link = true }: { qualityClass?: unknown; link?: boolean },
 ) {
   const { locale } = useLocale();
   const code = normalizeQuality(qualityClass);
+  if (code === "UNCLASSIFIED") return null;
   const label = qualityLabel(code, locale);
   const explain = qualityExplain(code, locale);
-  const heading = locale === "en" ? "Quality class" : "تصنيف الجودة";
+  const heading = qualityHeading(locale);
   const content = (
     <>
-      <ShieldCheck size={13} aria-hidden="true" />
+      <Tags size={13} aria-hidden="true" />
       <span>{heading}: {label}</span>
     </>
   );

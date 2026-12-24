@@ -6,7 +6,11 @@ import {
 } from "../../services/api/adminApi.ts";
 import { AdminTitle, AdminState, Money, Num, Pagination, ProductStatus, TableWrap } from "./adminShared.jsx";
 import { dash } from "./adminHelpers.ts";
-import { QUALITY_CLASSES, qualityLabel } from "../../domain/quality/quality.ts";
+import {
+  DEFAULT_PRICE_RANGES, QUALITY_CLASSES, classifyPreview, normalizeQuality, qualityHeading, qualityLabel,
+} from "../../domain/quality/quality.ts";
+import { getPriceRanges, rangesBySlug } from "../../services/api/classificationApi.ts";
+import { profitPreview } from "../../domain/pricing/pricing.ts";
 import { SUPPLIER_CODES, SUPPLIER_NAMES, normalizeSupplierCode } from "../../domain/supplier/supplier.ts";
 
 // المنتجات — full admin table over GET /admin/products/ (search /
@@ -21,7 +25,10 @@ const SORTS = [
   ["name", "admin.sortNameAsc"], ["-name", "admin.sortNameDesc"],
   ["sku", "admin.colSku"],
 ];
-const emptyForm = { name: "", name_ar: "", slug: "", sku: "", category: "", brand: "", description: "", base_price: "", wholesale_price: "", compare_at_price: "", min_wholesale_qty: 30, status: "DRAFT", is_featured: false, quality_class: "", supplier_code: "" };
+// quality_class is READ-ONLY (computed server-side from supplier cost
+// vs the category range) — never in the form body. server_quality only
+// seeds the preview when no cost is typed yet.
+const emptyForm = { name: "", name_ar: "", slug: "", sku: "", category: "", brand: "", description: "", base_price: "", wholesale_price: "", compare_at_price: "", min_wholesale_qty: 30, status: "DRAFT", is_featured: false, supplier_code: "", supplier_name: "", cost_price: "", stock_quantity: null, server_quality: "UNCLASSIFIED" };
 const nameOf = (v, locale) => {
   if (v && typeof v === "object") return (locale === "ar" && v.name_ar) || v.name || v.slug || "—";
   return dash(v);
@@ -39,6 +46,8 @@ export function AdminProductsPage() {
   const [busy, setBusy] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [fieldErrs, setFieldErrs] = useState({});
+  const [loadedRanges, setLoadedRanges] = useState(null); // owner ranges; null = defaults
+  const [stockAdj, setStockAdj] = useState({ delta: "", reason: "" });
   const busyRef = useRef(false);
 
   const load = useCallback(() => {
@@ -56,6 +65,12 @@ export function AdminProductsPage() {
       .catch(() => { /* filter options are best-effort; table still works */ });
   }, []);
 
+  useEffect(() => {
+    // Owner price ranges for the instant classification preview;
+    // best-effort — DEFAULT_PRICE_RANGES preview until/if they load.
+    getPriceRanges().then((rows) => { if (rows.length) setLoadedRanges(rangesBySlug(rows)); }).catch(() => {});
+  }, []);
+
   const setParam = (k, v) => setParams((p) => ({ ...p, [k]: v, page: k === "page" ? v : 1 }));
 
   const toggleStatus = async (row, status) => {
@@ -64,20 +79,6 @@ export function AdminProductsPage() {
     try {
       await patchAdminProductStatus(row.id, status);
       setData((d) => d && ({ ...d, results: d.results.map((r) => (r.id === row.id ? { ...r, status } : r)) }));
-      setNotice(t("admin.saved"));
-    } catch (e) { setError(t(errorMessageKey(e))); load(); }
-    finally { busyRef.current = false; setBusy(false); }
-  };
-
-  const changeQuality = async (row, quality_class) => {
-    if (busyRef.current || quality_class === row.quality_class) return;
-    busyRef.current = true; setBusy(true); setError(null); setNotice(null);
-    try {
-      // Staff-only catalog PATCH; server validates the choice.
-      await apiFetch(`/catalog/products/${encodeURIComponent(String(row.id))}/`, {
-        method: "PATCH", body: JSON.stringify({ quality_class }),
-      });
-      setData((d) => d && ({ ...d, results: d.results.map((r) => (r.id === row.id ? { ...r, quality_class } : r)) }));
       setNotice(t("admin.saved"));
     } catch (e) { setError(t(errorMessageKey(e))); load(); }
     finally { busyRef.current = false; setBusy(false); }
@@ -113,12 +114,33 @@ export function AdminProductsPage() {
         category: p.category ?? "", brand: p.brand ?? "", description: p.description ?? "",
         base_price: p.base_price ?? "", wholesale_price: p.wholesale_price ?? "",
         compare_at_price: p.compare_at_price ?? "", min_wholesale_qty: p.min_wholesale_qty ?? 30,
-        status: p.status ?? "DRAFT", is_featured: !!p.is_featured, quality_class: ["HIGH","MID"].includes(String(p.quality_class||"").toUpperCase()) ? String(p.quality_class).toUpperCase() : "MID",
+        status: p.status ?? "DRAFT", is_featured: !!p.is_featured,
         supplier_code: normalizeSupplierCode(p.supplier_code) ?? "",
+        supplier_name: p.supplier_name ?? row.supplier_name ?? "",
+        cost_price: p.cost_price ?? row.cost_price ?? "",
+        stock_quantity: p.stock_quantity ?? row.stock_quantity ?? row.stock ?? null,
+        server_quality: normalizeQuality(p.quality_class ?? p.price_segment ?? row.quality_class ?? row.price_segment),
       });
+      setStockAdj({ delta: "", reason: "" });
     } catch (e) { setError(t(errorMessageKey(e))); }
   };
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value }));
+
+  const adjustStock = async () => {
+    const delta = Number(stockAdj.delta);
+    if (busyRef.current || !form?.id || !Number.isInteger(delta) || delta === 0 || !stockAdj.reason.trim()) return;
+    busyRef.current = true; setBusy(true); setError(null); setNotice(null);
+    try {
+      await apiFetch("/inventory/stock/adjust/", {
+        method: "POST",
+        body: JSON.stringify({ product: Number(form.id), delta, reason: stockAdj.reason.trim() }),
+      });
+      setForm((f) => (f ? { ...f, stock_quantity: (Number(f.stock_quantity) || 0) + delta } : f));
+      setStockAdj({ delta: "", reason: "" });
+      setNotice(t("admin.saved")); load();
+    } catch (e) { setError(t(errorMessageKey(e))); }
+    finally { busyRef.current = false; setBusy(false); }
+  };
 
   const submit = async (e) => {
     e.preventDefault();
@@ -130,6 +152,7 @@ export function AdminProductsPage() {
     if (wholesale != null && !(wholesale > 0 && wholesale < base)) errs.wholesale_price = t("shop.errorValidation");
     if (compare != null && compare <= base) errs.compare_at_price = t("shop.errorValidation");
     if (!Number.isInteger(Number(form.min_wholesale_qty)) || Number(form.min_wholesale_qty) < 1) errs.min_wholesale_qty = t("shop.errorValidation");
+    if (form.cost_price !== "" && form.cost_price != null && !(Number(form.cost_price) >= 0)) errs.cost_price = t("shop.errorValidation");
     setFieldErrs(errs);
     if (Object.keys(errs).length) return;
     busyRef.current = true; setBusy(true); setError(null);
@@ -138,7 +161,9 @@ export function AdminProductsPage() {
       category: Number(form.category), brand: form.brand ? Number(form.brand) : null,
       description: form.description, base_price: form.base_price,
       wholesale_price: form.wholesale_price || null, compare_at_price: form.compare_at_price || null,
-      min_wholesale_qty: Number(form.min_wholesale_qty), status: form.status, is_featured: form.is_featured, quality_class: form.quality_class, supplier_code: form.supplier_code ?? "",
+      min_wholesale_qty: Number(form.min_wholesale_qty), status: form.status, is_featured: form.is_featured, supplier_code: form.supplier_code ?? "",
+      supplier_name: form.supplier_name ?? "",
+      cost_price: form.cost_price === "" || form.cost_price == null ? null : form.cost_price,
     };
     try {
       await apiFetch(form.id ? `/catalog/products/${encodeURIComponent(String(form.id))}/` : "/catalog/products/", {
@@ -153,6 +178,16 @@ export function AdminProductsPage() {
   };
 
   const rows = data?.results ?? null;
+  // Instant read-only preview: category slug (form holds the id) +
+  // typed cost against owner-loaded ranges (defaults until loaded).
+  const formCategorySlug = form
+    ? meta.categories.find((c) => String(c.id) === String(form.category))?.slug ?? ""
+    : "";
+  const previewClass = !form ? "UNCLASSIFIED"
+    : form.cost_price === "" || form.cost_price == null
+      ? normalizeQuality(form.server_quality)
+      : classifyPreview(formCategorySlug, form.cost_price, { ...DEFAULT_PRICE_RANGES, ...(loadedRanges ?? {}) });
+  const formProfit = form ? profitPreview(form.base_price, form.cost_price) : { profit: null, marginPct: null };
   return (
     <div>
       <AdminTitle titleKey="pages.adminProducts" />
@@ -181,7 +216,7 @@ export function AdminProductsPage() {
             {meta.brands.map((b) => <option key={b.id ?? b.slug ?? b.name} value={b.slug ?? b.id ?? b.name}>{locale === "ar" && b.name_ar ? b.name_ar : b.name}</option>)}
           </select>
         </label>
-        <label>{locale === "en" ? "Quality class" : "تصنيف الجودة"}
+        <label>{qualityHeading(locale)}
           <select value={params.quality} onChange={(e) => setParam("quality", e.target.value)}>
             <option value="">{t("admin.all")}</option>
             {QUALITY_CLASSES.map((q) => <option key={q} value={q}>{qualityLabel(q, locale)}</option>)}
@@ -215,7 +250,21 @@ export function AdminProductsPage() {
               <option value="">—</option>
               {meta.brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
             </select></label>
+          <label>{locale === "en" ? "Supplier name" : "اسم المورد"}<input value={form.supplier_name ?? ""} onChange={set("supplier_name")} /></label>
+          <label>{locale === "en" ? "Purchase cost (EGP)" : "تكلفة الشراء (ج.م)"}<input type="number" min="0" step="0.01" value={form.cost_price ?? ""} onChange={set("cost_price")} /></label>
+          <label>{qualityHeading(locale)} ({locale === "en" ? "automatic, read-only" : "تلقائي، للعرض فقط"})
+            <span className={`admin-segment admin-segment-${previewClass.toLowerCase().replace("_", "-")}`} role="status">
+              {qualityLabel(previewClass, locale)}
+            </span>
+            {!loadedRanges && <span className="admin-note">{locale === "en" ? "Preview uses the default ranges" : "المعاينة بالحدود الافتراضية"}</span>}
+          </label>
           <label>{t("admin.colPrice")} (EGP)<input required type="number" min="0" step="0.01" value={form.base_price} onChange={set("base_price")} /></label>
+          <label>{locale === "en" ? "Profit per unit" : "الربح للوحدة"}
+            <span role="status">{formProfit.profit === null ? "—" : <Money value={formProfit.profit} />}</span>
+          </label>
+          <label>{locale === "en" ? "Profit margin" : "هامش الربح"}
+            <span role="status">{formProfit.marginPct === null ? "—" : <span className="ltr-isolate">{formProfit.marginPct.toFixed(1)}%</span>}</span>
+          </label>
           <label>{t("admin.colWholesale")} (EGP)<input type="number" min="0" step="0.01" value={form.wholesale_price ?? ""} onChange={set("wholesale_price")} /></label>
           <label>{t("admin.colCompareAt")} (EGP)<input type="number" min="0" step="0.01" value={form.compare_at_price ?? ""} onChange={set("compare_at_price")} /></label>
           <label>{t("admin.colMoq")}<input type="number" min="1" step="1" value={form.min_wholesale_qty} onChange={set("min_wholesale_qty")} /></label>
@@ -225,11 +274,20 @@ export function AdminProductsPage() {
               <option value="ACTIVE">{t("admin.statusActive")}</option>
               <option value="ARCHIVED">{t("admin.statusArchived")}</option>
             </select></label>
-          <label>{locale === "en" ? "Quality class" : "تصنيف الجودة"}
-            <select value={form.quality_class ?? ""} required onChange={set("quality_class")}>
-              <option value="" disabled>{locale === "en" ? "Choose High / Mid (ask Ahmed if unspecified)" : "اختر جودة عالية / متوسطة (اسأل أحمد لو مش محددة)"}</option>
-              {QUALITY_CLASSES.map((q) => <option key={q} value={q}>{qualityLabel(q, locale)}</option>)}
-            </select></label>
+          <label>{t("admin.colStock")}
+            <span role="status">{form.stock_quantity == null ? "—" : <Num value={form.stock_quantity} />}</span>
+          </label>
+          {form.id && (
+            <label>{locale === "en" ? "Adjust stock (± qty + reason)" : "تعديل المخزون (± كمية + سبب)"}
+              <span className="admin-collected-row">
+                <input type="number" step="1" aria-label={t("admin.delta")} value={stockAdj.delta}
+                  onChange={(e) => setStockAdj((a) => ({ ...a, delta: e.target.value }))} />
+                <input aria-label={t("admin.reason")} placeholder={t("admin.reason")} value={stockAdj.reason}
+                  onChange={(e) => setStockAdj((a) => ({ ...a, reason: e.target.value }))} />
+                <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={adjustStock}>{t("admin.apply")}</button>
+              </span>
+            </label>
+          )}
           <label>{locale === "en" ? "Supplier code" : "رمز الشركة"}
             <select value={form.supplier_code ?? ""} onChange={set("supplier_code")}>
               <option value="">{locale === "en" ? "No code" : "بدون رمز"}</option>
@@ -251,7 +309,7 @@ export function AdminProductsPage() {
               <th>{t("admin.colSku")}</th><th>{t("admin.colName")}</th><th>{t("admin.colCategory")}</th><th>{t("admin.colBrand")}</th>
               <th>{t("admin.colCost")}</th><th>{t("admin.colWholesale")}</th><th>{t("admin.colPrice")}</th><th>{t("admin.colCompareAt")}</th>
               <th>{t("admin.colDiscount")}</th><th>{t("admin.colMoq")}</th><th>{t("admin.colStock")}</th>
-              <th>{t("admin.colImages")}</th><th>{t("admin.colVariants")}</th><th>{locale === "en" ? "Quality" : "الجودة"}</th><th>{locale === "en" ? "Supplier" : "رمز الشركة"}</th><th>{t("admin.colStatus")}</th><th>{t("admin.actions")}</th>
+              <th>{t("admin.colImages")}</th><th>{t("admin.colVariants")}</th><th>{qualityHeading(locale)}</th><th>{locale === "en" ? "Supplier" : "المورد"}</th><th>{locale === "en" ? "Supplier code" : "رمز الشركة"}</th><th>{locale === "en" ? "Profit/unit" : "الربح/وحدة"}</th><th>{locale === "en" ? "Margin" : "الهامش"}</th><th>{t("admin.colStatus")}</th><th>{t("admin.actions")}</th>
             </tr></thead>
             <tbody>{rows.map((p) => (
               <tr key={p.id ?? p.sku}>
@@ -269,13 +327,11 @@ export function AdminProductsPage() {
                 <td><Num value={p.images_count} /></td>
                 <td><Num value={p.variants_count} /></td>
                 <td>
-                  <select className="admin-inline-select" disabled={busy}
-                    aria-label={locale === "en" ? "Quality class" : "تصنيف الجودة"}
-                    value={String(p.quality_class ?? "MID").toUpperCase() === "HIGH" ? "HIGH" : "MID"}
-                    onChange={(e) => changeQuality(p, e.target.value)}>
-                    {QUALITY_CLASSES.map((q) => <option key={q} value={q}>{qualityLabel(q, locale)}</option>)}
-                  </select>
+                  {(() => { const cls = normalizeQuality(p.quality_class ?? p.price_segment); return (
+                    <span className={`admin-segment admin-segment-${cls.toLowerCase().replace("_", "-")}`}>{qualityLabel(cls, locale)}</span>
+                  ); })()}
                 </td>
+                <td>{dash(p.supplier_name)}</td>
                 <td>
                   <select className="admin-inline-select" disabled={busy}
                     aria-label={locale === "en" ? "Supplier code" : "رمز الشركة"}
@@ -285,6 +341,11 @@ export function AdminProductsPage() {
                     {SUPPLIER_CODES.map((c) => <option key={c} value={c}>{c} — {SUPPLIER_NAMES[c]}</option>)}
                   </select>
                 </td>
+                <td>{(() => { const fb = profitPreview(p.base_price, p.cost_price);
+                  return <Money value={p.profit_per_unit ?? fb.profit} />; })()}</td>
+                <td>{(() => { const fb = profitPreview(p.base_price, p.cost_price);
+                  const m = p.profit_margin_pct ?? fb.marginPct;
+                  return m == null || Number.isNaN(Number(m)) ? "—" : <span className="ltr-isolate">{Number(m).toFixed(1)}%</span>; })()}</td>
                 <td>
                   <span className={`admin-badge${String(p.status).toUpperCase() === "ACTIVE" ? " admin-badge-silver" : ""}`}>
                     <ProductStatus code={p.status} />

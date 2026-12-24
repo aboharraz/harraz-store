@@ -119,12 +119,20 @@ class ProductViewSet(_PublicReadUnthrottled, viewsets.ModelViewSet):
             qs = qs.filter(brand__slug=params["brand"])
         if params.get("featured") in ("1", "true"):
             qs = qs.filter(is_featured=True)
+        # Price-segment filter: ?quality= (historical name) and its
+        # alias ?segment= accept HIGH/MID/BELOW_RANGE/UNCLASSIFIED.
         quality = params.get("quality")
+        segment = params.get("segment")
+        if quality and segment and (
+                quality.strip().upper() != segment.strip().upper()):
+            raise ValidationError(
+                {"segment": "Conflicts with the quality parameter."})
+        quality = quality or segment
         if quality:
             value = quality.strip().upper()
             if value not in QualityClass.values:
                 raise ValidationError(
-                    {"quality": "Unknown quality class. Use one of: "
+                    {"quality": "Unknown price segment. Use one of: "
                                 + ", ".join(QualityClass.values) + "."})
             qs = qs.filter(quality_class=value)
         if params.get("search"):

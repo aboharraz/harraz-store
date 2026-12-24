@@ -135,3 +135,24 @@ export function topOfferPerCategory(
     || b.product.priceMinor - a.product.priceMinor
     || a.categorySlug.localeCompare(b.categorySlug));
 }
+
+/** Admin profit preview (EGP, not minor units): profit per unit =
+ *  sale − supplier cost; margin % = profit / sale × 100. Empty /
+ *  invalid / negative inputs yield nulls (render "—", never invent);
+ *  a zero sale price keeps the profit but nulls the margin (no
+ *  division by zero). Display-only — the backend recomputes. */
+export function profitPreview(
+  saleEgp: unknown,
+  costEgp: unknown,
+): { profit: number | null; marginPct: number | null } {
+  const parse = (v: unknown): number | null => {
+    if (v === null || v === undefined || v === "") return null;
+    const n = Number(v);
+    return Number.isFinite(n) && n >= 0 ? n : null;
+  };
+  const sale = parse(saleEgp);
+  const cost = parse(costEgp);
+  if (sale === null || cost === null) return { profit: null, marginPct: null };
+  const profit = sale - cost;
+  return { profit, marginPct: sale > 0 ? (profit / sale) * 100 : null };
+}

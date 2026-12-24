@@ -1,24 +1,18 @@
-/* Quality badge — obsidian/silver/brown identity, centered pill.
-   ECONOMICAL = silver outline; UNVERIFIED = muted dashed (honest,
-   not alarming); ORIGINAL = brown filled; OEM/HIGH_COPY = silver. */
+/* Price-segment badge — new-system palette (Charcoal #0F1114,
+   Graphite #2A2F36, Electric Turquoise #00D1B2) layered over the
+   current themes: graphite pill, turquoise accent for HIGH, silver
+   text stays readable on both cream and black themes. */
 .quality-badge {
   display: inline-flex; align-items: center; justify-content: center;
   gap: 5px; max-width: 100%; box-sizing: border-box;
   padding: 3px 12px; border-radius: var(--radius-pill, 999px);
   font-size: var(--text-caption, 0.78rem); font-weight: 700;
   line-height: 1.5; text-align: center; text-decoration: none;
-  color: var(--color-text); background: var(--color-glow);
-  border: 1px solid var(--color-ribbon-border-feature);
+  color: #E8EDF2; background: #2A2F36;
+  border: 1px solid #3A4149;
 }
-.quality-badge:hover { text-decoration: none; background: var(--color-glow-strong); }
-.quality-badge svg { flex: none; color: var(--color-primary); }
-.quality-original { background: #4A2C1A; border-color: #A97A56; color: #F5EFE8; }
-.quality-original svg { color: #E2E7EE; }
-.quality-unverified {
-  border-style: dashed; border-color: var(--color-ribbon-ring);
-  color: var(--color-text-muted, #A8B0BC); background: transparent;
-  font-weight: 600;
-}
-.quality-unverified svg { color: var(--color-text-muted, #A8B0BC); }
-.product-card-quality { width: 100%; display: flex; justify-content: center;
-  text-align: center; padding-inline: var(--space-2); box-sizing: border-box; }
+.quality-badge:hover { text-decoration: none; background: #0F1114; }
+.quality-badge svg { flex: none; color: #00D1B2; }
+.quality-high { border-color: #00D1B2; box-shadow: inset 0 0 0 1px rgba(0, 209, 178, 0.35); }
+.quality-below-range { border-style: dashed; color: #C7CDD6; font-weight: 600; }
+.quality-below-range svg { color: #C7CDD6; }

@@ -72,6 +72,11 @@ class ProductVariantSerializer(_WholesaleGatedSerializer):
 class ProductSerializer(_WholesaleGatedSerializer):
     availability = serializers.SerializerMethodField()
     variants = ProductVariantSerializer(many=True, read_only=True)
+    # Price segment (same value as quality_class, which keeps its
+    # historical name). cost_price and supplier_name are internal
+    # and deliberately absent from this public serializer.
+    price_segment = serializers.CharField(
+        source="quality_class", read_only=True)
 
     def get_availability(self, obj):
         """Honest availability: untracked products have unknown stock
@@ -100,12 +105,20 @@ class ProductSerializer(_WholesaleGatedSerializer):
             "brand", "brand_name", "description", "base_price",
             "compare_at_price", "wholesale_price", "min_wholesale_qty",
             "status", "is_featured", "track_stock", "quality_class",
-            "supplier_code", "availability",
+            "price_segment", "supplier_code", "availability",
             "variants", "images", "specifications",
         ]
 
 
 class ProductWriteSerializer(serializers.ModelSerializer):
+    # quality_class is a derived price segment (cost_price vs the
+    # category's configured range), recomputed in Product.save.
+    # It is read-only here: a client-sent value is silently ignored
+    # (safe-ignore choice — old admin clients that still send it do
+    # not break, but a manual value can never stick).
+    quality_class = serializers.CharField(read_only=True)
+    price_segment = serializers.CharField(
+        source="quality_class", read_only=True)
     def validate(self, attrs):
         def pick(field):
             if field in attrs:
@@ -148,7 +161,7 @@ class ProductWriteSerializer(serializers.ModelSerializer):
             "description", "base_price", "compare_at_price",
             "wholesale_price", "cost_price", "min_wholesale_qty",
             "status", "is_featured", "track_stock", "quality_class",
-            "supplier_code",
+            "price_segment", "supplier_code", "supplier_name",
         ]
 
 
